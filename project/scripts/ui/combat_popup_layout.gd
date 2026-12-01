@@ -35,6 +35,21 @@ static func place(popup: Control, layer: Control, stage, tick: bool) -> float:
 	var x := area.position.x + (area.size.x * tick_start if tick else 32.0) - left
 	var y := area.end.y - bottom - (16.0 if lane != 0 else 104.0)
 	popup.position = Vector2(x,maxf(area.position.y+190.0-top,y))
+	if stage != null and bool(layer.get_meta("actor_near_combat_text", false)):
+		# Adventure's expanded field no longer shares the old narrow panel's
+		# left edge. Follow the actors; retain the bounded, separate hit/tick lanes.
+		var inverse := layer.get_global_transform().affine_inverse()
+		var enemy: Vector2 = inverse * stage.enemy_popup_global_position()
+		var player: Vector2 = inverse * (stage.player_actor_anchor.global_position + stage.ACTOR_SIZE * Vector2(0.5, 0.32))
+		var right := maxf(low_origin.x + popup.size.x * low, high_origin.x + popup.size.x * high)
+		var center_x := enemy.x + 112.0 if tick else (player.x + enemy.x) * 0.5 - 60.0
+		var desired_x := center_x - popup.size.x * 0.5
+		# Put the second message below the first. Sending both upward would
+		# clamp them onto the same HUD boundary during rapid 4x attacks.
+		var desired_y := enemy.y - bottom - (8.0 if tick else 28.0 - lane * 96.0)
+		popup.position = Vector2(
+			clampf(desired_x, area.position.x + 12.0 - left, maxf(area.position.x + 12.0 - left, area.end.x - right - 12.0)),
+			clampf(desired_y, area.position.y + 214.0 - top, maxf(area.position.y + 214.0 - top, area.end.y - bottom - 16.0)))
 	if tick and stage != null and bool(layer.get_meta("target_near_poison_ticks", false)):
 		var anchor: Vector2 = layer.get_global_transform().affine_inverse() * stage.enemy_popup_global_position()
 		# The actor anchor includes transparent sprite padding above its head.

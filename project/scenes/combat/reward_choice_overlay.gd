@@ -31,10 +31,12 @@ func _ready() -> void:
 	visible = false
 
 	var panel := CardStyle.build_modal_panel(self, false)
-	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox())
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	# Raise only the reward content. The shade must cover the full screen behind the menu.
+	(panel.get_parent() as CenterContainer).offset_top = -72
 
 	var content := VBoxContainer.new()
-	content.custom_minimum_size = Vector2(520, 240)
+	content.custom_minimum_size = Vector2(0, 0)
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
 

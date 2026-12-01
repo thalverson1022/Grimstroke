@@ -41,6 +41,7 @@ const DEPENDENCY_PULSE_COLOR := UIColors.TALENT_DEPENDENCY_PULSE
 ## `class_name`, and this must accept either object interchangeably.
 var state = BuildState
 
+var destination_presentation := false
 var _ranked_view: Control
 var _talent_box: VBoxContainer
 var _talent_buttons: Dictionary = {}
@@ -108,6 +109,7 @@ func _refresh() -> void:
 				child.queue_free()
 			_ranked_view = preload("res://scripts/ui/ranked_talent_view.gd").new()
 			_ranked_view.state = state
+			_ranked_view.destination_presentation = destination_presentation
 			_talent_box.add_child(_ranked_view)
 		return
 
@@ -323,7 +325,7 @@ func _build_tree_column_frame(role: String, locked: bool) -> PanelContainer:
 func _should_show_secondary_tree_choices() -> bool:
 	return (
 		state.has_method("choose_secondary_tree")
-		and state.active_contract != null
+		and (state.is_test_mode and state.active_contract != null or not state.is_test_mode and state.needs_secondary_subclass_choice())
 		and state.selected_class != null
 		and state.selected_trees.size() < PassiveAllocator.MAX_TREES
 	)
@@ -331,7 +333,7 @@ func _should_show_secondary_tree_choices() -> bool:
 
 func _build_secondary_tree_choices(parent: Container) -> void:
 	var body := Label.new()
-	body.text = "Choose a second Rogue tree for the contract."
+	body.text = "Choose a second Rogue tree for the contract." if state.is_test_mode else "Choose your earned secondary specialization. This choice is permanent for this Adventure."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_size_override("font_size", INTRINSIC_LABEL_FONT_SIZE)
@@ -369,6 +371,7 @@ func _secondary_tree_choice_parts() -> Array:
 func _make_secondary_tree_choice_card(tree: SubclassTree) -> PanelContainer:
 	var choose_button := Button.new()
 	choose_button.text = "Choose"
+	choose_button.disabled = not state.needs_secondary_subclass_choice()
 	choose_button.pressed.connect(_on_secondary_tree_choice_pressed.bind(tree))
 	return CardStyle.make_selection_card(
 		tree.display_name,
@@ -380,8 +383,41 @@ func _make_secondary_tree_choice_card(tree: SubclassTree) -> PanelContainer:
 
 
 func _on_secondary_tree_choice_pressed(tree: SubclassTree) -> void:
-	if BuildState.choose_secondary_tree(tree):
+	if not state.needs_secondary_subclass_choice(): return
+	if state.is_test_mode:
+		_apply_secondary_tree_choice(tree)
+		return
+	if get_node_or_null("SecondaryChoiceConfirmation") != null: return
+	var dialog := preload("res://scripts/ui/compact_confirmation.gd").new()
+	dialog.name = "SecondaryChoiceConfirmation"
+	dialog.title = "Choose secondary subclass"
+	dialog.dialog_text = "This choice cannot be undone, so choose wisely"
+	dialog.ok_button_text = "Accept"
+	dialog.cancel_button_text = "Cancel"
+	dialog.confirmed.connect(_apply_secondary_tree_choice.bind(tree))
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible: dialog.queue_free()
+	)
+	add_child(dialog)
+	dialog.popup_compact()
+
+func _apply_secondary_tree_choice(tree: SubclassTree) -> void:
+	var owner := get_parent()
+	var host: Node = null
+	while owner != null:
+		if owner.get("_playback_active") == true: return
+		if owner.has_method("choose_secondary_tree_from_talents"): host = owner
+		owner = owner.get_parent()
+	var ok: bool = host.choose_secondary_tree_from_talents(tree) if host != null else state.choose_secondary_tree(tree)
+	if ok:
 		secondary_tree_chosen.emit(tree)
+	elif not state.is_test_mode and state.last_build_error != "":
+		var error := AcceptDialog.new()
+		error.title = "Secondary selection not saved"
+		error.dialog_text = state.last_build_error
+		error.confirmed.connect(error.queue_free)
+		add_child(error)
+		error.popup_centered(Vector2i(480, 180))
 
 
 ## Prerequisite depth: 0 for no-prereq (base row) talents, otherwise one

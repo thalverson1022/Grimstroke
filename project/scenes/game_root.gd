@@ -1,48 +1,75 @@
 extends Control
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## New top-level orchestrator, replacing the retired build_planner.gd
 ## wizard root. Swaps between title -> class_select -> subclass_select ->
 ## combat_screen, listening to each screen's signals -- screens don't know
 ## what comes next, matching the pattern the retired build_planner.gd used.
 
+const TOWN_SCREEN := preload("res://scenes/town/town_screen.gd")
 const TITLE_SCENE := preload("res://scenes/title/title.tscn")
 const CLASS_SELECT_SCENE := preload("res://scenes/class_select/class_select.tscn")
 const SUBCLASS_SELECT_SCENE := preload("res://scenes/subclass_select/subclass_select.tscn")
 const COMBAT_SCREEN_SCENE := preload("res://scenes/combat/combat_screen.tscn")
 const TRAINING_ROOM_SCENE := preload("res://scenes/training_room/training_room.tscn")
+const ADVENTURE_DRAWERS := preload("res://scripts/ui/adventure_drawer_layer.gd")
 const SETTINGS_MENU_LAYER := preload("res://scripts/ui/settings_menu_layer.gd")
 const ROGUE_CLASS_PATH := "res://data/classes/rogue.tres"
 const ASSASSIN_TREE_PATH := "res://data/subclass_trees/assassin.tres"
 const BLADEDANCER_TREE_PATH := "res://data/subclass_trees/bladedancer.tres"
 const BANDIT_BLADE_PATH := "res://data/gear/bandit_blade.tres"
-const SCREEN_TRANSITION_DURATION_SEC := 0.16
+const SCREEN_TRANSITION_DURATION_SEC := UI_MOTION.SCREEN
+# Temporary purchase playtest allowance.
+const ADVENTURE_PLAYTEST_STARTING_GOLD := 1000
 
 var _current_screen: Node = null
 var _test_mode_points := BuildProgression.TAVERN_TOTAL
 var _test_mode_main_tree := "tree.bladedancer"
 var _test_mode_secondary_tree := ""
 var _settings_menu_layer: Control = null
+var _drawer_layer: Control
 var _screen_transition_generation := 0
+var _screen_tween: Tween
 var _transition_input_blocker: Control = null
+var _close_requested := false
+var _save_failure_notice: Control
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	BuildState.reset()
+	Phase7AdventureBoundary.initialize()
 	AudioManager.play_menu_intro_audio()
-	_show_title(false)
+	_add_adventure_drawers()
+	_show_title()
 	_add_settings_menu_layer()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and not _close_requested:
+		_close_requested = true
+		# Native close intentionally discards the active Adventure, including
+		# unconfirmed talent edits. Only Save & Quit creates a suspension.
+		get_tree().quit()
 
 
 func _add_settings_menu_layer() -> void:
 	_settings_menu_layer = SETTINGS_MENU_LAYER.new()
 	_settings_menu_layer.name = "SettingsMenuLayer"
 	add_child(_settings_menu_layer)
+	_settings_menu_layer._overlay.visibility_changed.connect(_drawer_layer.refresh_modal_state)
 
 
 func _raise_settings_menu_layer() -> void:
+	# Control mouse hit testing follows sibling order, not visual z_index.
+	# Keep persistent drawers after the full-screen activity that they cover.
+	if _drawer_layer != null and _drawer_layer.get_parent() == self:
+		move_child(_drawer_layer, get_child_count() - 1)
 	if _settings_menu_layer != null and _settings_menu_layer.get_parent() == self:
 		move_child(_settings_menu_layer, get_child_count() - 1)
 	if _transition_input_blocker != null and _transition_input_blocker.get_parent() == self:
 		move_child(_transition_input_blocker, get_child_count() - 1)
+	if is_instance_valid(_save_failure_notice):
+		move_child(_save_failure_notice, get_child_count() - 1)
 
 
 func _clear_current() -> void:
@@ -54,10 +81,14 @@ func _clear_current() -> void:
 func _show_title(animate: bool = true) -> void:
 	AudioManager.play_menu_intro_audio()
 	var screen = TITLE_SCENE.instantiate()
-	screen.adventure_pressed.connect(func(): _on_new_game_pressed(screen.selected_seed()))
-	screen.continue_pressed.connect(_on_continue_pressed)
-	screen.training_room_pressed.connect(_show_training_room)
-	screen.contract_test_pressed.connect(func(): _on_contract_test_pressed(screen.selected_seed(), screen.selected_test_points(), screen.selected_test_main_tree(), screen.selected_test_secondary_tree()))
+	screen.adventure_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _on_new_game_pressed(screen.selected_seed()))
+	screen.continue_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _on_continue_pressed())
+	screen.training_room_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _show_training_room())
+	screen.contract_test_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _on_contract_test_pressed(screen.selected_seed(), screen.selected_test_points(), screen.selected_test_main_tree(), screen.selected_test_secondary_tree()))
 	_present_screen(screen, animate)
 
 
@@ -65,6 +96,7 @@ func _show_title(animate: bool = true) -> void:
 ## never touches BuildState/save data, unlike every other screen swap here,
 ## so entering or leaving it can never affect a real Adventure run.
 func _show_training_room() -> void:
+	if is_instance_valid(_save_failure_notice): return
 	AudioManager.fade_out_all_menu_audio()
 	var screen = TRAINING_ROOM_SCENE.instantiate()
 	screen.back_pressed.connect(_show_title)
@@ -72,19 +104,25 @@ func _show_training_room() -> void:
 
 
 func _on_new_game_pressed(seed: int = BuildState.DEFAULT_ADVENTURE_SEED) -> void:
+	if is_instance_valid(_save_failure_notice): return
+	if SaveSystem.town_save_status().pending: return
 	if not BuildContentRegistry.ADVENTURE_ENABLED: return
 	SaveSystem.session_only = false
 	if not SaveSystem.delete_save():
 		_show_save_failure(SaveSystem.last_error)
 		return
 	BuildState.reset()
+	BuildState.gold = ADVENTURE_PLAYTEST_STARTING_GOLD
+	BuildState.introduction_pending = true
 	BuildState.set_adventure_seed(seed)
 	_show_class_select()
 
 
 func _on_continue_pressed() -> void:
+	if is_instance_valid(_save_failure_notice): return
+	if SaveSystem.town_save_status().pending: return
 	if not BuildContentRegistry.ADVENTURE_ENABLED: return
-	var result := SaveSystem.load_run_result(BuildState)
+	var result := SaveSystem.resume_run_result(BuildState)
 	match result.status:
 		"loaded":
 			if BuildState.selected_class == null:
@@ -92,7 +130,7 @@ func _on_continue_pressed() -> void:
 			elif BuildState.selected_trees.is_empty():
 				_show_subclass_select()
 			else:
-				_show_combat_screen()
+				_show_adventure_destination()
 		"reset-incompatible":
 			_show_class_select()
 		_:
@@ -101,15 +139,12 @@ func _on_continue_pressed() -> void:
 	if result.status == "loaded" and (not BuildState.rotation_changes.get("removed", []).is_empty() or not BuildState.rotation_changes.get("overflow", []).is_empty()):
 		message += " Rotation entries removed: %s; beyond ten slots: %s." % [str(BuildState.rotation_changes.get("removed", [])), str(BuildState.rotation_changes.get("overflow", []))]
 	if message != "":
-		var notice := AcceptDialog.new()
-		notice.title = "Adventure save"
-		notice.dialog_text = message
-		add_child(notice)
-		notice.confirmed.connect(notice.queue_free)
-		notice.popup_centered()
+		_show_save_failure(message)
 
 
 func _on_contract_test_pressed(seed: int = BuildState.DEFAULT_ADVENTURE_SEED, points: int = BuildProgression.TAVERN_TOTAL, main_tree: String = "tree.bladedancer", secondary_tree: String = "") -> void:
+	if is_instance_valid(_save_failure_notice): return
+	if SaveSystem.town_save_status().pending: return
 	if points not in [BuildProgression.TAVERN_TOTAL, 10, 45]:
 		return
 	var registry := BuildContentRegistry.test_mode()
@@ -162,19 +197,59 @@ func _show_subclass_select() -> void:
 	_present_screen(screen)
 
 
-## Autosave point: class + subclass are the first meaningful build choices
-## in a fresh run, so a crash right after picking them shouldn't force a
-## restart from Title.
+## Initial build/stock preparation remains in memory until Save & Quit.
 func _on_subclass_select_advanced() -> void:
-	SaveSystem.save_run(BuildState)
-	_show_combat_screen()
+	if _current_screen != null and _current_screen.get_script() == TOWN_SCREEN: return
+	if not BuildState.initialize_town_shop():
+		_show_save_failure(SaveSystem.last_error)
+		return
+	_show_town()
+
+
+func _show_adventure_destination() -> void:
+	if BuildState.adventure_resume_destination() == "town" and BuildState.can_visit_town(): _show_town()
+	else: _show_combat_screen()
+
+
+func _show_town(initial_destination: String = "", resume_dojo_first_visit: bool = false) -> void:
+	if not BuildState.can_visit_town():
+		_show_combat_screen()
+		return
+	if not BuildState.ghit_introduction_pending:
+		AudioManager.play_menu_intro_audio()
+	var screen = TOWN_SCREEN.new()
+	screen.initial_destination = initial_destination
+	screen.resume_dojo_first_visit = resume_dojo_first_visit
+	screen.dojo_training_pressed.connect(func():
+		if screen == _current_screen and screen.destination == "Weapon Master" and BuildState.can_enter_dojo_training():
+			_show_dojo_training(not screen.dojo_returning))
+	screen.depart_pressed.connect(_show_combat_screen)
+	screen.abandon_pressed.connect(_on_main_menu_pressed)
+	screen.title_pressed.connect(func():
+		if screen == _current_screen and screen.title_save_committed(): _show_title()
+	)
+	_present_screen(screen)
+
+
+func _show_dojo_training(first_visit: bool) -> void:
+	var screen := preload("res://scenes/training_room/dojo_training.gd").new()
+	screen.leave_pressed.connect(func():
+		if screen == _current_screen: _show_town("Weapon Master", first_visit))
+	screen.title_pressed.connect(func():
+		if screen == _current_screen: _show_title())
+	screen.abandon_pressed.connect(func():
+		if screen == _current_screen: _on_main_menu_pressed())
+	_present_screen(screen, false)
 
 
 func _show_combat_screen() -> void:
 	var screen = COMBAT_SCREEN_SCENE.instantiate()
+	screen.town_pressed.connect(_show_adventure_destination)
 	screen.main_menu_pressed.connect(_on_main_menu_pressed)
-	screen.adventure_restart_pressed.connect(_on_adventure_restart_pressed)
-	screen.save_and_quit_pressed.connect(_on_save_and_quit_pressed)
+	screen.adventure_restart_pressed.connect(func():
+		if screen == _current_screen: _on_adventure_restart_pressed())
+	screen.save_and_quit_pressed.connect(func():
+		if screen == _current_screen: _on_save_and_quit_pressed())
 	if BuildState.needs_tavern_map_choice() and BuildState.current_encounter_index == 0 and BuildState.active_contract == null:
 		AudioManager.play_menu_intro_audio()
 	elif _should_use_contract_audio_scene():
@@ -200,13 +275,22 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 		AudioManager.cancel_combat_sfx()
 	_current_screen = screen
 	_add_screen_below_chrome(screen)
+	_drawer_layer.bind_screen(screen)
 	_raise_settings_menu_layer()
 	if previous_screen == null or not animate or DisplayServer.get_name() == "headless":
 		if previous_screen != null:
 			previous_screen.queue_free()
 		screen.modulate.a = 1.0
 		screen.position = Vector2.ZERO
+		if previous_screen == null and animate and DisplayServer.get_name() != "headless":
+			screen.modulate.a = 0.0
+			_set_transition_input_blocked(true)
+			var opening := UI_MOTION.tween(self)
+			_screen_tween = opening
+			opening.tween_property(screen, "modulate:a", 1.0, SCREEN_TRANSITION_DURATION_SEC)
+			await opening.finished
 		_set_transition_input_blocked(false)
+		_notify_screen_presentation_ready(screen)
 		return
 	_set_transition_input_blocked(true)
 	screen.visible = true
@@ -214,10 +298,9 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	screen.position = Vector2.ZERO
 	previous_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	screen.mouse_filter = Control.MOUSE_FILTER_STOP
-	var tween := create_tween()
+	var tween := UI_MOTION.tween(self)
+	_screen_tween = tween
 	tween.set_parallel(true)
-	tween.set_trans(Tween.TRANS_QUAD)
-	tween.set_ease(Tween.EASE_OUT)
 	tween.tween_property(previous_screen, "modulate:a", 0.0, SCREEN_TRANSITION_DURATION_SEC)
 	tween.tween_property(screen, "modulate:a", 1.0, SCREEN_TRANSITION_DURATION_SEC)
 	await tween.finished
@@ -230,9 +313,16 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	screen.modulate.a = 1.0
 	screen.position = Vector2.ZERO
 	_set_transition_input_blocked(false)
+	_notify_screen_presentation_ready(screen)
+
+
+func _notify_screen_presentation_ready(screen: Control) -> void:
+	if is_instance_valid(screen) and screen == _current_screen and screen.has_method("preparation_presentation_ready"):
+		screen.preparation_presentation_ready()
 
 
 func _add_screen_below_chrome(screen: Control) -> void:
+	if screen.has_method("uses_adventure_drawers"): screen.shared_drawers = _drawer_layer
 	add_child(screen)
 	if _settings_menu_layer != null and _settings_menu_layer.get_parent() == self:
 		move_child(screen, max(0, _settings_menu_layer.get_index()))
@@ -241,7 +331,7 @@ func _add_screen_below_chrome(screen: Control) -> void:
 func _set_transition_input_blocked(blocked: bool) -> void:
 	if blocked:
 		if _transition_input_blocker == null:
-			_transition_input_blocker = Control.new()
+			_transition_input_blocker = UI_MOTION.InputShield.new()
 			_transition_input_blocker.name = "TransitionInputBlocker"
 			_transition_input_blocker.set_anchors_preset(Control.PRESET_FULL_RECT)
 			_transition_input_blocker.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -286,22 +376,19 @@ func _on_main_menu_pressed() -> void:
 	_show_title()
 
 
-## P2:R7:T8: the prior save (autosaved at the just-ended terminal RUN_ENDED
-## state -- contract failed/adventure-over/contract-victory/run-complete)
-## must be cleared here, the same as _on_new_game_pressed() clears it for a
-## fresh start from Title. Without this, a player who restarts/starts a new
-## Adventure from combat_screen's terminal-state button and then quits
-## before the next autosave point (class/subclass select) would see
-## "Resume Adventure" on Title offer to resume the OLD, already-ended run
-## instead of the new one they just chose to start.
+## Test restart remains session-only. A deliberate Adventure restart first
+## retires any parked suspension before constructing the fresh build.
 func _on_adventure_restart_pressed() -> void:
 	if BuildState.is_test_mode:
 		_on_contract_test_pressed(BuildState.adventure_seed, _test_mode_points, _test_mode_main_tree, _test_mode_secondary_tree)
 		return
+	if BuildState.run_phase != BuildState.RunPhase.RUN_ENDED: return
 	if not SaveSystem.delete_save():
 		_show_save_failure(SaveSystem.last_error)
 		return
 	BuildState.reset(true)
+	BuildState.gold = ADVENTURE_PLAYTEST_STARTING_GOLD
+	BuildState.introduction_pending = true
 	_show_class_select()
 
 
@@ -312,9 +399,50 @@ func _on_save_and_quit_pressed() -> void:
 
 
 func _show_save_failure(message: String) -> void:
-	var notice := AcceptDialog.new()
-	notice.title = "Adventure save"
-	notice.dialog_text = message
-	add_child(notice)
-	notice.confirmed.connect(notice.queue_free)
-	notice.popup_centered()
+	if is_instance_valid(_save_failure_notice):
+		_save_failure_notice.hide()
+		_save_failure_notice.queue_free()
+	_save_failure_notice = preload("res://scripts/ui/adventure_save_notice.gd").new()
+	_save_failure_notice.message = message
+	_save_failure_notice.dismissed.connect(_dismiss_save_failure)
+	add_child(_save_failure_notice)
+	_raise_settings_menu_layer()
+
+func _dismiss_save_failure() -> void:
+	if not is_instance_valid(_save_failure_notice): return
+	_save_failure_notice.hide()
+	_save_failure_notice.queue_free()
+	_save_failure_notice = null
+
+
+
+## The persistent chrome asks the mounted activity for capabilities. Recheck on
+## activation so stale input cannot cross a transition or a newly opened modal.
+func navigation_capabilities() -> Dictionary:
+	if is_instance_valid(_save_failure_notice) and _save_failure_notice.visible: return {}
+	if _transition_input_blocker != null and _transition_input_blocker.visible: return {}
+	for window in find_children("*", "Window", true, false):
+		if window.visible and (window is AcceptDialog or window is PopupMenu or window.exclusive): return {}
+	if _current_screen != null and _current_screen.has_method("navigation_capabilities"):
+		return _current_screen.navigation_capabilities()
+	return {}
+
+func request_talent_exit(after: Callable) -> bool:
+	if not is_instance_valid(_current_screen): return false
+	var overlay = _current_screen.get("_talents")
+	if overlay == null: overlay = _current_screen.get("_talent_overlay")
+	if overlay != null and overlay.visible:
+		overlay.request_close(after)
+		return true
+	return false
+
+func activate_navigation(action: String, opener: Control) -> void:
+	if action != "talents" and request_talent_exit(func(): activate_navigation(action,opener)): return
+	if not navigation_capabilities().get(action, false): return
+	_current_screen.activate_navigation(action, opener)
+
+
+func _add_adventure_drawers() -> void:
+	_drawer_layer = ADVENTURE_DRAWERS.new()
+	_drawer_layer.name = "AdventureDrawers"
+	add_child(_drawer_layer)

@@ -35,6 +35,12 @@ enum SourceKind {
 	COMPATIBILITY,
 }
 
+@export var instance_id: String = ""
+@export var definition_revision: int = 1
+@export var selected_affix_slot: String = ""
+@export var successful_rerolls: int = 0
+@export var forged_affix_slot: String = ""
+@export var forge_locked: bool = false
 @export var id: String = ""
 @export var display_name: String = ""
 ## Stable signature identity, separate from ordinary numeric affixes.

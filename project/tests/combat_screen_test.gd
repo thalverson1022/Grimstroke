@@ -123,7 +123,7 @@ func _initialize() -> void:
 	assert(not combat_screen._map_overlay._map_node_buttons[0].disabled)
 	assert(combat_screen._map_overlay._map_node_buttons[1].text == "Unknown")
 	assert(combat_screen._map_overlay._map_node_buttons[1].disabled)
-	assert(not combat_screen._map_overlay._map_close_button.visible)
+	assert(not combat_screen._map_overlay._map_preview_back_button.visible)
 
 	# -- Clicking a node only previews its flavor text; Proceed commits it.
 	# The current node is highlighted as available before the click, then
@@ -682,12 +682,12 @@ func _initialize() -> void:
 	planning_map_button.pressed.emit()
 	await process_frame
 	assert(combat_screen._map_overlay.visible)
-	assert(combat_screen._map_overlay._map_close_button.visible)
+	assert(not combat_screen._map_overlay._map_preview_back_button.visible)
 	assert(combat_screen._map_overlay._map_node_buttons[1].disabled)
 	var current_map_style: StyleBoxFlat = combat_screen._map_overlay._map_node_buttons[1].get_theme_stylebox("normal")
 	assert(current_map_style.border_color == UIColors.TRANSPARENT)
 	assert(combat_screen._map_overlay._map_node_buttons[1].get_meta("tavern_visual_state") == "selected")
-	combat_screen._map_overlay._map_close_button.pressed.emit()
+	planning_map_button.pressed.emit()
 	await process_frame
 	assert(not combat_screen._map_overlay.visible)
 
@@ -1260,7 +1260,7 @@ func _initialize() -> void:
 	assert(not map_button.disabled)
 	assert(not save_quit_button.disabled)
 	assert(not menu_button.disabled)
-	assert(combat_screen._map_overlay._map_close_button.visible)
+	assert(not combat_screen._map_overlay._map_preview_back_button.visible)
 	combat_screen._map_overlay.visible = false
 	menu_button.pressed.emit()
 	print("main menu fired before confirmation (expect false): %s" % main_menu_fired[0])

@@ -27,6 +27,8 @@ signal finished
 ## Tall enough to match Adventure's M5 combat-window treatment: the fight/log
 ## action row now lives inside this panel, with the animation stage reserved
 ## above it instead of letting controls sit below the window.
+const ENEMY_HEALTH_BAR := preload("res://scripts/ui/enemy_health_bar.gd")
+const UI_MOTION := preload("res://scripts/ui/ui_motion.gd")
 const PANEL_MIN_HEIGHT := 520
 const POPUP_FONT := preload("res://assets/fonts/PirataOne-Regular.ttf")
 const POPUP_LIFETIME_SEC := 1.35
@@ -161,8 +163,14 @@ var _playback_skipping := false
 var _skip_playback_on_fight := false
 var _pending_action_row: Control = null
 var skill_build_panel = null
+var initial_target_name := PRACTICE_TARGET_VISUAL_NAME
+var dojo_presentation := false
+var _dojo_tint: ColorRect
+var _dojo_health_bar: ProgressBar
+var _dojo_health_text: Label
 var gold_stolen_callback: Callable = Callable()
 var _pending_cleanse_status_flash := false
+var _cleanse_counter := 0
 var status_chip_flash_count := 0
 
 
@@ -173,34 +181,53 @@ func _ready() -> void:
 	# before the texture would show through any transparency.
 	var style := CardStyle.make_stylebox()
 	style.bg_color = UIColors.PANEL_DEEP
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if dojo_presentation else style)
 	custom_minimum_size = Vector2(0, PANEL_MIN_HEIGHT)
 	set_process(false)
+	var canvas: Control = self
+	if dojo_presentation:
+		canvas = Control.new()
+		canvas.name = "DojoStageLayers"
+		canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(canvas)
+		canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var background := TextureRect.new()
 	background.name = "Background"
-	background.texture = BACKGROUND_TEXTURE
+	background.texture = preload("res://assets/backgrounds/weapon_master_background.jpg") if dojo_presentation else BACKGROUND_TEXTURE
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(background)
+	canvas.add_child(background)
 
 	var background_tint := ColorRect.new()
 	background_tint.name = "BackgroundTint"
 	background_tint.color = BACKGROUND_TINT
 	background_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(background_tint)
+	canvas.add_child(background_tint)
+	if dojo_presentation:
+		background_tint.color = Color(0.03, 0.025, 0.02, 0.69)
+		background_tint.modulate.a = 0.35 / 0.69
+		_dojo_tint = background_tint
 
 	_combat_stage = COMBAT_STAGE_SCRIPT.new()
 	_combat_stage.name = "CombatStage"
 	_combat_stage.safe_top_px = 186.0
 	_combat_stage.safe_bottom_px = 96.0
 	_combat_stage.debug_grid_visible = false
-	add_child(_combat_stage)
-	_combat_stage.configure("Rogue", "Practice Target")
+	canvas.add_child(_combat_stage)
+	if dojo_presentation:
+		_combat_stage.player_stage_grid.x = -0.58
+		_combat_stage.enemy_stage_grid.x = 0.58
+		_combat_stage.align_dummy_to_stage_floor = true
+		_combat_stage.dummy_floor_lift_px = 12.0
+		_combat_stage.safe_bottom_px = 28.0
+		_combat_stage.actor_names_visible = false
+	_combat_stage.configure("Rogue", initial_target_name, PRACTICE_TARGET_VISUAL_NAME)
 	_combat_stage.reset_state()
+	if dojo_presentation: _combat_stage.modulate.a = 0.0
 	if _category_preview == null:
 		_category_preview = preload("res://scripts/ui/skill_category_preview.gd").new()
 		_category_preview.screen = self
@@ -214,8 +241,14 @@ func _ready() -> void:
 	content.z_index = 20
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
 	content.add_theme_constant_override("separation", 6)
-	add_child(content)
+	canvas.add_child(content)
 	_content = content
+	if dojo_presentation:
+		content.modulate.a = 0.0
+		content.anchor_left = 0.06
+		content.anchor_right = 0.94
+		content.offset_top = 74.0
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var hud_lane := Control.new()
 	hud_lane.name = "CombatHudLane"
@@ -224,7 +257,7 @@ func _ready() -> void:
 
 	_name_label = Label.new()
 	_name_label.name = "NameLabel"
-	_name_label.text = "Practice Target"
+	_name_label.text = initial_target_name
 	_name_label.visible = false
 	_name_label.anchor_left = 0.0
 	_name_label.anchor_right = 0.0
@@ -369,6 +402,8 @@ func _ready() -> void:
 	_controls_row.speed_selected.connect(_set_speed)
 	_controls_row.skip_pressed.connect(_on_playback_skip_pressed)
 	hud_lane.add_child(_controls_row)
+	if dojo_presentation:
+		_apply_dojo_hud(hud_lane, values_row)
 	_speed_buttons = _controls_row._speed_buttons
 	_skip_button = _controls_row._skip_button
 
@@ -377,7 +412,10 @@ func _ready() -> void:
 	# matches combat_screen.gd's own tavern-background-only approach).
 	_popup_layer = Control.new()
 	_popup_layer.name = "PopupLayer"
-	_popup_layer.set_meta("target_near_poison_ticks", true)
+	if dojo_presentation:
+		_popup_layer.set_meta("actor_near_combat_text", true)
+	else:
+		_popup_layer.set_meta("target_near_poison_ticks", true)
 	_popup_layer.z_index = 35
 	_popup_layer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_popup_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -386,6 +424,72 @@ func _ready() -> void:
 		add_action_row(_pending_action_row)
 		_pending_action_row = null
 	set_fight_window_ms(_fight_window_ms)
+
+
+func set_dojo_action_bottom(offset: float) -> void:
+	_content.offset_bottom = offset
+	_combat_stage.offset_bottom = offset - 62.0
+
+
+func reveal_dojo(overlay: Control) -> void:
+	if DisplayServer.get_name() == "headless":
+		_dojo_tint.modulate.a = 1.0
+		_combat_stage.modulate.a = 1.0
+		_content.modulate.a = 1.0
+		overlay.modulate.a = 1.0
+		return
+	var fade := UI_MOTION.tween(self)
+	fade.tween_property(_dojo_tint, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	fade.tween_property(_combat_stage, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	fade.tween_property(_content, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	fade.parallel().tween_property(overlay, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	await fade.finished
+
+
+func _apply_dojo_hud(lane: Control, values: Control) -> void:
+	_controls_row.anchor_left = 0.5
+	_controls_row.anchor_right = 0.5
+	_controls_row.offset_left = -198.0
+	_controls_row.offset_right = 198.0
+	_controls_row.offset_top = 56.0
+	_controls_row.offset_bottom = 87.0
+	_controls_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	values.offset_top = 56.0
+	values.offset_bottom = 87.0
+	_mechanic_row.offset_top = 122.0
+	_mechanic_row.offset_bottom = 148.0
+	_status_row.offset_top = 153.0
+	_status_row.offset_bottom = 183.0
+	_effect_icons.position = Vector2(294, 122)
+	_health_removed_label.position = Vector2(294, 167)
+
+	_dojo_health_bar = ENEMY_HEALTH_BAR.create()
+	_dojo_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dojo_health_bar.anchor_right = 1.0
+	_dojo_health_bar.offset_top = 96
+	_dojo_health_bar.offset_bottom = 96 + ENEMY_HEALTH_BAR.HEALTH_BAR_HEIGHT
+	lane.add_child(_dojo_health_bar)
+
+	var health_icon := TextureRect.new()
+	health_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png")
+	health_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
+	health_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	health_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	health_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	values.add_child(health_icon)
+	values.move_child(health_icon, 2)
+	_dojo_health_text = Label.new()
+	_dojo_health_text.add_theme_font_size_override("font_size", COMBAT_STATUS_FONT_SIZE)
+	values.add_child(_dojo_health_text)
+	values.move_child(_dojo_health_text, 3)
+
+
+func _refresh_dojo_health(monster: Monster, loss: float = 0.0) -> void:
+	if _dojo_health_bar == null or monster == null: return
+	_dojo_health_bar.max_value = monster.hp
+	var health := maxf(0.0, float(monster.hp) - loss)
+	_dojo_health_bar.value = health
+	_dojo_health_text.text = "%d/%d" % [ceili(health), monster.hp]
 
 
 func add_action_row(row: Control) -> void:
@@ -416,6 +520,7 @@ func set_target_preview(monster: Monster) -> void:
 	if _playback != null:
 		return
 	_monster = monster
+	_refresh_dojo_health(monster)
 	_armor = monster.armor
 	_armor_reduced = 0
 	_shred_stacks = 0
@@ -423,6 +528,7 @@ func set_target_preview(monster: Monster) -> void:
 	_resist = monster.poison_resistance
 	_stacks = 0
 	_interrupt_repeat_count = 0
+	_cleanse_counter = 0
 	_update_status_readout()
 
 
@@ -511,6 +617,7 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 	var slow := monster.slow if effective_slow < 0.0 else effective_slow
 	_damage_dealt = 0.0
 	_health_removed = 0.0
+	_refresh_dojo_health(monster)
 	_popup_generation += 1
 	_playback_skipping = false
 	_name_label.text = monster.display_name
@@ -522,6 +629,7 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 	_resist = monster.poison_resistance
 	_stacks = 0
 	_interrupt_repeat_count = 0
+	_cleanse_counter = 0
 	_interrupt_skill_lock_counts.clear()
 	_wyvern_kriss_effect_active = _gear_has_id(equipped_gear, "gear.legendary.wyvern_kriss")
 	_update_status_readout()
@@ -602,6 +710,7 @@ func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
 	_effect_icons.advance_to(event.time_ms, event.sequence if event.sequence > 0 else 9223372036854775807)
 	_damage_dealt += event.damage
 	_health_removed += event.health_removed
+	_refresh_dojo_health(_monster, _damage_dealt + _health_removed)
 	_update_damage_label()
 	if event.is_tick:
 		# The tick's own stacks_remaining is authoritative (CombatResolver
@@ -650,6 +759,8 @@ func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
 	_stacks = mini(_stacks + cast.poison_stacks_applied, _poison_stack_cap())
 	if cast.poison_stacks_applied > 0:
 		_combat_stage.set_poison_stacks(_stacks, not _instant_playback and not _playback_skipping and not CombatEffectIcons.reduced_motion)
+	if cast.cleanse_triggered or cast.cleanse_counter > 0:
+		_cleanse_counter = cast.cleanse_counter
 	if cast.cleanse_triggered:
 		_armor_reduced = 0
 		_shred_stacks = 0
@@ -790,7 +901,9 @@ func _refresh_mechanic_row() -> void:
 	_add_mechanic_chip("absorb", MECHANIC_ABSORB_ICON, "%.0f" % monster.absorb, UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("absorb", monster))
 	_add_mechanic_chip("suppress", MECHANIC_SUPPRESS_ICON, "%.0f%%" % (monster.suppress * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("suppress", monster))
 	_add_mechanic_chip("slow", MECHANIC_SLOW_ICON, "%.0f%%" % (monster.slow * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("slow", monster))
-	_add_mechanic_chip("cleanse_threshold", MECHANIC_CLEANSE_ICON, "%d" % monster.cleanse_threshold, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
+	if not dojo_presentation or monster.cleanse_threshold > 0:
+		var cleanse := "%d/%d" % [_cleanse_counter, monster.cleanse_threshold] if dojo_presentation else str(monster.cleanse_threshold)
+		_add_mechanic_chip("cleanse_threshold", MECHANIC_CLEANSE_ICON, cleanse, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
 	_add_mechanic_chip("stun_duration_ms", MECHANIC_STUN_ICON, _format_stun_duration(monster.stun_duration_ms), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("stun_duration_ms", monster))
 
 
@@ -1081,7 +1194,8 @@ func _spawn_retrigger_popup(event: CombatPlayback.PlaybackEvent) -> Label:
 		top_margin = (_popup_layer.get_global_transform().affine_inverse() * _combat_stage.play_area_global_rect().position).y + 200.0
 	# Two horizontal lanes fit between the status strip and the target head.
 	var lane_x := 0.0 if wide else (-96.0 if chain_index % 2 == 0 else 96.0)
-	label.position = Vector2(clampf(anchor.x + lane_x - label.size.x * fit * 0.5, 8.0, maxf(8.0, _popup_layer.size.x - label.size.x * fit - 8.0)), top_margin)
+	var vertical_position := maxf(top_margin, anchor.y - label.size.y * fit - 24.0) if dojo_presentation else top_margin
+	label.position = Vector2(clampf(anchor.x + lane_x - label.size.x * fit * 0.5, 8.0, maxf(8.0, _popup_layer.size.x - label.size.x * fit - 8.0)), vertical_position)
 	label.modulate.a = CombatPopupLayer.RETRIGGER_OPACITY
 	var tween := label.create_tween().set_parallel(true)
 	tween.tween_property(label, "position:y", label.position.y - 6.0, CombatPopupLayer.RETRIGGER_LIFETIME_SEC)

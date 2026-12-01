@@ -1,4 +1,6 @@
 extends Control
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## The Map overlay: the Tavern encounter ladder, the Contract Offer node, and
 ## the Gilded Serpent route schematic all share this one window, switching
 ## which of the three it renders off BuildState. Extracted from
@@ -23,10 +25,13 @@ extends Control
 ## generalized speculatively during this extraction.
 
 ## The player picked a Tavern encounter and pressed Proceed.
+signal offer_route_selected
+signal offer_accept_requested
 signal tavern_proceed_pressed
 ## The player clicked the single Contract Offer node.
 signal contract_offer_pressed
 ## The player backed out of an accepted contract before committing a route.
+signal contract_abandon_requested
 signal contract_back_requested
 ## The player clicked a selectable contract-route node.
 signal route_node_pressed(node: ContractRouteNode)
@@ -292,9 +297,11 @@ var _map_story_label: Label
 var _map_art_box: Control
 var _map_nodes_box: HBoxContainer
 var _map_node_buttons: Array[Button] = []
+var _map_abandon_button: Button
 var _map_contract_back_button: Button
-var _map_close_button: Button
+var _map_preview_back_button: Button
 var _map_proceed_button: Button
+var preview_contract: ContractDef
 var _map_manual_open: bool = false
 var _pending_contract_route_node: ContractRouteNode = null
 var _gear_drop_icon_cache: Dictionary = {}
@@ -388,10 +395,16 @@ func _ready() -> void:
 	guide_button.pressed.connect(_show_archetype_guide)
 	button_row.add_child(guide_button)
 
+	_map_preview_back_button = Button.new()
+	_map_preview_back_button.name = "ContractPreviewBackButton"
+	_map_preview_back_button.text = "Back"
+	_map_preview_back_button.pressed.connect(close_offer_preview)
+	button_row.add_child(_map_preview_back_button)
+
 	# Tavern and Contract Route both use select-then-Proceed: node clicks
 	# preview/select, while this button is the actual commit step.
 	_map_contract_back_button = Button.new()
-	_map_contract_back_button.text = "Back"
+	_map_contract_back_button.text = "Leave"
 	CardStyle.configure_icon_button(_map_contract_back_button, CONTRACT_ICON)
 	_map_contract_back_button.visible = false
 	_map_contract_back_button.pressed.connect(func():
@@ -399,6 +412,13 @@ func _ready() -> void:
 			contract_back_requested.emit()
 	)
 	button_row.add_child(_map_contract_back_button)
+
+	_map_abandon_button = Button.new()
+	_map_abandon_button.name = "AbandonContractButton"
+	_map_abandon_button.text = "Abandon"
+	_map_abandon_button.pressed.connect(func():
+		if not _map_abandon_button.disabled and _map_abandon_button.visible: contract_abandon_requested.emit())
+	button_row.add_child(_map_abandon_button)
 
 	_map_proceed_button = Button.new()
 	_map_proceed_button.text = FLOW_TEXT.ACTION_PROCEED
@@ -408,10 +428,6 @@ func _ready() -> void:
 	_map_proceed_button.pressed.connect(_on_map_proceed_pressed)
 	button_row.add_child(_map_proceed_button)
 
-	_map_close_button = Button.new()
-	_map_close_button.text = FLOW_TEXT.ACTION_CLOSE_MAP
-	_map_close_button.pressed.connect(func(): visible = false)
-	button_row.add_child(_map_close_button)
 	refresh()
 
 
@@ -419,20 +435,35 @@ func refresh() -> void:
 	if _map_nodes_box == null:
 		return
 	_sync_pending_contract_route_node()
+	_map_abandon_button.visible = preview_contract == null and not BuildState.is_test_mode and BuildState.phase7.expedition.get("kind", "") == "contract"
+	var exit_reason: String = BuildState.contract_abandonment_reason()
+	_map_abandon_button.disabled = exit_reason != ""
+	_map_abandon_button.tooltip_text = exit_reason
 	if _map_contract_back_button != null:
 		_map_contract_back_button.visible = _can_show_contract_back_button()
 		_map_contract_back_button.tooltip_text = "Return to contract offers before starting combat."
-	if _map_close_button != null:
-		_map_close_button.visible = _map_manual_open or not _map_requires_choice()
+	_map_preview_back_button.visible = preview_contract != null
 	for child in _map_nodes_box.get_children():
 		child.queue_free()
 	_map_node_buttons = []
-	if BuildState.run_phase == BuildState.RunPhase.CONTRACT_OFFER:
+	if preview_contract != null:
+		_refresh_contract_route_map()
+	elif BuildState.run_phase == BuildState.RunPhase.CONTRACT_OFFER:
 		_refresh_contract_offer_map()
-	elif BuildState.active_contract != null:
+	elif _display_contract() != null:
 		_refresh_contract_route_map()
 	else:
 		_refresh_tavern_map()
+	if _map_manual_open and preview_contract == null:
+		_map_abandon_button.show()
+		_map_abandon_button.disabled = true
+		_map_proceed_button.show()
+		_map_proceed_button.disabled = true
+		_map_proceed_button.text = "Fight"
+	if _map_manual_open or preview_contract != null or _display_contract() != null:
+		for action in [_map_contract_back_button, _map_abandon_button, _map_proceed_button]:
+			if action.tooltip_text != "": action.accessibility_description = action.tooltip_text
+			action.tooltip_text = ""
 
 
 func _refresh_tavern_map() -> void:
@@ -449,7 +480,7 @@ func _refresh_tavern_map() -> void:
 	_map_proceed_button.tooltip_text = (
 		"Click the available Tavern fight first."
 		if _map_proceed_button.disabled
-		else "Commit this Tavern fight."
+		else "Enter this fight. Fleeing after entry costs 1 life and returns to this map."
 	)
 	var schematic := _make_tavern_map_schematic()
 	_map_nodes_box.add_child(schematic)
@@ -544,11 +575,12 @@ func _tavern_edge_color(state: String) -> Color:
 
 
 func _can_show_contract_back_button() -> bool:
+	if preview_contract != null: return false
 	return BuildState.can_return_to_contract_offer() and not _map_manual_open
 
 
 func _refresh_contract_offer_map() -> void:
-	var contract := BuildState.active_contract
+	var contract := _display_contract()
 	_map_phase_label.text = "Contract"
 	_map_story_label.text = contract.offer_text if contract != null else "The trail out of the Tavern has gone cold."
 	_map_art_box.visible = false
@@ -605,7 +637,7 @@ func _refresh_contract_route_map() -> void:
 
 
 func _make_contract_route_schematic() -> Control:
-	if BuildState.active_contract != null and BuildState.active_contract.has_generated_route_state():
+	if _display_contract() != null and _display_contract().has_generated_route_state():
 		return _make_generated_contract_route_schematic()
 	var secondary := _gilded_serpent_secondary_node()
 	if secondary == null or secondary.next_nodes.size() < 2:
@@ -645,7 +677,7 @@ func _make_contract_route_schematic() -> Control:
 
 
 func _make_generated_contract_route_schematic() -> Control:
-	var root_node := BuildState.active_contract.offer_node if BuildState.active_contract != null else null
+	var root_node := _display_contract().offer_node if _display_contract() != null else null
 	var route_nodes := _generated_schematic_nodes(root_node)
 	if route_nodes.is_empty():
 		return null
@@ -674,7 +706,7 @@ func _make_generated_contract_route_schematic() -> Control:
 func _generated_contract_map_theme(biome_override: String = "") -> Dictionary:
 	var biome := biome_override.strip_edges()
 	if biome == "":
-		var contract := BuildState.active_contract
+		var contract := _display_contract()
 		if contract != null and contract.selected_biome != "":
 			biome = contract.selected_biome
 	if biome == "":
@@ -1040,6 +1072,7 @@ func _cubic_bezier(start: Vector2, control_a: Vector2, control_b: Vector2, end: 
 
 
 func _generated_map_edge_state(from_node: ContractRouteNode, to_node: ContractRouteNode) -> String:
+	if preview_contract != null: return "available"
 	if _pending_contract_route_node == to_node and BuildState.current_route_node == from_node:
 		return "selected"
 	if _pending_contract_route_node == from_node and not _route_node_is_completed(to_node):
@@ -1538,23 +1571,27 @@ func _tier_name_for_reward_gear(gear: GearItem) -> String:
 
 
 func _route_node_is_selectable(node: ContractRouteNode) -> bool:
-	return BuildState.can_commit_contract_route_node(node)
+	if preview_contract != null:
+		return preview_contract.offer_node != null and preview_contract.offer_node.next_nodes.has(node)
+	return not _map_manual_open and BuildState.can_commit_contract_route_node(node)
 
 
 func _route_node_is_selected(node: ContractRouteNode) -> bool:
+	if preview_contract != null: return _pending_contract_route_node == node
 	return _pending_contract_route_node == node or BuildState.current_route_node == node
 
 
 func _route_node_is_completed(node: ContractRouteNode) -> bool:
+	if preview_contract != null: return false
 	return node != null and BuildState.claimed_route_reward_ids.has(node.id)
 
 
 func _gilded_serpent_secondary_node() -> ContractRouteNode:
-	if BuildState.active_contract == null or BuildState.active_contract.offer_node == null:
+	if _display_contract() == null or _display_contract().offer_node == null:
 		return null
-	if BuildState.active_contract.offer_node.next_nodes.is_empty():
+	if _display_contract().offer_node.next_nodes.is_empty():
 		return null
-	return BuildState.active_contract.offer_node.next_nodes[0]
+	return _display_contract().offer_node.next_nodes[0]
 
 
 func _make_tavern_map_node_button(index: int) -> Button:
@@ -1732,6 +1769,7 @@ func _apply_generated_map_node_style(button: Button) -> void:
 
 
 func _generated_route_node_visual_state(node: ContractRouteNode, selectable: bool) -> String:
+	if preview_contract != null: return "selected" if _pending_contract_route_node == node else ("available" if _route_node_is_selectable(node) else "locked")
 	if _route_node_is_selected(node):
 		return "selected"
 	if selectable:
@@ -2289,6 +2327,7 @@ func _tavern_pre_choice_story_text() -> String:
 ## base line no longer says "first route" since this story text is reused
 ## for every later fork too (Door Guard's/Portly Cook's own next-node choice).
 func _contract_route_story_text() -> String:
+	if preview_contract != null: return _generated_contract_route_flavor_text()
 	var node := BuildState.current_route_node
 	if node == null:
 		return "The route has not been charted yet."
@@ -2299,7 +2338,7 @@ func _contract_route_story_text() -> String:
 	var authored_before := _before_selection_contract_route_story_text(node)
 	if authored_before != "":
 		return authored_before
-	if BuildState.active_contract != null and BuildState.active_contract.has_generated_route_state():
+	if _display_contract() != null and _display_contract().has_generated_route_state():
 		return _generated_contract_route_flavor_text()
 	var base := "Choose your next route into The Gilded Serpent. Enemy pressure and reward quality matter from here."
 	if node.next_nodes.size() == 2:
@@ -2313,7 +2352,7 @@ func _contract_route_title_text() -> String:
 	var boss_name := _active_contract_boss_name()
 	if boss_name != "":
 		return _defeat_title_for_boss(boss_name)
-	return BuildState.active_contract.display_name if BuildState.active_contract != null else "Contract Route"
+	return _display_contract().display_name if _display_contract() != null else "Contract Route"
 
 
 func _defeat_title_for_boss(boss_name: String) -> String:
@@ -2326,7 +2365,7 @@ func _defeat_title_for_boss(boss_name: String) -> String:
 
 
 func _generated_contract_route_flavor_text() -> String:
-	var contract := BuildState.active_contract
+	var contract := _display_contract()
 	var boss_name := _active_contract_boss_name()
 	var biome := contract.selected_biome if contract != null and contract.selected_biome != "" else _active_contract_boss_biome()
 	if biome == "Swamp" and boss_name.contains("Hydra"):
@@ -2340,7 +2379,7 @@ func _generated_contract_route_flavor_text() -> String:
 
 
 func _active_contract_boss_name() -> String:
-	var contract := BuildState.active_contract
+	var contract := _display_contract()
 	if contract == null:
 		return ""
 	if contract.target_display_name != "":
@@ -2366,9 +2405,9 @@ func _active_contract_boss_biome() -> String:
 
 
 func _active_contract_boss_node() -> ContractRouteNode:
-	if BuildState.active_contract == null:
+	if _display_contract() == null:
 		return null
-	for route_node in _collect_generated_route_nodes(BuildState.active_contract.offer_node):
+	for route_node in _collect_generated_route_nodes(_display_contract().offer_node):
 		if route_node.node_type == ContractRouteNode.NodeType.BOSS:
 			return route_node
 	return null
@@ -2599,20 +2638,16 @@ func _route_node_tooltip(node: ContractRouteNode) -> String:
 	return "\n".join(parts)
 
 
-## Opens the map. `manual_open` marks a player-initiated open via the Map
-## button (as opposed to the flow pushing the map up at a decision point) --
-## it's what keeps Close Map available even while a choice is still pending.
+## Opens either a read-only inspection or an actionable route decision.
 func show_map(manual_open: bool = false) -> void:
 	_map_manual_open = manual_open
 	refresh()
-	visible = true
+	UI_MOTION.show(self)
 
 
-## Hides the map and clears the manual-open flag. combat_screen.gd calls this
-## after a choice commits, so the next automatic open starts from a clean
-## state rather than inheriting the previous manual-open exemption.
-func close() -> void:
-	visible = false
+## Hides the map and clears its uncommitted selection.
+func close(done: Callable = Callable()) -> void:
+	UI_MOTION.hide(self, done)
 	_map_manual_open = false
 	_pending_contract_route_node = null
 
@@ -2625,6 +2660,7 @@ func clear_tavern_preview() -> void:
 
 
 func _map_requires_choice() -> bool:
+	if preview_contract != null: return false
 	return (
 		BuildState.needs_tavern_map_choice()
 		or BuildState.run_phase == BuildState.RunPhase.CONTRACT_OFFER
@@ -2637,6 +2673,7 @@ func _map_requires_choice() -> bool:
 ## Proceed is what commits, restoring a two-step "read the flavor, then
 ## commit" flow. Purely local state, so it stays in this scene.
 func _on_tavern_node_previewed(index: int) -> void:
+	if _map_manual_open or preview_contract != null: return
 	if index != BuildState.current_encounter_index or not BuildState.needs_tavern_map_choice():
 		return
 	_tavern_preview_index = -1 if _tavern_preview_index == index else index
@@ -2648,9 +2685,14 @@ func _on_contract_route_node_previewed(node: ContractRouteNode) -> void:
 		return
 	_pending_contract_route_node = null if _pending_contract_route_node == node else node
 	refresh()
+	if preview_contract != null: offer_route_selected.emit()
 
 
 func _on_map_proceed_pressed() -> void:
+	if preview_contract != null:
+		if _pending_contract_route_node != null and _route_node_is_selectable(_pending_contract_route_node): offer_accept_requested.emit()
+		return
+	if _map_manual_open: return
 	if BuildState.needs_tavern_map_choice() and _tavern_preview_index == BuildState.current_encounter_index:
 		tavern_proceed_pressed.emit()
 		return
@@ -2663,6 +2705,16 @@ func _on_map_proceed_pressed() -> void:
 
 
 func _refresh_contract_route_proceed_button() -> void:
+	if preview_contract == null and not BuildState.is_test_mode and BuildState.run_phase == BuildState.RunPhase.CONTRACT_ROUTE:
+		_map_story_label.text += "\nInspect freely. Entering commits the encounter. Fleeing after entry costs 1 life and returns to this map."
+		if BuildState.pending_contract_offers.size() == 1:
+			_map_story_label.text += "\nFinal contract: you cannot abandon it or visit town until completion or run end."
+	if preview_contract != null:
+		_map_proceed_button.show()
+		_map_proceed_button.text = "Accept"
+		_map_proceed_button.disabled = _pending_contract_route_node == null
+		_map_proceed_button.tooltip_text = "Select a starting route." if _pending_contract_route_node == null else ""
+		return
 	var has_pending_choices := (
 		BuildState.run_phase == BuildState.RunPhase.CONTRACT_ROUTE
 		and BuildState.current_route_node != null
@@ -2670,11 +2722,11 @@ func _refresh_contract_route_proceed_button() -> void:
 	)
 	_map_proceed_button.visible = has_pending_choices
 	_map_proceed_button.disabled = _pending_contract_route_node == null
-	_map_proceed_button.text = FLOW_TEXT.ACTION_PROCEED
+	_map_proceed_button.text = "Fight" if not BuildState.is_test_mode else FLOW_TEXT.ACTION_PROCEED
 	_map_proceed_button.tooltip_text = (
 		FLOW_TEXT.TOOLTIP_ROUTE_NEEDS_SELECTION
 		if _pending_contract_route_node == null
-		else FLOW_TEXT.tooltip_mark_route(_pending_contract_route_node.display_name)
+		else ""
 	)
 
 
@@ -2702,9 +2754,25 @@ func _show_archetype_guide() -> void:
 	text.add_theme_font_size_override("normal_font_size", 20)
 	text.add_theme_font_size_override("bold_font_size", 20)
 	text.scroll_active = true
-	text.text = "[b]Choose your battles[/b]\nTags describe likely pressure, not exact defenses. Multiple tags can heavily counter your build. Inspect the full route and compare offers before committing.\n\nReturn to offers with Back before choosing your first fight. Talent refunds are available at contract offers; your main and secondary roles stay fixed. Once committed, you cannot switch contracts or refund talents. Adapt your equipped gear and skill sequence while planning. Each route ends at its boss.\n\n"
+	text.text = "[b]Choose your battles[/b]\nTags describe likely pressure, not exact defenses. Multiple tags can heavily counter your build. Inspect the full route and compare offers before committing.\n\nReturn to offers with Leave before choosing your first fight. Talent refunds are available at contract offers; your main and secondary roles stay fixed. Once committed, you cannot switch contracts or refund talents. Adapt your equipped gear and skill sequence while planning. Each route ends at its boss.\n\n"
 	for entry in EncounterArchetypeVocabulary.ARCHETYPES.values():
 		text.text += "[b]%s[/b] — %s\n%s\n%s\n\n" % [entry.display_name, ", ".join(entry.likely_mechanics), entry.pressures, entry.rewards]
 	dialog.add_child(text)
 	add_child(dialog)
 	dialog.popup_centered_ratio(0.75)
+
+
+func _display_contract() -> ContractDef:
+	return preview_contract if preview_contract != null else BuildState.active_contract
+
+func show_offer_preview(contract: ContractDef) -> void:
+	preview_contract = contract
+	_pending_contract_route_node = null
+	_tavern_preview_index = -1
+	_map_manual_open = true
+	refresh()
+	UI_MOTION.show(self)
+	_map_preview_back_button.grab_focus.call_deferred()
+
+func close_offer_preview() -> void:
+	if preview_contract != null: UI_MOTION.hide(self)

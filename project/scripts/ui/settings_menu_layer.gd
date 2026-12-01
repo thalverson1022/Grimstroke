@@ -1,10 +1,17 @@
 extends Control
 
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
+const REWARD_ATTENTION := preload("res://scripts/ui/reward_attention.gd")
+var _talent_attention
+
 const GEAR_ICON_PATH := "res://assets/ui/icons/settings_gear.png"
 
 const BUTTON_SIZE := Vector2(56, 56)
 const SCREEN_MARGIN := 16
 const MENU_WIDTH := 360
+
+var _navigation_buttons: Dictionary = {}
+var _action_bar: HBoxContainer
 
 var _overlay: Control
 var _shade: ColorRect
@@ -21,6 +28,10 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_sync_to_viewport()
 	get_viewport().size_changed.connect(_sync_to_viewport)
+	_build_navigation_bar()
+	_talent_attention = REWARD_ATTENTION.new()
+	_talent_attention.name = "TalentRewardAttention"
+	_navigation_buttons["talents"].add_child(_talent_attention)
 	_build_settings_button()
 	_build_overlay()
 	set_process_unhandled_key_input(true)
@@ -40,6 +51,11 @@ func _sync_to_viewport() -> void:
 		_center.size = size
 
 
+func talent_reward_target_rect() -> Rect2:
+	var star: Control = _navigation_buttons.get("talents")
+	return star.get_global_rect() if is_instance_valid(star) and star.is_visible_in_tree() else Rect2()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if _overlay.visible and event.is_action_pressed("ui_cancel"):
 		_hide_overlay()
@@ -47,6 +63,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Settings is the topmost activity; consume Cancel before underlying Talents.
+	if _overlay.visible and event.is_action_pressed("ui_cancel"):
+		_hide_overlay()
+		get_viewport().set_input_as_handled()
+		return
 	if not _overlay.visible or not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_TAB:
 		return
 	var controls: Array[Control] = []
@@ -77,12 +98,48 @@ func _build_settings_button() -> void:
 	focus_outline.set_expand_margin_all(3)
 	focus_outline.set_corner_radius_all(31)
 	button.add_theme_stylebox_override("focus", focus_outline)
-	add_child(button)
-	button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	button.offset_left = -SCREEN_MARGIN - BUTTON_SIZE.x
-	button.offset_top = SCREEN_MARGIN
-	button.offset_right = -SCREEN_MARGIN
-	button.offset_bottom = SCREEN_MARGIN + BUTTON_SIZE.y
+	_action_bar.add_child(button)
+
+
+func _build_navigation_bar() -> void:
+	_action_bar = HBoxContainer.new()
+	_action_bar.name = "PersistentNavigation"
+	_action_bar.add_theme_constant_override("separation", 8)
+	add_child(_action_bar)
+	_action_bar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_action_bar.offset_left = -SCREEN_MARGIN - 376
+	_action_bar.offset_right = -SCREEN_MARGIN
+	_action_bar.offset_top = SCREEN_MARGIN
+	_action_bar.offset_bottom = SCREEN_MARGIN + BUTTON_SIZE.y
+	var actions := [
+		["talents", "TalentsButton", CardStyle.talent_point_icon(), "Talent Trees"],
+		["map", "MapButton", load("res://assets/ui/icons/map.png"), "Map"],
+		["manual", "MonsterManualButton", load("res://assets/ui/icons/monster_manual.png"), "Monster Manual"],
+		["save", "SaveQuitButton", load("res://assets/ui/icons/save_quit_inventory.png"), "Save & Quit"],
+		["abandon", "AbandonRunButton", load("res://assets/ui/icons/abandon_ex.png"), "Abandon Run"],
+	]
+	for entry in actions:
+		var button := Button.new()
+		button.name = entry[1]
+		button.icon = entry[2]
+		button.expand_icon = true
+		button.custom_minimum_size = BUTTON_SIZE
+		button.tooltip_text = entry[3]
+		button.add_theme_stylebox_override("normal", _navigation_button_style(UIColors.BUTTON_FILL, UIColors.PANEL_BORDER))
+		button.add_theme_stylebox_override("hover", _navigation_button_style(UIColors.BUTTON_TOP_LIGHT, UIColors.PANEL_BORDER))
+		button.add_theme_stylebox_override("pressed", _navigation_button_style(UIColors.BUTTON_FILL_PRESSED, UIColors.PANEL_BORDER))
+		button.add_theme_stylebox_override("disabled", _navigation_button_style(Color(0.12, 0.12, 0.12), Color(0.3, 0.3, 0.3)))
+		button.pressed.connect(func(): get_parent().activate_navigation(entry[0], button))
+		_action_bar.add_child(button)
+		_navigation_buttons[entry[0]] = button
+
+func _process(_delta: float) -> void:
+	var capabilities: Dictionary = get_parent().navigation_capabilities()
+	for action in _navigation_buttons:
+		var button: Button = _navigation_buttons[action]
+		button.disabled = _overlay.visible or not capabilities.get(action, false)
+		button.modulate = Color(0.48, 0.48, 0.48) if button.disabled else Color.WHITE
+	_talent_attention.set_attention(not _navigation_buttons["talents"].disabled and not BuildState.is_test_mode and BuildState.ranked_build != null and BuildState.ranked_build.unspent_points() > 0)
 
 
 func _build_overlay() -> void:
@@ -197,39 +254,41 @@ func _build_audio_panel() -> PanelContainer:
 
 
 func _show_overlay() -> void:
+	if get_parent().has_method("request_talent_exit") and get_parent().request_talent_exit(_show_overlay): return
 	_return_focus = get_viewport().gui_get_focus_owner()
 	_sync_to_viewport()
-	_show_settings_panel()
-	_overlay.visible = true
+	UI_MOTION.settle_visibility(_settings_panel, true)
+	UI_MOTION.settle_visibility(_audio_panel, false)
+	UI_MOTION.show(_overlay)
 	var close_button := _overlay.find_child("CloseSettingsButton", true, false) as Button
 	if close_button != null:
 		close_button.grab_focus()
 
 
 func _hide_overlay() -> void:
-	_overlay.visible = false
+	var audio_active := _audio_panel.visible and UI_MOTION.target_open(_audio_panel)
+	UI_MOTION.settle_visibility(_settings_panel, not audio_active)
+	UI_MOTION.settle_visibility(_audio_panel, audio_active)
+	UI_MOTION.hide(_overlay)
 	if is_instance_valid(_return_focus) and _return_focus.is_visible_in_tree():
 		_return_focus.grab_focus()
 
 
 func _show_settings_panel() -> void:
-	if _settings_panel != null:
-		_settings_panel.visible = true
-	if _audio_panel != null:
-		_audio_panel.visible = false
-	var audio_button := _overlay.find_child("AudioButton", true, false) as Button
-	if audio_button != null:
-		audio_button.grab_focus()
-
+	if _overlay.visible and _audio_panel.visible:
+		UI_MOTION.swap(_audio_panel, _settings_panel, func():
+			var audio := _overlay.find_child("AudioButton", true, false) as Button
+			if audio != null: audio.grab_focus())
+	else:
+		UI_MOTION.settle_visibility(_settings_panel, true)
+		UI_MOTION.settle_visibility(_audio_panel, false)
+		var audio := _overlay.find_child("AudioButton", true, false) as Button
+		if audio != null: audio.grab_focus()
 
 func _show_audio_panel() -> void:
-	if _settings_panel != null:
-		_settings_panel.visible = false
-	if _audio_panel != null:
-		_audio_panel.visible = true
-	var main_menu_button := _overlay.find_child("AudioMainMenuButton", true, false) as Button
-	if main_menu_button != null:
-		main_menu_button.grab_focus()
+	UI_MOTION.swap(_settings_panel, _audio_panel, func():
+		var back := _overlay.find_child("AudioMainMenuButton", true, false) as Button
+		if back != null: back.grab_focus())
 
 
 func _panel(panel_name: String) -> PanelContainer:
@@ -314,3 +373,23 @@ func _load_gear_icon() -> Texture2D:
 		return _gear_icon
 	_gear_icon = load(GEAR_ICON_PATH) as Texture2D
 	return _gear_icon
+
+
+func _navigation_button_style(fill: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border
+	style.border_width_left = 2
+	style.border_width_top = 2
+	style.border_width_right = 4
+	style.border_width_bottom = 5
+	style.border_blend = true
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 5
+	style.content_margin_right = 5
+	style.content_margin_top = 5
+	style.content_margin_bottom = 6
+	style.shadow_color = UIColors.PANEL_DROP_SHADOW
+	style.shadow_size = 7
+	style.shadow_offset = Vector2(0, 3)
+	return style

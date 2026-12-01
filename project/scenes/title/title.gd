@@ -113,8 +113,7 @@ func _ready() -> void:
 	var adventure_button := Button.new()
 	adventure_button.text = FLOW_TEXT.ACTION_START_ADVENTURE
 	adventure_button.name = "AdventureButton"
-	var boundary_ready := SevenSlotSaveBoundary.ensure_ready()
-	adventure_button.disabled = not BuildContentRegistry.ADVENTURE_ENABLED or not boundary_ready
+	adventure_button.disabled = not BuildContentRegistry.ADVENTURE_ENABLED or not Phase7AdventureBoundary.paths_valid()
 	adventure_button.tooltip_text = "Start with a Crude Dagger and earn your build through the Tavern and contracts."
 	adventure_button.pressed.connect(_on_adventure_button_pressed)
 	card_vbox.add_child(adventure_button)
@@ -125,14 +124,15 @@ func _ready() -> void:
 	var continue_button := Button.new()
 	continue_button.text = FLOW_TEXT.ACTION_RESUME_ADVENTURE
 	continue_button.name = "ResumeAdventureButton"
-	continue_button.disabled = not BuildContentRegistry.ADVENTURE_ENABLED or not SaveSystem.has_save()
-	continue_button.tooltip_text = "Resume your current Adventure." if SaveSystem.has_save() else "No current Adventure to resume."
+	var resumable := SaveSystem.has_save()
+	continue_button.disabled = not BuildContentRegistry.ADVENTURE_ENABLED or not resumable
+	continue_button.tooltip_text = "Resume your saved Adventure. Use Save & Quit again before closing to keep it." if resumable else "No Adventure saved with Save & Quit."
 	continue_button.pressed.connect(func(): continue_pressed.emit())
 	card_vbox.add_child(continue_button)
 
-	if SevenSlotSaveBoundary.last_error != "":
+	if Phase7AdventureBoundary.last_error != "" or Phase7AdventureBoundary.last_notice != "":
 		var reset_notice := Label.new()
-		reset_notice.text = SevenSlotSaveBoundary.last_error
+		reset_notice.text = Phase7AdventureBoundary.last_error if Phase7AdventureBoundary.last_error != "" else Phase7AdventureBoundary.last_notice
 		reset_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card_vbox.add_child(reset_notice)
 
@@ -232,7 +232,7 @@ func _ready() -> void:
 	seed_row.add_child(_random_seed_check_box)
 	_on_random_seed_toggled(_random_seed_check_box.button_pressed)
 
-	_new_game_confirm_dialog = ConfirmationDialog.new()
+	_new_game_confirm_dialog = preload("res://scripts/ui/compact_confirmation.gd").new()
 	_new_game_confirm_dialog.title = "New Adventure"
 	_new_game_confirm_dialog.dialog_text = "Starting a new Adventure will discard your saved run. Continue?"
 	_new_game_confirm_dialog.confirmed.connect(func(): adventure_pressed.emit())
@@ -242,7 +242,7 @@ func _ready() -> void:
 func _on_adventure_button_pressed() -> void:
 	if not BuildContentRegistry.ADVENTURE_ENABLED: return
 	if SaveSystem.has_saved_file():
-		_new_game_confirm_dialog.popup_centered()
+		_new_game_confirm_dialog.popup_compact()
 	else:
 		adventure_pressed.emit()
 

@@ -26,6 +26,7 @@ shadow_size = 1
 shadow_offset = Vector2(0, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rh63s"]
+draw_center = false
 content_margin_left = 16.0
 content_margin_top = 9.0
 content_margin_right = 16.0

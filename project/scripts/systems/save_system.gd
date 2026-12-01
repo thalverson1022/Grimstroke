@@ -1,13 +1,15 @@
 class_name SaveSystem
 extends RefCounted
-## Version-5 seven-slot Adventure envelope. Older envelopes cannot restore.
-## The shared epoch boundary retires old gameplay envelopes. Current saves
-## decode on a detached candidate; malformed/future data is never overwritten.
+## Phase 7 Adventure envelope; startup retirement is Adventure-only.
+## Gameplay transactions are memory-only. Only suspend_run writes an Adventure.
 ## Gear and generated-contract value encodings retain their inherited policies.
 
 const LEGACY_SAVE_PATH := "user://save.json"
-const SAVE_PATH := "user://adventure_p6_m6.json"
-const SAVE_VERSION := 5
+const SAVE_PATH := "user://adventure_p7.json"
+const SAVE_VERSION := 7
+const RULESET := "grimstroke.phase7.m4"
+const TOWN_UPGRADES = preload("res://scripts/systems/town_upgrade_catalog.gd")
+const SUSPENSION := "explicit-save-and-quit-v1"
 const T3_STAT_IDS := ["cooldown_reduction", "increased_buff_duration", "crit_applies_penetration", "crit_applies_potency", "inventory_economy_stats"]
 const GENERATED_CONTRACT_SAVE_SCHEMA_VERSION := 1
 const ContractRouteGeneratorScript := preload("res://scripts/systems/contract_route_generator/contract_route_generator.gd")
@@ -20,44 +22,184 @@ static var save_path := SAVE_PATH
 static var session_only := false
 static var last_generated_load_notices := PackedStringArray()
 static var last_gear_load_notices := PackedStringArray()
+static var last_route_decode_error := ""
+static var _town_save_queue: WeakRef
+static var _staged_owner: WeakRef
+static var _stage_running := false
+
+static func register_town_save_queue(queue: Node) -> void:
+	_town_save_queue = weakref(queue)
+
+static func _staged_blocked() -> bool:
+	return _staged_owner != null and is_instance_valid(_staged_owner.get_ref()) and not _stage_running
+
+static func _reserve_staged(owner: Object) -> bool:
+	if _staged_owner != null and is_instance_valid(_staged_owner.get_ref()): return false
+	_staged_owner = weakref(owner)
+	return true
+
+static func _release_staged(owner: Object) -> void:
+	if _staged_owner != null and _staged_owner.get_ref() == owner: _staged_owner = null
+
+static func _run_staged(owner: Object, content: BuildContentRegistry, action: Callable) -> Variant:
+	assert(_staged_owner != null and _staged_owner.get_ref() == owner and _registry_scope_depth == 0)
+	_stage_running = true
+	_registry_scope_depth += 1
+	_operation_registry = content
+	var result: Variant = action.call()
+	_end_registry_scope()
+	_stage_running = false
+	return result
+
+## Presentation adapter for the existing synchronous Town save/retry flow.
+static func town_save_status() -> Dictionary:
+	var queue = _town_save_queue.get_ref() if _town_save_queue != null else null
+	if is_instance_valid(queue): return queue.status()
+	var loop := Engine.get_main_loop()
+	var game = loop.root.get_node_or_null("GameRoot") if loop is SceneTree else null
+	var screen = game.get("_current_screen") if game != null else null
+	if not is_instance_valid(screen) or not screen.has_method("_retry_pending_save"):
+		return {"pending": false, "dirty": false, "error": ""}
+	var dirty: bool = screen.get("_save_dirty")
+	return {"pending": false, "dirty": dirty, "error": "Build changes are not saved." if dirty else ""}
+
+static func retry_town_save() -> void:
+	var queue = _town_save_queue.get_ref() if _town_save_queue != null else null
+	if is_instance_valid(queue):
+		queue.retry()
+		return
+	var loop := Engine.get_main_loop()
+	var game = loop.root.get_node_or_null("GameRoot") if loop is SceneTree else null
+	var screen = game.get("_current_screen") if game != null else null
+	if is_instance_valid(screen) and screen.has_method("_retry_pending_save"): screen._retry_pending_save()
 
 
 static func has_save() -> bool:
-	if session_only or not SevenSlotSaveBoundary.ensure_ready(save_path):
-		return false
-	if not FileAccess.file_exists(save_path): return false
-	var parsed := StrictSaveJson.read(FileAccess.get_file_as_string(save_path))
-	return parsed.error == "" and typeof(parsed.data) == TYPE_DICTIONARY and parsed.data.get("save_version") == SAVE_VERSION and _valid_run_shapes(parsed.data) and _valid_build_shape(parsed.data.get("build"))
+	if _staged_blocked(): return false
+	if session_only or not Phase7AdventureBoundary.paths_valid(): return false
+	var candidate = load("res://scripts/autoload/build_state.gd").new()
+	var outcome := load_run_result(candidate)
+	candidate.free()
+	return outcome.status == "loaded"
 
-
-## Used for explicit replacement confirmation, including unreadable/future files.
 static func has_saved_file() -> bool:
-	return not session_only and SevenSlotSaveBoundary.ensure_ready(save_path) and FileAccess.file_exists(save_path)
+	if _staged_blocked(): return false
+	if session_only or not Phase7AdventureBoundary.paths_valid(): return false
+	for base in [save_path, Phase7AdventureBoundary.old_adventure_path, Phase7AdventureBoundary.legacy_path]:
+		for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+			if FileAccess.file_exists(base + suffix): return true
+	return false
 
-
+## Only the already-confirmed New Adventure action calls this. Practice/settings
+## and shared epoch markers are never part of this replacement.
 static func delete_save() -> bool:
-	if session_only: return true
-	if not SevenSlotSaveBoundary.ensure_ready(save_path):
-		last_error = SevenSlotSaveBoundary.last_error
+	if _staged_blocked():
+		last_error = "Adventure save is in progress."
 		return false
-	for path in [save_path + ".tmp", save_path]:
-		if FileAccess.file_exists(path):
-			var error: int = SevenSlotSaveBoundary.remove_override.call(path) if SevenSlotSaveBoundary.remove_override.is_valid() else DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-			if error != OK:
-				last_error = "Could not remove Adventure save; the current run was retained."
-				return false
+	if session_only: return true
+	_clear_parsed_json()
+	if not Phase7AdventureBoundary.paths_valid():
+		last_error = "Invalid Adventure save namespace."
+		return false
+	# Retain the committed Adventure until every other retirement operation has
+	# succeeded. A failed New Adventure must retain the parked suspension.
+	var source := save_path if FileAccess.file_exists(save_path) else save_path + ".bak"
+	var retired: Array[String] = []
+	for base in [save_path, Phase7AdventureBoundary.old_adventure_path, Phase7AdventureBoundary.legacy_path]:
+		for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+			if base + suffix != source: retired.append(base + suffix)
+	for path in retired:
+		if FileAccess.file_exists(path) and (_fault("delete:" + path) or DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK):
+			last_error = "Could not remove Adventure save; retry New Adventure."
+			return false
+	if not Phase7AdventureBoundary.initialize(source):
+		last_error = Phase7AdventureBoundary.last_error
+		return false
+	if FileAccess.file_exists(source) and (_fault("delete:" + source) or DirAccess.remove_absolute(ProjectSettings.globalize_path(source)) != OK):
+		last_error = "Could not remove Adventure save; retry New Adventure."
+		return false
+	_failed_suspend = {}
+	_failed_commit_files = {}
 	return true
-
 
 ## Normal temp-file replacement. This does not claim power-loss durability.
 static var registry_override: BuildContentRegistry = null
 static var last_load_result: Dictionary = {}
 static var last_error := ""
+## One synchronous persistence operation uses one packaged content snapshot.
+## Rebuilding all ranked trees for each validation/encode step caused save stalls.
+## The outer wrapper releases it even on failure; later operations build afresh.
+static var _registry_scope_depth := 0
+static var _operation_registry: BuildContentRegistry = null
+static var _operation_authored_gear_paths: Dictionary = {}
+static var _operation_authored_gear_indexed := false
+static var _operation_json: Dictionary = {}
+static var _operation_generated_contracts: Dictionary = {}
+static var _operation_generated_contract_bytes := 0
+const GENERATED_DECODE_MAX_ENTRIES := 8
+const GENERATED_DECODE_MAX_BYTES := 2000000
+## Only pure strict-JSON results survive operations. Resources and validation
+## results never enter this bounded cache; every gate still rereads its file.
+const PARSED_JSON_MAX_ENTRIES := 3
+const PARSED_JSON_MAX_CHARS := 2000000
+const PARSED_JSON_MAX_ENTRY_CHARS := 1000000
+static var _parsed_json: Dictionary = {}
+static var _parsed_json_order: Array[String] = []
+static var _parsed_json_chars := 0
+
+static func _clear_parsed_json() -> void:
+	_parsed_json.clear()
+	_parsed_json_order.clear()
+	_parsed_json_chars = 0
 
 static func registry() -> BuildContentRegistry:
-	return registry_override if registry_override != null else BuildContentRegistry.adventure()
+	if _staged_blocked(): return BuildContentRegistry.adventure()
+	if registry_override != null: return registry_override
+	if _registry_scope_depth == 0: return BuildContentRegistry.adventure()
+	if _operation_registry == null: _operation_registry = BuildContentRegistry.adventure()
+	return _operation_registry
+
+static func _decode_build(value: Variant) -> Dictionary:
+	var content := registry()
+	if registry_override == null and not write_fault.is_valid() and _registry_scope_depth > 0 and content == _operation_registry:
+		return BuildSaveCodec._decode_validated_operation(value, content)
+	return BuildSaveCodec.decode(value, content)
+
+static func _end_registry_scope() -> void:
+	_registry_scope_depth -= 1
+	if _registry_scope_depth == 0:
+		_operation_registry = null
+		_operation_authored_gear_paths.clear()
+		_operation_authored_gear_indexed = false
+		_operation_json.clear()
+		_operation_generated_contracts.clear()
+		_operation_generated_contract_bytes = 0
+
+## Always read the file at the call site. Only exact unchanged text may reuse a
+## strict parse inside this synchronous operation. Return detached dictionaries
+## so a validator/candidate cannot modify another gate's cached parse.
+static func _strict_read(text: String) -> Dictionary:
+	if _registry_scope_depth > 0 and _operation_json.has(text): return _operation_json[text].duplicate(true)
+	var parsed: Dictionary
+	if _parsed_json.has(text):
+		_parsed_json_order.erase(text)
+		_parsed_json_order.append(text)
+		parsed = _parsed_json[text].duplicate(true)
+	else:
+		parsed = StrictSaveJson.read(text)
+		if parsed.error == "" and text.length() <= PARSED_JSON_MAX_ENTRY_CHARS:
+			while not _parsed_json_order.is_empty() and (_parsed_json_order.size() >= PARSED_JSON_MAX_ENTRIES or _parsed_json_chars + text.length() > PARSED_JSON_MAX_CHARS):
+				var evicted: String = _parsed_json_order.pop_front()
+				_parsed_json_chars -= evicted.length()
+				_parsed_json.erase(evicted)
+			_parsed_json[text] = parsed.duplicate(true)
+			_parsed_json_order.append(text)
+			_parsed_json_chars += text.length()
+	if _registry_scope_depth > 0: _operation_json[text] = parsed.duplicate(true)
+	return parsed
 
 static func write_json(path: String, data: Dictionary) -> bool:
+	if _staged_blocked(): return false
 	var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	if file == null:
 		return false
@@ -74,43 +216,366 @@ static func write_json(path: String, data: Dictionary) -> bool:
 		return false
 	return dir.rename(path.get_file() + ".tmp", path.get_file()) == OK
 
+## Focused IO fault injection; never enabled in production.
+static var write_fault: Callable
+
+static func _fault(stage: String) -> bool:
+	return write_fault.is_valid() and bool(write_fault.call(stage))
+
+static func _write_generation(data: Dictionary) -> bool:
+	for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+		if FileAccess.file_exists(save_path + suffix):
+			last_error = "Existing Adventure files were preserved; resume or replace them first."
+			return false
+	if _fault("write"): return false
+	var file := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
+	if file == null: return false
+	# Saves are machine data. Compact formatting avoids scanning indentation on
+	# every strict read; sorted keys and full numeric precision are unchanged.
+	var payload := JSON.stringify(data, "", true, true)
+	file.store_string(payload)
+	file.flush()
+	var error := file.get_error()
+	file.close()
+	if error != OK or _fault("flush"): return false
+	var written := FileAccess.get_file_as_string(save_path + ".tmp")
+	var parsed := _strict_read(written)
+	# JSON intentionally normalizes typed/packed metadata arrays. Verify the
+	# exact written payload and fully decode its supported serialized form.
+	if written != payload or parsed.error != "" or typeof(parsed.data) != TYPE_DICTIONARY: return false
+	var validation := _full_data_error(parsed.data)
+	if validation != "":
+		last_error = "Temporary Adventure failed validation: " + validation
+		return false
+	if _fault("replacement"): return false
+	for suffix in ["", ".bak", ".recovery", ".recovery.failed"]:
+		if FileAccess.file_exists(save_path + suffix):
+			last_error = "Adventure namespace changed while saving; existing files were preserved."
+			return false
+	if FileAccess.get_file_as_string(save_path + ".tmp") != payload: return false
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path)) == OK
+
 static func save_run(state) -> bool:
+	# Compatibility entry point for ordinary build-change listeners. Never read
+	# or write Adventure files here, even when a suspension exists on Title.
 	last_error = ""
-	if session_only:
+	if session_only: return true
+	var candidate = state.get_script().new()
+	copy_state(state, candidate)
+	candidate.phase7 = state.phase7.duplicate(true)
+	Phase7AdventureState.prepare_items(candidate)
+	last_error = _memory_error(candidate)
+	if last_error != "":
+		candidate.free()
+		return false
+	candidate.phase7.revision += 1
+	state.phase7 = candidate.phase7.duplicate(true)
+	for field in Phase7AdventureState.EQUIPMENT:
+		_copy_item_identity(candidate.get(field), state.get(field))
+	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+		for i in state.get(field).size(): _copy_item_identity(candidate.get(field)[i], state.get(field)[i])
+	candidate.free()
+	return true
+
+## Trusted in-process actions already own detached Resources and route graphs.
+## Validate their mutable invariants without encoding/decoding an entire save.
+static func _memory_error(state) -> String:
+	var error := Phase7AdventureState.error(state.phase7)
+	if error != "": return error
+	var ownership := {"phase7": state.phase7, "run_phase": state.run_phase}
+	var equipment_slots := [GearItem.SlotType.WEAPON, GearItem.SlotType.HELM, GearItem.SlotType.ARMOR, GearItem.SlotType.TRINKET, GearItem.SlotType.CHARM, GearItem.SlotType.LEGS, GearItem.SlotType.HANDS]
+	for field in Phase7AdventureState.EQUIPMENT:
+		var item: GearItem = state.get(field)
+		if item != null and item.slot != equipment_slots[Phase7AdventureState.EQUIPMENT.find(field)]: return "Equipped item has the wrong slot."
+		ownership[field] = _gear_entry_to_data(state.get(field))
+	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+		ownership[field] = _gear_list_to_data(state.get(field))
+	error = Phase7AdventureState.item_error(ownership)
+	if error != "": return error
+	if not state.is_test_mode:
+		for field in ["town_services", "relic_purchase_order", "town_shop_slots", "town_potion_offers", "carried_potions", "applied_fight_potions", "town_upgrade_offers", "shop_round_index", "shop_reroll_count", "shop_reroll_cost", "shop_reroll_used"]: ownership[field] = state.get(field)
+		error = _town_stock_error(ownership)
+		if error != "": return error
+	if state.gold < 0: return "Invalid Adventure wallet."
+	if state.earned_talent_points < 0 or state.earned_talent_points > BuildProgression.POINT_CAP or state.selected_trees.size() > 2: return "Invalid Adventure build budget or roles."
+	if state.ranked_build == null and not state.selected_trees.is_empty(): return "Missing ranked allocation."
+	for tree in state.selected_trees:
+		if tree == null or state.selected_class == null: return "Missing build class or tree."
+		var owned := false
+		for allowed in state.selected_class.trees:
+			if allowed.id == tree.id: owned = true
+		if not owned: return "Tree does not belong to this class."
+	if state.ranked_build != null:
+		var build: RankedBuild = state.ranked_build
+		if build.budget() != state.earned_talent_points or build.trees().size() != state.selected_trees.size(): return "Ranked build budget or roles changed."
+		for i in state.selected_trees.size():
+			if state.selected_trees[i] == null or build.trees()[i].id != state.selected_trees[i].id: return "Ranked build roles changed."
+		error = RankedBuild.validate(build.primary_tree(), build.secondary_tree(), state.earned_talent_points, build.rank_map())
+		if error != "": return error
+	var stats: PlayerStats = state.current_player_stats()
+	return stats.derivation_error
+
+## The sole persistent Adventure snapshot entry point. Its callers are the
+## explicit Save & Quit actions; gameplay listeners use save_run above.
+static func suspend_run(state) -> bool:
+	last_error = ""
+	if session_only: return true
+	if state.phase7.status != "alive" or state.run_phase == state.RunPhase.RUN_ENDED:
+		last_error = "Only an unfinished Adventure can be saved."
+		return false
+	if _staged_blocked():
+		last_error = "Adventure save is in progress."
+		return false
+	if not _recover_failed_suspend(state): return false
+	var before_files := _commit_files()
+	_registry_scope_depth += 1
+	var result := _save_run(state)
+	_end_registry_scope()
+	if not result and before_files[""] == null and before_files[".tmp"] == null and before_files[".bak"] == null and before_files[".recovery"] == null and before_files[".recovery.failed"] == null and FileAccess.file_exists(save_path + ".tmp"):
+		_failed_suspend = {"run_id": state.phase7.run_id, "files": _commit_files()}
+	else:
+		_failed_suspend = {}
+	return result
+
+static var _failed_suspend: Dictionary = {}
+
+static func _recover_failed_suspend(state) -> bool:
+	if _failed_suspend.is_empty(): return true
+	if _failed_suspend.run_id != state.phase7.run_id or _failed_suspend.files != _commit_files():
+		last_error = "Adventure files changed after the failed Save & Quit; they were preserved."
+		return false
+	# These exact files were created by our failed attempt. They cannot be a
+	# prior playable checkpoint, and removal never changes the active state.
+	for suffix in [".tmp"]:
+		if FileAccess.file_exists(save_path + suffix) and DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + suffix)) != OK:
+			_failed_suspend.files = _commit_files()
+			last_error = "Could not clean up the failed Save & Quit; retry."
+			return false
+	_failed_suspend = {}
+	return true
+
+static func _save_run(state) -> bool:
+	last_error = ""
+	if session_only: return true
+	if not Phase7AdventureBoundary.is_ready():
+		last_error = "Initialize the Adventure release boundary before saving."
+		return false
+	# A playable session never overwrites a parked suspension. Resume consumes
+	# it first; New Adventure explicitly retires it before starting.
+	for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+		if FileAccess.file_exists(save_path + suffix):
+			last_error = "An existing Adventure suspension must be resumed or replaced first."
+			return false
+	# Clone before assigning identities, advancing revision or preparing resources.
+	var candidate = state.get_script().new()
+	copy_state(state, candidate)
+	candidate.phase7 = state.phase7.duplicate(true)
+	Phase7AdventureState.prepare_items(candidate)
+	candidate.phase7.revision += 1
+	var data := _serialize(candidate)
+	data["suspension"] = SUSPENSION
+	var validation := _full_data_error(data)
+	if validation == "":
+		var stats: PlayerStats = candidate.current_player_stats()
+		validation = stats.derivation_error
+	if validation != "":
+		last_error = validation
+		candidate.free()
+		return false
+	if not _write_generation(data):
+		if last_error == "": last_error = "Adventure write failed; previous generation and candidate were preserved."
+		candidate.free()
+		return false
+	state.phase7 = candidate.phase7.duplicate(true)
+	# Explicit suspension assigns identity metadata without replacing Resources
+	# already bound to buttons, tooltips and reward callbacks.
+	for field in Phase7AdventureState.EQUIPMENT:
+		_copy_item_identity(candidate.get(field), state.get(field))
+	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+		for i in state.get(field).size(): _copy_item_identity(candidate.get(field)[i], state.get(field)[i])
+	candidate.free()
+	return true
+
+static func _copy_item_identity(source: GearItem, destination: GearItem) -> void:
+	if source == null or destination == null or destination.resource_path != "": return
+	destination.instance_id = source.instance_id
+	for i in source.affixes.size():
+		destination.affixes[i].slot_token = source.affixes[i].slot_token
+		destination.affixes[i].original_roll = source.affixes[i].original_roll
+
+## Consumers construct their outcome on this detached snapshot, then submit the
+## original revision and unique action ID. Failed commits leave live state alone.
+static func detached_candidate(state):
+	var candidate = state.get_script().new()
+	var memo := {}
+	for property in state.get_script().get_script_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			candidate.set(property.name, _clone_value(state.get(property.name), memo))
+	if state.ranked_build != null:
+		candidate.ranked_build = RankedBuild.new()
+		candidate.ranked_build.configure(candidate.selected_trees[0] if candidate.selected_trees.size() > 0 else null, candidate.selected_trees[1] if candidate.selected_trees.size() > 1 else null, state.ranked_build.budget(), state.ranked_build.rank_map())
+	# The compact committed reward basis is the resumable result authority.
+	# CombatResult timelines are presentation objects, never candidate authority.
+	if state.last_combat_result != null:
+		candidate.reward_result_basis.merge({"is_valid": state.last_combat_result.is_valid,
+			"is_win": state.last_combat_result.is_win, "overkill_damage": state.last_combat_result.overkill_damage}, true)
+	candidate.last_combat_result = null
+	Phase7AdventureState.prepare_items(candidate)
+	return candidate
+
+static func _clone_value(value: Variant, memo: Dictionary) -> Variant:
+	if value is Resource:
+		# Imported presentation assets are immutable; cloning their image/audio
+		# storage is costly and unnecessary for gameplay isolation.
+		if value.get_script() == null: return value
+		var key: int = value.get_instance_id()
+		if memo.has(key): return memo[key]
+		var clone: Resource = value.duplicate(false)
+		memo[key] = clone
+		if _source_path(value) != "": clone.set_meta("save_source_path", _source_path(value))
+		for property in value.get_property_list():
+			if property.usage & PROPERTY_USAGE_STORAGE and property.name not in ["script", "resource_path"]:
+				clone.set(property.name, _clone_value(value.get(property.name), memo))
+		return clone
+	if value is Array:
+		var clone: Array = value.duplicate(false)
+		for i in clone.size(): clone[i] = _clone_value(value[i], memo)
+		return clone
+	if value is Dictionary:
+		var clone: Dictionary = {}
+		for key in value: clone[key] = _clone_value(value[key], memo)
+		return clone
+	return value
+
+# Only this process's exact failed transaction may be recovered by Retry.
+# Startup/foreign/changed candidates continue through explicit title recovery.
+static var _failed_commit_files: Dictionary = {}
+
+static func _commit_files() -> Dictionary:
+	var result := {"path": ProjectSettings.globalize_path(save_path)}
+	for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+		result[suffix] = FileAccess.get_file_as_string(save_path + suffix) if FileAccess.file_exists(save_path + suffix) else null
+	return result
+
+static func _recover_failed_commit(state) -> bool:
+	if _failed_commit_files.is_empty(): return true
+	if not FileAccess.file_exists(save_path + ".tmp") and not FileAccess.file_exists(save_path + ".recovery"):
+		_failed_commit_files = {}
 		return true
-	if not SevenSlotSaveBoundary.ensure_ready(save_path):
-		last_error = SevenSlotSaveBoundary.last_error
+	if _failed_commit_files.run_id != state.phase7.run_id or _failed_commit_files.revision != state.phase7.revision or _failed_commit_files.files != _commit_files():
+		last_error = "Adventure files changed after the failed save; explicit recovery is required."
+		return false
+	# A real flush failure may leave our own partial JSON. Verify the retained
+	# committed authority before discarding that exact, known failed candidate.
+	var source := save_path if FileAccess.file_exists(save_path) else save_path + ".bak"
+	var committed := _strict_read(FileAccess.get_file_as_string(source))
+	if committed.error != "" or typeof(committed.data) != TYPE_DICTIONARY or _full_data_error(committed.data) != "" or committed.data.phase7.run_id != state.phase7.run_id or committed.data.phase7.revision != state.phase7.revision:
+		last_error = "Committed Adventure changed; explicit recovery is required."
 		return false
 	if FileAccess.file_exists(save_path + ".tmp"):
-		last_error = "An uncommitted Adventure temporary save was preserved; explicitly start a New Adventure to replace it."
+		var pending := _strict_read(FileAccess.get_file_as_string(save_path + ".tmp"))
+		if pending.error != "" or typeof(pending.data) != TYPE_DICTIONARY or _full_data_error(pending.data) != "":
+			if DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".tmp")) != OK: return false
+	if not recover_previous_generation():
+		_failed_commit_files.files = _commit_files()
 		return false
-	if FileAccess.file_exists(save_path):
-		var existing = state.get_script().new()
-		var outcome := load_run_result(existing)
-		existing.free()
-		if outcome.status != "loaded":
-			last_error = "Existing Adventure save could not be validated; start a confirmed New Adventure to replace it. " + String(outcome.message)
-			return false
-	var build := BuildSaveCodec.encode(state, registry())
-	var decoded := BuildSaveCodec.decode(build, registry())
-	if decoded.error != "":
-		last_error = decoded.error
-		return false
-	var data := _serialize(state)
-	if not _valid_run_shapes(data):
-		last_error = "Invalid Adventure run data."
-		return false
-	last_error = gear_payload_error(data, true)
-	if last_error != "":
-		return false
-	var stats: PlayerStats = state.current_player_stats()
-	if stats.derivation_error != "":
-		last_error = stats.derivation_error
-		return false
-	if not write_json(save_path, data):
-		last_error = "Could not write Adventure save."
-		return false
+	_failed_commit_files = {}
 	return true
+
+static func commit_candidate(state, candidate, expected_revision: int, action_id: String, notify_build_change: bool = true) -> bool:
+	if _staged_blocked():
+		last_error = "Adventure save is in progress."
+		return false
+	last_error = ""
+	if expected_revision != state.phase7.revision or candidate.phase7.revision != expected_revision or candidate.phase7.run_id != state.phase7.run_id or state.phase7.actions.has(action_id) or action_id != "%s/action/%d" % [state.phase7.run_id, state.phase7.next_action]:
+		last_error = "Stale or duplicate Adventure action."
+		return false
+	candidate.phase7.actions.append(action_id)
+	candidate.phase7.next_action += 1
+	Phase7AdventureState.prepare_items(candidate)
+	last_error = _memory_error(candidate)
+	if last_error != "":
+		candidate.phase7.actions.erase(action_id)
+		candidate.phase7.next_action -= 1
+		return false
+	candidate.phase7.revision += 1
+	copy_state(candidate, state)
+	if notify_build_change: state.build_changed.emit()
+	state.run_state_changed.emit()
+	state.lock_changed.emit()
+	return true
+
+static func _data_error(data: Dictionary) -> String:
+	return _validated_data(data).error
+
+## Share this call's validated build with its dry-run/load consumer.
+## The same immutable input formerly decoded and validated the build twice.
+static func _validated_data(data: Dictionary) -> Dictionary:
+	if data.has("suspension") and (typeof(data.suspension) != TYPE_STRING or data.suspension != SUSPENSION): return {"error": "Unsupported Adventure suspension marker."}
+	if typeof(data.get("save_version")) != TYPE_INT or data.save_version != SAVE_VERSION or data.get("ruleset") != RULESET: return {"error": "Unsupported Adventure envelope or ruleset."}
+	var error := Phase7AdventureState.error(data.get("phase7"))
+	if error != "": return {"error": error}
+	error = Phase7AdventureState.item_error(data)
+	if error != "": return {"error": error}
+	if not _valid_run_shapes(data) or not _valid_build_shape(data.get("build")): return {"error": "Invalid Adventure data."}
+	var stock_error := _town_stock_error(data)
+	if stock_error != "": return {"error": stock_error}
+	var offer_notices := PackedStringArray()
+	var offers := _pending_contract_offers_from_data(data.get("pending_contract_offers"), offer_notices)
+	if not offers.get("ok", false): return {"error": "Invalid exact contract offers: " + last_route_decode_error}
+	var ids := {}
+	for offer in offers.offers:
+		var id := _contract_key(offer)
+		if id == "" or ids.has(id): return {"error": "Duplicate contract offer identity."}
+		ids[id] = true
+	if data.phase7.reserved_offer_id != "" and not ids.has(data.phase7.reserved_offer_id): return {"error": "Reserved offer is not owned."}
+	if not data.phase7.expedition.is_empty() and data.phase7.expedition.kind == "contract" and (data.phase7.expedition.offer_id == "" or not ids.has(data.phase7.expedition.offer_id) or data.phase7.expedition.offer_id != data.phase7.reserved_offer_id): return {"error": "Invalid expedition offer reference."}
+	var decoded := _decode_build(data.build)
+	offers["notices"] = offer_notices
+	return {"error": decoded.error, "decoded": decoded, "offer_data": offers}
+
+## Full dry-run decoding is also required for backup rotation: an unsupported
+## nested route cannot be discarded merely because its envelope is recognized.
+static func _full_data_error(data: Dictionary) -> String:
+	var checked := _validated_data(data)
+	var error: String = checked.error
+	if error != "": return error
+	var decoded: Dictionary = checked.decoded
+	error = _legacy_build_fields_error(data)
+	if error != "": return error
+	var candidate = load("res://scripts/autoload/build_state.gd").new()
+	var legacy := data.duplicate(true)
+	legacy["selected_class"] = null
+	legacy["selected_trees"] = []
+	legacy["selected_talents"] = []
+	legacy["rotation_skill_ids"] = []
+	legacy["earned_talent_points"] = decoded.budget
+	if not _deserialize(legacy, candidate, checked.offer_data):
+		candidate.free()
+		return "Unsupported nested Adventure generation."
+	BuildSaveCodec.apply(decoded, candidate)
+	var stats: PlayerStats = candidate.current_player_stats()
+	error = _loaded_checkpoint_error(candidate, decoded, stats)
+	candidate.free()
+	return error
+
+static func _legacy_build_fields_error(data: Dictionary) -> String:
+	for field in ["selected_class", "selected_trees", "selected_talents", "rotation_skill_ids", "earned_talent_points"]:
+		if data.has(field): return "Duplicate legacy build fields in version-2 save."
+	return ""
+
+static func _loaded_checkpoint_error(candidate, decoded: Dictionary, stats: PlayerStats) -> String:
+	if decoded.trees.size() > 1 and candidate.active_contract == null and candidate.completed_contract_count == 0:
+		return "Secondary tree is unavailable at this Adventure checkpoint."
+	if stats.derivation_error != "": return stats.derivation_error
+	if not candidate.secondary_subclass_offer_ids.is_empty():
+		var seen: Array[String] = []
+		for id in candidate.secondary_subclass_offer_ids:
+			if decoded.trees.is_empty() or seen.has(id) or not registry().trees.has(id) or id == decoded.trees[0].id:
+				return "Invalid secondary subclass offers."
+			seen.append(id)
+		if seen.size() != 2: return "Invalid secondary subclass offers."
+	return ""
 
 ## Compatibility boolean; UI uses the detailed outcome to distinguish reset/failure.
 static func load_run(state) -> bool:
@@ -121,33 +586,49 @@ static func _outcome(status: String, message: String = "", persisted: bool = fal
 	return last_load_result
 
 static func load_run_result(state) -> Dictionary:
+	if _staged_blocked(): return {"status": "busy", "message": "Adventure save is in progress.", "persisted": false}
+	_registry_scope_depth += 1
+	var result := _load_run_result(state)
+	_end_registry_scope()
+	return result
+
+static func _load_run_result(state) -> Dictionary:
 	if session_only:
 		return _outcome("failed", "Test Mode does not load Adventure saves.")
-	if not SevenSlotSaveBoundary.ensure_ready(save_path):
-		return _outcome("failed", SevenSlotSaveBoundary.last_error)
-	if not FileAccess.file_exists(save_path):
-		return _outcome("missing")
-	var file := FileAccess.open(save_path, FileAccess.READ)
+	if not Phase7AdventureBoundary.paths_valid():
+		return _outcome("failed", "Invalid Adventure save namespace.")
+	var source := save_path
+	var recovered := false
+	if not FileAccess.file_exists(source) and FileAccess.file_exists(source + ".bak"):
+		source += ".bak"
+		recovered = true
+	if not FileAccess.file_exists(source):
+		return _outcome("missing", "An uncommitted candidate requires confirmed replacement." if FileAccess.file_exists(save_path + ".tmp") else "")
+	var file := FileAccess.open(source, FileAccess.READ)
 	if file == null:
 		return _outcome("failed", "Could not read Adventure save.")
-	var parsed := StrictSaveJson.read(file.get_as_text())
+	var parsed := _strict_read(file.get_as_text())
 	file.close()
 	if parsed.error != "" or typeof(parsed.data) != TYPE_DICTIONARY:
 		return _outcome("failed", "Invalid save JSON: " + parsed.error)
 	var data: Dictionary = parsed.data
+	if typeof(data.get("suspension")) != TYPE_STRING or data.suspension != SUSPENSION:
+		return _outcome("not-suspended", "This older autosave was preserved. Only Save & Quit Adventures can be resumed.")
 	if typeof(data.get("save_version")) != TYPE_INT:
 		return _outcome("failed", "Invalid save version.")
 	if data.save_version != SAVE_VERSION:
-		return _outcome("failed", "Unsupported save version: seven-slot Adventure requires version 5.")
-	if not _valid_run_shapes(data) or not _valid_build_shape(data.get("build")):
-		return _outcome("failed", "Invalid Adventure run data.")
+		return _outcome("failed", "Unsupported Adventure save version.")
+	var checked := _validated_data(data)
+	if checked.error != "": return _outcome("failed", checked.error)
+	if data.phase7.status != "alive" or data.get("run_phase") == state.RunPhase.RUN_ENDED:
+		return _outcome("not-suspended", "Ended Adventures cannot be resumed.")
 	var preflight_error := gear_payload_error(data, true)
 	if preflight_error != "":
 		return _outcome("failed", preflight_error)
 	for obsolete_field in ["selected_class", "selected_trees", "selected_talents", "rotation_skill_ids", "earned_talent_points"]:
 		if data.has(obsolete_field):
 			return _outcome("failed", "Duplicate legacy build fields in version-2 save.")
-	var decoded := BuildSaveCodec.decode(data.get("build"), registry())
+	var decoded: Dictionary = checked.decoded
 	if decoded.error != "":
 		return _outcome("failed", decoded.error)
 	# Decode all inherited gear/route data on a detached candidate. No failed load
@@ -159,7 +640,7 @@ static func load_run_result(state) -> Dictionary:
 	legacy["selected_talents"] = []
 	legacy["rotation_skill_ids"] = []
 	legacy["earned_talent_points"] = decoded.budget
-	if not _valid_run_shapes(legacy) or not _deserialize(legacy, candidate):
+	if not _valid_run_shapes(legacy) or not _deserialize(legacy, candidate, checked.offer_data):
 		candidate.free()
 		return _outcome("failed", "Invalid Adventure run data.")
 	if decoded.trees.size() > 1 and candidate.active_contract == null and candidate.completed_contract_count == 0:
@@ -185,7 +666,71 @@ static func load_run_result(state) -> Dictionary:
 	state.build_changed.emit()
 	state.run_state_changed.emit()
 	state.lock_changed.emit()
+	last_load_result = _outcome("loaded", "Recovered previous committed Adventure; an uncommitted candidate was preserved." if recovered else ("An uncommitted Adventure candidate was preserved; resolve recovery before saving." if FileAccess.file_exists(save_path + ".tmp") else ""))
+	last_load_result["recovery_required"] = recovered or FileAccess.file_exists(save_path + ".tmp") or FileAccess.file_exists(save_path + ".recovery")
+	last_load_result["recovered"] = recovered
+	return last_load_result
+
+## Resume is a take operation: decode and normalize privately, retire every
+## generation, then publish once. A failed retirement never starts gameplay.
+static func resume_run_result(state) -> Dictionary:
+	var files := _commit_files()
+	var candidate = state.get_script().new()
+	var outcome := load_run_result(candidate)
+	if outcome.status != "loaded":
+		candidate.free()
+		return outcome
+	if not candidate.prepare_adventure_navigation():
+		candidate.free()
+		return _outcome("failed", "Could not prepare the suspended Adventure. " + last_error)
+	if files != _commit_files():
+		candidate.free()
+		return _outcome("failed", "Adventure suspension changed during Resume; retry.")
+	if not consume_suspension():
+		candidate.free()
+		return _outcome("failed", last_error)
+	copy_state(candidate, state)
+	candidate.free()
+	state.build_changed.emit()
+	state.run_state_changed.emit()
+	state.lock_changed.emit()
 	return _outcome("loaded")
+
+static func consume_suspension() -> bool:
+	last_error = ""
+	if session_only or not Phase7AdventureBoundary.paths_valid():
+		last_error = "Invalid Adventure suspension namespace."
+		return false
+	var source := save_path if FileAccess.file_exists(save_path) else save_path + ".bak"
+	if not FileAccess.file_exists(source):
+		last_error = "The Adventure suspension is no longer available."
+		return false
+	var paths: Array[String] = []
+	for base in [save_path, Phase7AdventureBoundary.old_adventure_path, Phase7AdventureBoundary.legacy_path]:
+		for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]:
+			if base + suffix != source: paths.append(base + suffix)
+	paths.append(source)
+	# Preserve unknown, future or unrelated files. A valid parked snapshot never
+	# authorizes deletion of somebody else's generation or recovery evidence.
+	var authority := _strict_read(FileAccess.get_file_as_string(source))
+	if authority.error != "" or typeof(authority.data) != TYPE_DICTIONARY or authority.data.get("suspension") != SUSPENSION or _full_data_error(authority.data) != "":
+		last_error = "Invalid Adventure suspension was preserved."
+		return false
+	for path in paths:
+		if not FileAccess.file_exists(path): continue
+		var parsed := _strict_read(FileAccess.get_file_as_string(path))
+		if parsed.error != "" or typeof(parsed.data) != TYPE_DICTIONARY or parsed.data.get("suspension") != SUSPENSION or _full_data_error(parsed.data) != "" or parsed.data.phase7.run_id != authority.data.phase7.run_id:
+			last_error = "Unknown or unrelated Adventure generation preserved; use New Adventure to replace it."
+			return false
+	for path in paths:
+		if not FileAccess.file_exists(path): continue
+		if _fault("consume") or _fault("consume:" + path) or DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) != OK:
+			last_error = "Could not resume your Adventure. Please try again."
+			return false
+	_failed_suspend = {}
+	_failed_commit_files = {}
+	_clear_parsed_json()
+	return true
 
 static func copy_state(candidate, state) -> void:
 	for property in candidate.get_script().get_script_property_list():
@@ -222,6 +767,17 @@ static func _valid_build_shape(value: Variant) -> bool:
 	return true
 
 static func _valid_run_shapes(data: Dictionary) -> bool:
+	if data.has("committed_reward_gold") and (typeof(data.committed_reward_gold) != TYPE_INT or data.committed_reward_gold < 0): return false
+	if data.has("introduction_pending") and typeof(data.introduction_pending) != TYPE_BOOL: return false
+	if data.has("ghit_introduction_pending") and typeof(data.ghit_introduction_pending) != TYPE_BOOL: return false
+	var blacksmith_beat: Variant = data.get("blacksmith_intro_beat", 0)
+	if typeof(blacksmith_beat) != TYPE_INT or blacksmith_beat not in [0, 1, 2, 3]: return false
+	var alchemist_beat: Variant = data.get("alchemist_intro_beat", 0)
+	if typeof(alchemist_beat) != TYPE_INT or alchemist_beat not in [0, 1, 2, 3]: return false
+	var shop_beat: Variant = data.get("shop_intro_beat", 0)
+	if typeof(shop_beat) != TYPE_INT or shop_beat not in [0, 1, 2]: return false
+	var dojo_beat: Variant = data.get("dojo_intro_beat", 0)
+	if typeof(dojo_beat) != TYPE_INT or dojo_beat not in [0, 1, 2]: return false
 	if gear_payload_error(data, true) != "": return false
 	if data.has("mysterious_coin_unlocked") and typeof(data.mysterious_coin_unlocked) != TYPE_BOOL:
 		return false
@@ -298,6 +854,12 @@ static func _valid_run_shapes(data: Dictionary) -> bool:
 			return false
 		if typeof(basis.get("overkill_damage")) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(basis.overkill_damage)) or float(basis.overkill_damage) < 0.0:
 			return false
+		for field in ["potion_midas", "potion_gambler", "bonus_gear_remaining"]:
+			if typeof(basis.get(field, 0)) != TYPE_INT or int(basis.get(field, 0)) not in range(4): return false
+		var reward_potion_count := int(basis.get("potion_midas", 0)) + int(basis.get("potion_gambler", 0))
+		if reward_potion_count > 3 or (reward_potion_count > 0 and not basis.is_win): return false
+		if int(basis.get("bonus_gear_remaining", 0)) > mini(int(basis.get("potion_gambler", 0)), data.pending_reward_choices.size()):
+			return false
 	return true
 
 static func _serialize(state) -> Dictionary:
@@ -305,16 +867,30 @@ static func _serialize(state) -> Dictionary:
 	for field in ["selected_class", "selected_trees", "selected_talents", "rotation_skill_ids", "earned_talent_points"]:
 		data.erase(field)
 	data["build"] = BuildSaveCodec.encode(state, registry())
+	data["ruleset"] = RULESET
+	data["phase7"] = state.phase7.duplicate(true)
+	data["town_shop_slots"] = state.town_shop_slots.duplicate(true)
+	data["town_potion_offers"] = state.town_potion_offers.duplicate(true)
+	data["carried_potions"] = state.carried_potions.duplicate(true)
+	data["relic_purchase_order"] = state.relic_purchase_order.duplicate()
+	data["applied_fight_potions"] = state.applied_fight_potions.duplicate(true)
+	data["town_services"] = state.town_services.duplicate(true)
+	data["town_upgrade_offers"] = state.town_upgrade_offers.duplicate(true)
 	return data
 
 static func _serialize_run_fields(state) -> Dictionary:
-	state.secondary_subclass_choices()
 	var active_generated_contract: bool = (
 		state.active_contract != null
 		and state.active_contract.has_generated_route_state()
 	)
 	return {
 		"save_version": SAVE_VERSION,
+		"introduction_pending": state.introduction_pending,
+		"ghit_introduction_pending": state.ghit_introduction_pending,
+		"dojo_intro_beat": state.dojo_intro_beat,
+		"blacksmith_intro_beat": state.blacksmith_intro_beat,
+		"alchemist_intro_beat": state.alchemist_intro_beat,
+		"shop_intro_beat": state.shop_intro_beat,
 		"mysterious_coin_unlocked": state.mysterious_coin_unlocked,
 		"selected_class": _resource_path_or_null(state.selected_class),
 		"selected_trees": _resource_paths(state.selected_trees),
@@ -323,6 +899,7 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"adventure_seed": state.adventure_seed,
 		"gold": state.gold,
 		"earned_talent_points": state.earned_talent_points,
+		"committed_reward_gold": state.committed_reward_gold,
 		"inventory": _gear_list_to_data(state.inventory),
 		"claimed_reward_encounter_indices": state.claimed_reward_encounter_indices.duplicate(),
 		"shop_unlocked": state.shop_unlocked,
@@ -371,14 +948,17 @@ static func _serialize_run_fields(state) -> Dictionary:
 		# Original result basis only: reward-time equipment derives its component afresh.
 		"reward_result_basis": {"is_valid": state.last_combat_result.is_valid if state.last_combat_result != null else bool(state.reward_result_basis.get("is_valid", false)),
 			"is_win": state.last_combat_result.is_win if state.last_combat_result != null else bool(state.reward_result_basis.get("is_win", false)),
-			"overkill_damage": state.last_combat_result.overkill_damage if state.last_combat_result != null else float(state.reward_result_basis.get("overkill_damage", 0.0))},
+			"overkill_damage": state.last_combat_result.overkill_damage if state.last_combat_result != null else float(state.reward_result_basis.get("overkill_damage", 0.0)),
+			"potion_midas": int(state.reward_result_basis.get("potion_midas", 0)),
+			"potion_gambler": int(state.reward_result_basis.get("potion_gambler", 0)),
+			"bonus_gear_remaining": int(state.reward_result_basis.get("bonus_gear_remaining", 0))},
 		"tavern_map_choice_made": state.tavern_map_choice_made,
 		# build_locked is intentionally not persisted -- any load should
 		# require re-confirming the build lock before fighting again.
 	}
 
 
-static func _deserialize(data: Dictionary, state) -> bool:
+static func _deserialize(data: Dictionary, state, validated_offer_data: Dictionary = {}) -> bool:
 	state.mysterious_coin_unlocked = data.get("mysterious_coin_unlocked", false)
 	last_generated_load_notices = PackedStringArray()
 	last_gear_load_notices = PackedStringArray()
@@ -423,7 +1003,11 @@ static func _deserialize(data: Dictionary, state) -> bool:
 		if resolved_route_node == null:
 			return false
 
-	var pending_contract_result: Dictionary = _pending_contract_offers_from_data(data.get("pending_contract_offers"), generated_notices)
+	# The envelope validator has just decoded these exact offers for this call.
+	# Keep that local result instead of reconstructing the same route graph a
+	# second time. No decoded Resources are cached across persistence calls.
+	var pending_contract_result: Dictionary = _pending_contract_offers_from_data(data.get("pending_contract_offers"), generated_notices) if validated_offer_data.is_empty() else validated_offer_data
+	if not validated_offer_data.is_empty(): generated_notices.append_array(validated_offer_data.get("notices", PackedStringArray()))
 	if not bool(pending_contract_result.get("ok", false)):
 		return false
 	var resolved_pending_contract_offers: Array[ContractDef] = pending_contract_result.get("offers", [])
@@ -433,12 +1017,23 @@ static func _deserialize(data: Dictionary, state) -> bool:
 			resolved_active_contract
 		)
 
+	state.introduction_pending = data.get("introduction_pending", false)
+	state.ghit_introduction_pending = data.get("ghit_introduction_pending", false)
+	state.dojo_intro_beat = data.get("dojo_intro_beat", 0)
+	state.blacksmith_intro_beat = data.get("blacksmith_intro_beat", 0)
+	state.alchemist_intro_beat = data.get("alchemist_intro_beat", 0)
+	state.shop_intro_beat = data.get("shop_intro_beat", 0)
+	state.phase7 = data.phase7.duplicate(true)
+	if state.phase7.schema == Phase7AdventureState.PRE_RESPEC_SCHEMA:
+		state.phase7.schema = Phase7AdventureState.SCHEMA
+		state.phase7.paid_respec_count = 0
 	state.selected_class = resolved_class
 	state.selected_trees = resolved_trees
 	state.selected_talents = resolved_talents
 	state.adventure_seed = int(data.get("adventure_seed", 1))
 	state.gold = int(data.get("gold", 0))
 	state.earned_talent_points = int(data.get("earned_talent_points", 0))
+	state.committed_reward_gold = int(data.get("committed_reward_gold", 0))
 	state.inventory = _gear_list_from_save_data(data.get("inventory", []), "inventory")
 	state.claimed_reward_encounter_indices = _int_array(data.get("claimed_reward_encounter_indices", []))
 	state.shop_unlocked = bool(data.get("shop_unlocked", false))
@@ -451,6 +1046,15 @@ static func _deserialize(data: Dictionary, state) -> bool:
 	))
 	state.shop_round_index = int(data.get("shop_round_index", 0))
 	state.shop_offers = _gear_list_from_save_data(data.get("shop_offers", []), "shop_offers")
+	state.town_shop_slots = data.get("town_shop_slots", []).duplicate(true)
+	state.town_potion_offers = data.get("town_potion_offers", []).duplicate(true)
+	state.carried_potions = data.get("carried_potions", []).duplicate(true)
+	# Legacy selections did not spend their carried copies. Leave those copies in the belt.
+	state.applied_fight_potions = data.get("applied_fight_potions", []).duplicate(true)
+	state.town_services = data.town_services.duplicate(true)
+	state.town_upgrade_offers = data.town_upgrade_offers.duplicate(true)
+	state.relic_purchase_order = data.get("relic_purchase_order", TOWN_UPGRADES.legacy_order(state.town_services)).duplicate()
+	if not data.has("relic_purchase_order"): TOWN_UPGRADES.retire_potion_offer(state.town_upgrade_offers, state.town_services)
 	state.pending_reward_choices = _gear_list_from_save_data(data.get("pending_reward_choices", []), "pending_reward_choices")
 	var resolved_equipped := _equipped_gear_from_save_data(data)
 	state.equipped_weapon = resolved_equipped.get(GearItem.SlotType.WEAPON)
@@ -508,11 +1112,15 @@ static func _deserialize(data: Dictionary, state) -> bool:
 static func _gear_entry_to_data(item: GearItem) -> Variant:
 	if item == null:
 		return null
-	if item.resource_path != "":
-		return {"resource_path": item.resource_path}
 	var affixes := []
 	for modifier in item.affixes:
 		affixes.append({
+			"slot_token": modifier.slot_token,
+			"original_roll": modifier.original_roll,
+			"forge_component": modifier.forge_component,
+			"range_id": modifier.range_id,
+			"forge_range_id": modifier.forge_range_id,
+			"range_revision": modifier.range_revision,
 			"stat_id": StatCatalog.canonicalize_stat_id(modifier.stat_id) if modifier.stat_id.strip_edges() != "" else StatCatalog.canonical_id_for_modifier(modifier),
 			"stat": modifier.stat,
 			"category": modifier.category,
@@ -522,6 +1130,14 @@ static func _gear_entry_to_data(item: GearItem) -> Variant:
 			"display_label": modifier.display_label,
 		})
 	return {
+		"item_schema": 1,
+		"instance_id": item.instance_id,
+		"definition_revision": item.definition_revision,
+		"definition_path": _source_path(item),
+		"legendary_effect_id": item.legendary_effect_id,
+		"physical_damage_per_gold": item.physical_damage_per_gold,
+		"min_cast_time_proc_chance": item.min_cast_time_proc_chance,
+		"item_history": {"selected_slot": item.selected_affix_slot, "reroll_count": item.successful_rerolls, "forged_slot": item.forged_affix_slot, "forge_locked": item.forge_locked},
 		"id": item.id,
 		"display_name": item.display_name,
 		"slot": item.slot,
@@ -621,6 +1237,16 @@ static func gear_payload_error(payload: Variant, new_envelope: bool) -> String:
 ## Preserve old enum/drop policies, but never coerce malformed JSON into a slot
 ## or pass a container to an int/float/String constructor in the gear decoder.
 static func _gear_shape_error(entry: Dictionary) -> String:
+	for field in ["instance_id", "definition_path", "legendary_effect_id"]:
+		if entry.has(field) and typeof(entry[field]) != TYPE_STRING: return "Invalid saved gear identity."
+	for field in ["item_schema", "definition_revision"]:
+		if entry.has(field) and (typeof(entry[field]) != TYPE_INT or entry[field] != 1): return "Unsupported item schema."
+	for field in ["physical_damage_per_gold", "min_cast_time_proc_chance"]:
+		if entry.has(field) and (typeof(entry[field]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(entry[field]))): return "Invalid saved item magnitude."
+	if entry.has("item_history"):
+		if typeof(entry.item_history) != TYPE_DICTIONARY: return "Invalid item history."
+		var history: Dictionary = entry.item_history
+		if typeof(history.get("selected_slot")) != TYPE_STRING or typeof(history.get("reroll_count")) != TYPE_INT or typeof(history.get("forged_slot")) != TYPE_STRING or typeof(history.get("forge_locked")) != TYPE_BOOL: return "Invalid item history."
 	for field in ["id", "display_name", "item_family", "source_context", "deterministic_key"]:
 		if entry.has(field) and typeof(entry[field]) != TYPE_STRING:
 			return "Invalid saved gear text: " + field
@@ -647,6 +1273,21 @@ static func _gear_from_entry(entry) -> GearItem:
 	if entry.has("resource_path"):
 		return _load_or_null(entry["resource_path"]) as GearItem
 	var item := GearItem.new()
+	var definition = _load_or_null(entry.get("definition_path", "")) as GearItem
+	if definition == null: definition = _canonical_authored_gear_from_entry(entry)
+	if definition != null:
+		item = definition.duplicate(true)
+		item.set_meta("save_source_path", _source_path(definition))
+	item.instance_id = str(entry.get("instance_id", ""))
+	item.definition_revision = int(entry.get("definition_revision", 1))
+	item.legendary_effect_id = str(entry.get("legendary_effect_id", ""))
+	item.physical_damage_per_gold = float(entry.get("physical_damage_per_gold", 0.0))
+	item.min_cast_time_proc_chance = float(entry.get("min_cast_time_proc_chance", 0.0))
+	var history: Dictionary = entry.get("item_history", {})
+	item.selected_affix_slot = history.get("selected_slot", "")
+	item.successful_rerolls = history.get("reroll_count", 0)
+	item.forged_affix_slot = history.get("forged_slot", "")
+	item.forge_locked = history.get("forge_locked", false)
 	item.id = str(entry.get("id", ""))
 	item.display_name = str(entry.get("display_name", ""))
 	item.slot = int(entry.get("slot", GearItem.SlotType.WEAPON))
@@ -670,6 +1311,8 @@ static func _gear_from_entry(entry) -> GearItem:
 		if typeof(affix_data) != TYPE_DICTIONARY:
 			continue
 		var modifier := StatModifier.new()
+		for field in ["slot_token", "original_roll", "forge_component", "range_id", "forge_range_id", "range_revision"]:
+			if affix_data.has(field): modifier.set(field, affix_data[field])
 		modifier.stat_id = StatCatalog.canonicalize_stat_id(str(affix_data.get("stat_id", "")))
 		modifier.stat = int(affix_data.get("stat", 0))
 		modifier.category = int(affix_data.get("category", StatModifier.StatCategory.COMPATIBILITY))
@@ -723,6 +1366,8 @@ static func _equipped_gear_from_save_data(data: Dictionary) -> Dictionary:
 static func _gear_from_save_entry(entry, context: String = "gear") -> GearItem:
 	if typeof(entry) != TYPE_DICTIONARY:
 		return null
+	if entry.has("item_schema"):
+		return _gear_from_entry(entry)
 	var canonical := _canonical_authored_gear_from_entry(entry)
 	if canonical != null:
 		return canonical
@@ -762,6 +1407,18 @@ static func _canonical_authored_gear_path_for_id(id: String) -> String:
 			return "res://data/gear/lucky_coin.tres"
 		"gear.placeholder_dagger":
 			return "res://data/gear/placeholder_dagger.tres"
+	# A generated item misses every authored ID. Repeating the full resource
+	# scan for each item in every validation stage caused another save stall.
+	# Index the exact same ordered roster for this operation only. The caller
+	# still resolves the returned path through the usual allowlist/load checks.
+	if _registry_scope_depth > 0:
+		if not _operation_authored_gear_indexed:
+			for path in LegendaryCatalog.all_paths():
+				var item: GearItem = load(path)
+				if item != null and not _operation_authored_gear_paths.has(item.id):
+					_operation_authored_gear_paths[item.id] = path
+			_operation_authored_gear_indexed = true
+		return _operation_authored_gear_paths.get(id, "")
 	for path in LegendaryCatalog.all_paths():
 		var item: GearItem = load(path)
 		if item != null and item.id == id:
@@ -829,10 +1486,10 @@ static func _pending_contract_offers_to_data(offers: Array[ContractDef]) -> Arra
 				"kind": "generated",
 				"contract": _generated_contract_to_data(contract),
 			})
-		elif contract.resource_path != "":
+		elif _source_path(contract) != "":
 			out.append({
 				"kind": "authored",
-				"resource_path": contract.resource_path,
+				"resource_path": _source_path(contract),
 			})
 	return out
 
@@ -895,8 +1552,7 @@ static func _generated_active_contract_from_data(value, notices: PackedStringArr
 		return {}
 	if typeof(value) != TYPE_DICTIONARY:
 		return {}
-	var schema_version := int(value.get("schema_version", -1))
-	if schema_version < 1 or schema_version > GENERATED_CONTRACT_SAVE_SCHEMA_VERSION:
+	if typeof(value.get("schema_version")) != TYPE_INT or value.schema_version != GENERATED_CONTRACT_SAVE_SCHEMA_VERSION or typeof(value.get("current_route_node_id")) != TYPE_STRING or not _string_list(value.get("claimed_route_reward_ids")):
 		return {}
 	var contract: ContractDef = _generated_contract_from_data(value.get("contract"), notices)
 	if contract == null:
@@ -940,13 +1596,95 @@ static func _generated_contract_to_data(contract: ContractDef) -> Dictionary:
 
 
 static func _generated_contract_from_data(value, notices: PackedStringArray) -> ContractDef:
+	last_route_decode_error = ""
+	var key := PackedByteArray()
+	if _registry_scope_depth > 0 and _generated_decode_cacheable(value): key = var_to_bytes(value)
+	if not key.is_empty() and _operation_generated_contracts.has(key):
+		var cached: Dictionary = _operation_generated_contracts[key]
+		notices.append_array(cached.notices)
+		return cached.contract.duplicate_deep(Resource.DEEP_DUPLICATE_INTERNAL) as ContractDef
+	var decoded_notices := PackedStringArray()
+	var contract := _decode_generated_contract(value, decoded_notices)
+	notices.append_array(decoded_notices)
+	if contract != null and not key.is_empty() and _operation_generated_contracts.size() < GENERATED_DECODE_MAX_ENTRIES and _operation_generated_contract_bytes + key.size() <= GENERATED_DECODE_MAX_BYTES:
+		# The private template is never returned. Every consumer gets its own
+		# internal graph; metadata, rewards and route edges cannot alias it.
+		_operation_generated_contracts[key] = {"contract": contract.duplicate_deep(Resource.DEEP_DUPLICATE_INTERNAL), "notices": decoded_notices.duplicate()}
+		_operation_generated_contract_bytes += key.size()
+	return contract
+
+static func _generated_decode_cacheable(value: Variant) -> bool:
+	if typeof(value) != TYPE_DICTIONARY or typeof(value.get("nodes")) != TYPE_ARRAY: return false
+	# Authored reward resources must be loaded/checked afresh. The ordinary
+	# generated route only contains value rewards and generator counts.
+	for node in value.nodes:
+		if typeof(node) != TYPE_DICTIONARY: return false
+		var reward: Variant = node.get("reward")
+		if reward == null: continue
+		if typeof(reward) != TYPE_DICTIONARY: return false
+		for field in ["fixed_gear_rewards", "gear_choice_rewards", "legendary_choice_pool"]:
+			if typeof(reward.get(field)) != TYPE_ARRAY or not reward[field].is_empty(): return false
+	return _primitive_cache_value(value)
+
+static func _primitive_cache_value(value: Variant, depth: int = 0) -> bool:
+	if depth > 64: return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING: return true
+		TYPE_ARRAY:
+			for item in value:
+				if not _primitive_cache_value(item, depth + 1): return false
+			return true
+		TYPE_DICTIONARY:
+			for key in value:
+				if typeof(key) != TYPE_STRING or not _primitive_cache_value(value[key], depth + 1): return false
+			return true
+	return false
+
+## Normalize containers exactly as JSON does while capturing on the main
+## thread. Generated previews contain packed tags; converting them to owned
+## Arrays avoids both aliasing and an unnecessary synchronous fallback.
+static func _snapshot_json_value(value: Variant) -> Variant:
+	match typeof(value):
+		TYPE_DICTIONARY:
+			var output := {}
+			for key in value: output[str(key) if typeof(key) == TYPE_STRING_NAME else key] = _snapshot_json_value(value[key])
+			return output
+		TYPE_ARRAY:
+			var output := []
+			for item in value: output.append(_snapshot_json_value(item))
+			return output
+		TYPE_PACKED_BYTE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_STRING_ARRAY:
+			return Array(value)
+		TYPE_STRING_NAME: return str(value)
+	return value
+
+static func _decode_generated_contract(value, notices: PackedStringArray) -> ContractDef:
+	last_route_decode_error = ""
 	if typeof(value) != TYPE_DICTIONARY:
+		last_route_decode_error = "contract record type"
 		return null
-	var schema_version := int(value.get("schema_version", -1))
-	if schema_version < 1 or schema_version > GENERATED_CONTRACT_SAVE_SCHEMA_VERSION:
+	if typeof(value.get("schema_version")) != TYPE_INT or value.schema_version != GENERATED_CONTRACT_SAVE_SCHEMA_VERSION:
+		last_route_decode_error = "contract schema"
 		return null
+	for key in ["id", "display_name", "target_display_name", "offer_text", "offer_node_id"]:
+		if typeof(value.get(key)) != TYPE_STRING:
+			last_route_decode_error = "contract text field"
+			return null
+	if not _record_types(value.get("generated_route_state"), ContractDef.new().generated_route_state()):
+		last_route_decode_error = "contract state types"
+		return null
+	var route_state: Dictionary = value.generated_route_state
+	for key in ["allowed_biomes", "generated_modifier_ids", "route_notices"]:
+		if not _string_list(route_state[key]):
+			last_route_decode_error = "contract state string list"
+			return null
+	for modifier in route_state.generated_modifiers:
+		if typeof(modifier) != TYPE_DICTIONARY:
+			last_route_decode_error = "contract modifier type"
+			return null
 	var node_entries = value.get("nodes", [])
 	if typeof(node_entries) != TYPE_ARRAY or node_entries.is_empty():
+		last_route_decode_error = "contract node list"
 		return null
 
 	var contract := ContractDef.new()
@@ -955,9 +1693,11 @@ static func _generated_contract_from_data(value, notices: PackedStringArray) -> 
 	contract.target_display_name = String(value.get("target_display_name", ""))
 	contract.offer_text = String(value.get("offer_text", ""))
 	if typeof(value.get("generated_route_state", {})) != TYPE_DICTIONARY:
+		last_route_decode_error = "contract state empty"
 		return null
 	contract.apply_generated_route_state(value.get("generated_route_state", {}))
 	if not contract.has_generated_route_state():
+		last_route_decode_error = "contract state empty"
 		return null
 
 	var node_by_id := {}
@@ -965,28 +1705,34 @@ static func _generated_contract_from_data(value, notices: PackedStringArray) -> 
 	for node_data in node_entries:
 		var node := _generated_route_node_from_data(node_data)
 		if node == null:
+			last_route_decode_error = "node primitive schema"
 			return null
 		var node_id := _route_node_save_id(node)
 		if node_id == "" or node_by_id.has(node_id):
+			last_route_decode_error = "duplicate or empty node identity"
 			return null
 		node_by_id[node_id] = node
 		pending_edges[node_id] = _string_array((node_data as Dictionary).get("outgoing_node_ids", []))
 		if not _generated_route_node_payload_is_supported(node):
+			last_route_decode_error = "node combat payload"
 			return null
 
 	for node_id in pending_edges.keys():
 		var node: ContractRouteNode = node_by_id[node_id]
 		for outgoing_id in pending_edges[node_id]:
 			if not node_by_id.has(outgoing_id):
+				last_route_decode_error = "unknown outgoing node"
 				return null
 			node.next_nodes.append(node_by_id[outgoing_id])
 
 	var offer_node_id := String(value.get("offer_node_id", ""))
 	if offer_node_id == "" or not node_by_id.has(offer_node_id):
+		last_route_decode_error = "missing offer node"
 		return null
 	contract.offer_node = node_by_id[offer_node_id]
 	_append_generated_version_mismatch_notices(contract, notices)
 	return contract
+
 
 
 static func _generated_route_node_to_data(node: ContractRouteNode) -> Dictionary:
@@ -1011,8 +1757,13 @@ static func _generated_route_node_from_data(value) -> ContractRouteNode:
 	if typeof(value) != TYPE_DICTIONARY:
 		return null
 	var state = value.get("generated_state", {})
-	if typeof(state) != TYPE_DICTIONARY:
-		return null
+	if not _record_types(value, _generated_route_node_to_data(ContractRouteNode.new())) or not _record_types(state, ContractRouteNode.new().generated_state()): return null
+	if not _string_list(value.outgoing_node_ids): return null
+	for key in ["outgoing_node_ids", "generated_modifier_ids", "generated_modifier_labels", "branch_intent_tags", "generation_notices"]:
+		if not _string_list(state[key]): return null
+	if value.node_type not in ContractRouteNode.NodeType.values() or value.duration_ms < 0: return null
+	if not _reward_shape(value.get("reward")): return null
+	if not state.generated_encounter_payload.is_empty() and not _monster_payload_shape(state.generated_encounter_payload): return null
 	var node := ContractRouteNode.new()
 	node.id = String(value.get("id", ""))
 	node.display_name = String(value.get("display_name", ""))
@@ -1194,14 +1945,17 @@ static func _contract_key(contract: ContractDef) -> String:
 	return "%s:%s" % [contract.display_name, contract.source_seed]
 
 
+static func _source_path(resource: Resource) -> String:
+	return str(resource.get_meta("save_source_path", resource.resource_path))
+
 static func _resource_path_or_null(resource: Resource) -> Variant:
-	return resource.resource_path if resource != null else null
+	return _source_path(resource) if resource != null else null
 
 
 static func _resource_paths(resources: Array) -> Array:
 	var out := []
 	for resource in resources:
-		out.append(resource.resource_path)
+		out.append(_source_path(resource))
 	return out
 
 
@@ -1306,3 +2060,149 @@ static func _load_or_null(path):
 	if not ResourceLoader.exists(path):
 		return null
 	return load(path)
+
+
+## Explicit resolution of an interrupted write: keep the last committed state,
+## discard only its orphan candidate. No supported candidate is auto-promoted.
+static func recover_previous_generation() -> bool:
+	if _staged_blocked():
+		last_error = "Adventure save is in progress."
+		return false
+	last_error = ""
+	if session_only or not Phase7AdventureBoundary.is_ready(): return false
+	var source := save_path if FileAccess.file_exists(save_path) else save_path + ".bak"
+	if not FileAccess.file_exists(source): return false
+	if FileAccess.file_exists(save_path + ".tmp"):
+		var pending := _strict_read(FileAccess.get_file_as_string(save_path + ".tmp"))
+		if pending.error != "" or typeof(pending.data) != TYPE_DICTIONARY or _full_data_error(pending.data) != "":
+			last_error = "Unknown or unsupported temporary Adventure preserved; use confirmed New Adventure to replace it."
+			return false
+		var committed := _strict_read(FileAccess.get_file_as_string(source))
+		if committed.error != "" or typeof(committed.data) != TYPE_DICTIONARY or _full_data_error(committed.data) != "" or pending.data.phase7.run_id != committed.data.phase7.run_id or pending.data.phase7.revision != committed.data.phase7.revision + 1:
+			last_error = "Ambiguous Adventure generations preserved."
+			return false
+	var candidate = load("res://scripts/autoload/build_state.gd").new()
+	var outcome := load_run_result(candidate)
+	candidate.free()
+	if outcome.status != "loaded" or _fault("recovery"): return false
+	if source.ends_with(".bak"):
+		# Copy before rename, retaining the backup even if restoration fails.
+		var recovery_path := save_path + ".recovery"
+		if FileAccess.file_exists(recovery_path) and FileAccess.get_file_as_string(recovery_path) != FileAccess.get_file_as_string(source):
+			var evidence_path := save_path + ".recovery.failed"
+			if FileAccess.file_exists(evidence_path) or DirAccess.rename_absolute(ProjectSettings.globalize_path(recovery_path), ProjectSettings.globalize_path(evidence_path)) != OK:
+				last_error = "Recovery staging evidence was preserved; its archive cannot be overwritten."
+				return false
+		if not FileAccess.file_exists(recovery_path) and DirAccess.copy_absolute(ProjectSettings.globalize_path(source), ProjectSettings.globalize_path(recovery_path)) != OK: return false
+		var parsed := _strict_read(FileAccess.get_file_as_string(recovery_path))
+		if parsed.error != "" or typeof(parsed.data) != TYPE_DICTIONARY or _full_data_error(parsed.data) != "" or FileAccess.get_file_as_string(recovery_path) != FileAccess.get_file_as_string(source) or _fault("recovery_replacement"): return false
+		if DirAccess.rename_absolute(ProjectSettings.globalize_path(recovery_path), ProjectSettings.globalize_path(save_path)) != OK: return false
+	if FileAccess.file_exists(save_path + ".tmp"):
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path + ".tmp")) != OK: return false
+	return true
+
+
+static func _string_list(value: Variant) -> bool:
+	if typeof(value) != TYPE_ARRAY: return false
+	for item in value:
+		if typeof(item) != TYPE_STRING: return false
+	return true
+
+## Schema-local primitive preflight; empty dictionaries carry materialized
+## metadata, while declared records reject unknown fields and wrong types.
+static func _record_types(value: Variant, template: Dictionary) -> bool:
+	if typeof(value) != TYPE_DICTIONARY or value.size() != template.size(): return false
+	for key in template:
+		if not value.has(key): return false
+		var expected: Variant = template[key]
+		var actual: Variant = value[key]
+		if expected == null:
+			if actual != null and typeof(actual) != TYPE_DICTIONARY: return false
+		elif typeof(expected) == TYPE_FLOAT:
+			if typeof(actual) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(actual)): return false
+		elif typeof(actual) != typeof(expected): return false
+		elif expected is Dictionary and not expected.is_empty() and not _record_types(actual, expected): return false
+	return true
+
+static func _reward_shape(value: Variant) -> bool:
+	if value == null: return true
+	if not _record_types(value, _reward_to_data(EncounterReward.new())): return false
+	for key in ["gold_amount", "talent_points", "generated_gear_choice_count", "legendary_choice_count"]:
+		if value[key] < 0: return false
+	for slot in value.generated_gear_slots:
+		if typeof(slot) != TYPE_INT or not _is_valid_slot(slot): return false
+	return true
+
+static func _monster_payload_shape(value: Dictionary) -> bool:
+	# The contract generator extends the reusable monster draft with these
+	# materialized route/variant fields. Validate and retain those extensions.
+	var core := value.duplicate(true)
+	var extensions := {"route_pressure_scale": {}, "route_pressure_axes": {}, "branch_intent": "", "branch_intent_tags": [], "elite_variant_model_version": "", "elite_variant_id": "", "elite_variant_label": "", "elite_variant_pressure_axis": "", "boss_variant_model_version": "", "boss_variant_id": "", "boss_variant_label": "", "boss_variant_pressure_axis": "", "route_modifier_ids": [], "node_modifier_ids": [], "modifier_model_version": ""}
+	for key in extensions:
+		if not core.has(key): continue
+		if typeof(core[key]) != typeof(extensions[key]): return false
+		if extensions[key] is Array and not _string_list(core[key]): return false
+		core.erase(key)
+	if not _record_types(core, GeneratedMonsterDraft.new().to_dictionary()): return false
+	if not value.source_input.is_empty() and not _record_types(value.source_input, RuntimeGenerationInput.new().to_dictionary()): return false
+	if not _string_list(value.archetype_ids) or not _string_list(value.tags): return false
+	for key in value.defense_overrides:
+		if key not in GeneratedMonsterDraft.MONSTER_DEFENSE_FIELDS or typeof(value.defense_overrides[key]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value.defense_overrides[key])): return false
+	for notice in value.notices:
+		if not _record_types(notice, RuntimeMonsterNotice.new().to_dictionary()): return false
+	return true
+
+
+static func _town_stock_error(data: Dictionary) -> String:
+	var services: Variant = data.get("town_services")
+	var error := TOWN_UPGRADES.state_error(services)
+	if error != "": return error
+	for field in ["shop_round_index", "shop_reroll_count", "shop_reroll_cost"]:
+		if typeof(data.get(field)) != TYPE_INT or data[field] < 0 or data[field] > 2147483647: return "Invalid stock counter."
+	if typeof(data.get("shop_reroll_used")) != TYPE_BOOL or data.shop_reroll_used != (data.shop_reroll_count > 0): return "Invalid reroll receipt."
+	if data.shop_reroll_cost != TOWN_UPGRADES.reroll_price(services, data.shop_reroll_count): return "Invalid next reroll fee."
+	var run_id: String = data.phase7.run_id
+	var cycle: int = data.shop_round_index
+	error = preload("res://scripts/systems/potion_catalog.gd").stock_error(data.get("town_potion_offers"), run_id, cycle, TOWN_UPGRADES.potion_count(services) if services.initialized else 0)
+	if error != "": return error
+	error = TOWN_UPGRADES.stock_error(data.get("town_upgrade_offers"), run_id, cycle, services, not data.has("relic_purchase_order"))
+	if error != "": return error
+	if data.has("relic_purchase_order"):
+		error = TOWN_UPGRADES.order_error(data.relic_purchase_order, services)
+		if error != "": return error
+	var gear_ids := {}
+	for field in Phase7AdventureState.EQUIPMENT:
+		if data.get(field) != null: gear_ids[data[field].instance_id] = true
+	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+		for item in data.get(field, []): gear_ids[item.instance_id] = true
+	# Legacy snapshots can omit both lists. Used copies are distinct from the
+	# carried belt and only exist within an entered, unresolved encounter.
+	var carried: Variant = data.get("carried_potions", [])
+	var applied: Variant = data.get("applied_fight_potions", [])
+	if typeof(carried) != TYPE_ARRAY or typeof(applied) != TYPE_ARRAY: return "Invalid potion records."
+	if not applied.is_empty() and (data.get("run_phase", 0) != 0 or data.phase7.status != "alive" or data.phase7.expedition.get("entered_encounter", "") == ""):
+		return "Applied potions require an entered encounter."
+	error = preload("res://scripts/systems/potion_catalog.gd").owned_error(carried + applied, data.phase7, TOWN_UPGRADES.potion_capacity(services), gear_ids)
+	if error != "": return error
+	return _town_shop_slots_error(data)
+
+static func _town_shop_slots_error(data: Dictionary) -> String:
+	var slots: Variant = data.get("town_shop_slots")
+	var count: int = TOWN_UPGRADES.gear_count(data.town_services) if data.town_services.initialized else 0
+	if typeof(slots) != TYPE_ARRAY or slots.size() != count: return "Invalid town stock slots."
+	var seen := {}
+	var unsold := {}
+	for index in slots.size():
+		var slot: Variant = slots[index]
+		if typeof(slot) != TYPE_DICTIONARY or slot.size() != 4 or typeof(slot.get("instance_id")) != TYPE_STRING or typeof(slot.get("name")) != TYPE_STRING or typeof(slot.get("sold")) != TYPE_BOOL: return "Invalid town stock slot."
+		if slot.get("offer_id") != "%s/gear/%d/%d/%d" % [data.phase7.run_id, data.shop_round_index, data.shop_reroll_count, index]: return "Invalid gear offer identity."
+		var prefix: String = data.phase7.run_id + "/instance/"
+		var suffix: String = slot.instance_id.trim_prefix(prefix)
+		if seen.has(slot.instance_id) or not slot.instance_id.begins_with(prefix) or not suffix.is_valid_int() or suffix != str(int(suffix)) or int(suffix) < 1 or int(suffix) >= data.phase7.next_instance: return "Invalid town stock identity."
+		seen[slot.instance_id] = true
+		if not slot.sold: unsold[slot.instance_id] = true
+	for item in data.get("shop_offers", []):
+		if typeof(item) != TYPE_DICTIONARY or not unsold.has(item.get("instance_id")): return "Town stock ownership mismatch."
+		unsold.erase(item.instance_id)
+	if not unsold.is_empty(): return "Missing unsold town stock."
+	return ""

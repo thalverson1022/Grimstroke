@@ -1,4 +1,6 @@
 extends Control
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## Combat log overlay: shows the full formatted result text for the last
 ## resolved fight. Extracted from combat_screen.gd's inline overlay builder
 ## (docs/Phase_3_Technical_Debt_Architecture_Cleanup.md Phase 3) -- a pure
@@ -11,6 +13,7 @@ const MODAL_Z_INDEX := 930
 const INSPECTOR_SCENE := preload("res://scenes/combat/combat_log_inspector.gd")
 
 var practice_mode := false
+var dojo_training := false
 var category_preview := false
 var _tabs: TabContainer
 var _damage_scroll: ScrollContainer
@@ -52,8 +55,9 @@ func _ready() -> void:
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(header_spacer)
 	var close_button := Button.new()
+	close_button.name = "CombatLogClose"
 	close_button.text = "Close"
-	close_button.pressed.connect(func(): visible = false)
+	close_button.pressed.connect(close)
 	header.add_child(close_button)
 	content.add_child(header)
 
@@ -89,6 +93,7 @@ func _ready() -> void:
 	_tabs.add_child(_log_label)
 
 	_run_scroll = _scroll_tab("Run Log")
+	if dojo_training: _tabs.set_tab_hidden(_tabs.get_tab_count() - 1, true)
 	var run_tab := VBoxContainer.new()
 	run_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	run_tab.add_theme_constant_override("separation", 8)
@@ -117,7 +122,9 @@ func _ready() -> void:
 
 func _resize_panel() -> void:
 	# A fixed viewport bounds the active page; chart minimums stay inside scrolls.
-	_panel.custom_minimum_size = Vector2(minf(1040, size.x - 48), maxf(320, size.y - 32))
+	# Centered training logs must clear the Adventure menu along the top.
+	var vertical_margin := 180 if dojo_training else 32
+	_panel.custom_minimum_size = Vector2(minf(1040, size.x - 48), maxf(320, size.y - vertical_margin))
 
 
 func _scroll_tab(title: String) -> ScrollContainer:
@@ -171,7 +178,7 @@ func _result_details(result: CombatResolver.CombatResult, monster: Monster) -> S
 		if not practice_mode:
 			details.append("%s | %s | %d HP" % ["Victory" if result.is_win else "Defeat", monster.display_name, monster.hp])
 		else:
-			details.append("Practice | %s" % monster.display_name)
+			details.append("%s | %s" % ["Training" if dojo_training else "Practice", monster.display_name])
 		details.append("%d Armor | %.0f%% Resist" % [monster.armor, monster.poison_resistance * 100.0])
 	if result.countdown_rate != 1.0:
 		details.append("Countdown %ss at %.0f%% speed" % [LegendaryCatalog.number_text(result.nominal_duration_ms / 1000.0), result.countdown_rate * 100.0])
@@ -183,7 +190,7 @@ func _result_details(result: CombatResolver.CombatResult, monster: Monster) -> S
 func show_log() -> void:
 	z_index = MODAL_Z_INDEX
 	move_to_front()
-	visible = true
+	UI_MOTION.show(self)
 
 
 func set_run_history(history: Array) -> void:
@@ -370,3 +377,7 @@ func refresh_category_preview() -> void:
 	if _log_label == null: return
 	_log_label.bbcode_enabled = category_preview and _category_result != null
 	_log_label.text = preload("res://scripts/ui/skill_category_preview_style.gd").log_text(_category_result) + "\n\nFULL EVENT LOG\n" + _original_text.replace("[", "[lb]") if category_preview and _category_result != null else _original_text
+
+
+func close() -> void:
+	UI_MOTION.hide(self)

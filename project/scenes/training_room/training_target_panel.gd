@@ -19,20 +19,8 @@ signal generated_roll_requested(contract_level: int, difficulty_id: int, monster
 const CARD_TITLE_FONT_SIZE := 20
 const PANEL_MIN_HEIGHT := 300
 const RuntimeArchetypeLibraryLoaderScript := preload("res://scripts/systems/runtime_monster_generator/runtime_archetype_library_loader.gd")
-const PERCENT_FIELDS := ["poison_resistance", "dodge_chance", "crit_negation", "suppress", "slow"]
-const DEFENSE_LABELS := {
-	"armor": "Armor",
-	"poison_resistance": "Resist",
-	"dodge_chance": "Dodge",
-	"crit_negation": "Crit Negate",
-	"block": "Block",
-	"absorb": "Absorb",
-	"cleanse_threshold": "Cleanse",
-	"suppress": "Suppress",
-	"slow": "Slow",
-	"stun_duration_ms": "Stun",
-	"interrupt_skip_count": "Interrupt",
-}
+const TARGET_RULES := preload("res://scripts/systems/training_target_rules.gd")
+const PERCENT_FIELDS := TARGET_RULES.PERCENT_FIELDS
 const DIFFICULTY_LABELS := {
 	1: "Easy",
 	2: "Medium",
@@ -42,6 +30,7 @@ const DIFFICULTY_LABELS := {
 }
 const MONSTER_KIND_OPTIONS := ["normal", "captain", "elite", "boss"]
 
+var manual_only := false
 var _armor_spin: SpinBox
 var _poison_resist_spin: SpinBox
 var _defense_spins: Dictionary = {}
@@ -67,6 +56,19 @@ func _ready() -> void:
 	title.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
 	content.add_child(title)
 
+	if manual_only:
+		_add_defense_spin(content, "time", "Time (s)", TARGET_RULES.MIN_SECONDS, TARGET_RULES.MAX_SECONDS, 1, true)
+		_add_defense_spin(content, "hp", "Health", 1, TARGET_RULES.MAX_HEALTH, 1, true)
+		_defense_spins.time.set_value_no_signal(TrainingRoomState.DEFAULT_DURATION_MS / 1000.0)
+		_defense_spins.hp.set_value_no_signal(TARGET_RULES.DEFAULT_HEALTH)
+	else:
+		_build_generator_controls(content)
+	for field in TARGET_RULES.DEFENSES:
+		var spec: Array = TARGET_RULES.DEFENSES[field]
+		_add_defense_spin(content, field, spec[0], 0, spec[1], spec[2], spec[3])
+
+
+func _build_generator_controls(content: VBoxContainer) -> void:
 	var contract_level_row := _build_labeled_row(content, "Contract Level")
 	_generator_contract_level_spin = SpinBox.new()
 	_generator_contract_level_spin.name = "GeneratedContractLevelSpin"
@@ -121,18 +123,6 @@ func _ready() -> void:
 	roll_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roll_button.pressed.connect(_on_roll_generated_pressed)
 	content.add_child(roll_button)
-
-	_add_defense_spin(content, "armor", "Armor", 0, 999, 1, true)
-	_add_defense_spin(content, "block", "Block", 0, 100, 1, false)
-	_add_defense_spin(content, "dodge_chance", "Dodge %", 0, 100, 1, true)
-	_add_defense_spin(content, "crit_negation", "Crit Negate %", 0, 100, 1, true)
-	_add_defense_spin(content, "poison_resistance", "Resist %", 0, 100, 1, true)
-	_add_defense_spin(content, "absorb", "Absorb", 0, 100, 1, false)
-	_add_defense_spin(content, "suppress", "Suppress %", 0, 100, 1, true)
-	_add_defense_spin(content, "slow", "Slow %", 0, 100, 1, true)
-	_add_defense_spin(content, "cleanse_threshold", "Cleanse", 0, 20, 1, true)
-	_add_defense_spin(content, "stun_duration_ms", "Stun ms", 0, 5000, 50, true)
-	_add_defense_spin(content, "interrupt_skip_count", "Interrupt", 0, 5, 1, true)
 
 
 func _build_labeled_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
@@ -211,7 +201,7 @@ func _on_defense_spin_changed(value: float, field: String) -> void:
 		poison_resist_changed.emit(value / 100.0)
 	if PERCENT_FIELDS.has(field):
 		defense_changed.emit(field, value / 100.0)
-	elif field == "armor" or field == "cleanse_threshold" or field == "stun_duration_ms" or field == "interrupt_skip_count":
+	elif field in ["time", "hp"] or field == "armor" or field == "cleanse_threshold" or field == "stun_duration_ms" or field == "interrupt_skip_count":
 		defense_changed.emit(field, roundi(value))
 	else:
 		defense_changed.emit(field, value)

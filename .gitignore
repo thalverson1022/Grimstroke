@@ -7,7 +7,8 @@
 /release/
 /project/prototype_saves/
 /project/tmp/
-/project/reports/
+/project/reports/*
+!/project/reports/.gdignore
 /tools/icon-lab/reports/
 **/__pycache__/
 Godot_v4.7-stable_export_templates.tpz

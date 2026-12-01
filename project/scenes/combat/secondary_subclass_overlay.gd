@@ -1,4 +1,6 @@
 extends Control
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## Secondary Rogue tree choice, earned after completing the first
 ## contract. Extracted from combat_screen.gd's inline overlay builder
 ## (docs/Phase_3_Technical_Debt_Architecture_Cleanup.md Phase 3) -- gates a
@@ -54,7 +56,7 @@ func _ready() -> void:
 ## instead of toggling `.visible` directly so the options can never go stale.
 func show_overlay() -> void:
 	_refresh_options()
-	visible = true
+	UI_MOTION.show(self)
 
 
 func _refresh_options() -> void:

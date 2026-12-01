@@ -6,6 +6,6 @@
 script = ExtResource("1_monster")
 id = "monster.tavern.mouthy_drunk"
 display_name = "Mouthy Drunk"
-hp = 145
+hp = 130
 armor = 0
 poison_resistance = 0.0

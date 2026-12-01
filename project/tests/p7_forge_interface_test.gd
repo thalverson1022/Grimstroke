@@ -1,0 +1,42 @@
+extends "res://tests/p7_subclass_pointer_test.gd"
+func run() -> void:
+	check(SaveSystem.save_path != SaveSystem.SAVE_PATH, "isolated Forge profile")
+	var game = load("res://scenes/game_root.tscn").instantiate()
+	root.add_child(game)
+	await screen_settled(game)
+	var town = await prepare_town(game, false, false)
+	var state = root.get_node("BuildState")
+	state.blacksmith_intro_beat = 3 # Dedicated story fixture covers the introduction.
+	var original: GearItem = state.equipped_weapon
+	var carried: GearItem = load("res://data/gear/bandit_blade.tres").duplicate(true)
+	state.inventory.append(carried)
+	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
+		await size_to(dimensions)
+		town.navigate_destination("Blacksmith")
+		await settle()
+		var forge = town.find_child("ForgeInterface", true, false)
+		check(town._background.flip_h and forge.artwork != null, "mirrored background and interface artwork")
+		check(town._main_panel.size.x < 550 and town._main_panel.size.y < 450, "Forge panel stays compact")
+		check(is_equal_approx(forge.slot.size.x, forge.slot.size.y), "gear slot remains square")
+		await shot("forge_empty_" + str(dimensions.x))
+		await pointer(forge.slot)
+		check(forge.picker.visible, "real slot click opens owned-gear picker")
+		if not forge.picker.visible: break
+		await pointer(forge._picker_list.get_child(1))
+		check(forge.selected_item == original and state.equipped_weapon == original, "equipped selection preserves original ownership")
+		await shot("forge_selected_" + str(dimensions.x))
+		await pointer(forge.slot)
+		await pointer(forge._picker_list.get_child(2))
+		check(forge.selected_item == carried and state.inventory.has(carried), "carried selection does not consume or duplicate gear")
+		state.inventory.erase(carried)
+		state.build_changed.emit()
+		await settle()
+		check(forge.selected_item == null, "removed gear clears stale preview")
+		state.inventory.append(carried)
+		town.navigate_destination("")
+		await settle()
+		check(not town._background.flip_h, "return to town restores background orientation")
+	game.queue_free()
+	await process_frame
+	print("Forge interface: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
+	quit(1 if failed else 0)

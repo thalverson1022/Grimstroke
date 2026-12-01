@@ -8,6 +8,7 @@ extends PanelContainer
 ## title/class_select/subclass_select.
 
 const CARD_TITLE_FONT_SIZE := 20
+const LIVES_ICON := preload("res://assets/ui/icons/fight.png")
 const CONTRACT_ICON := preload("res://assets/ui/icons/contract.png")
 const CONTRACT_BADGE_ICON_SIZE := Vector2(20, 20)
 const CONTRACT_BADGE_FONT_SIZE := 26
@@ -16,6 +17,14 @@ const CONTRACT_BADGE_SIZE := Vector2(64, 26)
 ## P2:R10: see talent_panel.gd's `state` comment -- same pattern, same
 ## default, same untyped declaration reason.
 var state = BuildState
+## Town opts in; shared Practice/combat panels retain their existing badges.
+var show_adventure_lives := false
+var flat_content := false
+var body_font_size := 14
+var section_font_size := 14
+var title_font_size := CARD_TITLE_FONT_SIZE
+var _lives_badge: PanelContainer
+var _lives_label: Label
 
 var _stats_label: RichTextLabel
 var _title_label: Label
@@ -26,7 +35,7 @@ var _presentation_signature := ""
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", CardStyle.make_stylebox())
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if flat_content else CardStyle.make_stylebox())
 
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
@@ -41,12 +50,20 @@ func _ready() -> void:
 	_title_label.text = "Character Stats"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_title_label.theme_type_variation = &"PanelHeader"
-	_title_label.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
+	_title_label.add_theme_font_size_override("font_size", title_font_size)
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_label.clip_text = true
 	title_row.add_child(_title_label)
 
-	title_row.add_child(_build_contract_badge())
+	var counters := VBoxContainer.new()
+	counters.name = "CharacterCounters"
+	counters.add_theme_constant_override("separation", 4)
+	title_row.add_child(counters)
+	counters.add_child(_build_contract_badge())
+	if show_adventure_lives:
+		_lives_badge = _build_counter_badge("AdventureLives", LIVES_ICON)
+		_lives_label = _lives_badge.find_child("AdventureLivesLabel", true, false)
+		counters.add_child(_lives_badge)
 
 	# RichTextLabel (not Label) so the poison-damage lines can carry the
 	# semantic poison-text color (P2:R7:T2) without a second label node.
@@ -56,8 +73,8 @@ func _ready() -> void:
 	_stats_label.fit_content = false
 	_stats_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stats_label.custom_minimum_size.y = 120
-	_stats_label.add_theme_font_size_override("normal_font_size", 14)
-	_stats_label.add_theme_font_size_override("bold_font_size", 14)
+	_stats_label.add_theme_font_size_override("normal_font_size", body_font_size)
+	_stats_label.add_theme_font_size_override("bold_font_size", body_font_size)
 	_stats_label.scroll_active = true
 	_stats_label.scroll_following = false
 	_stats_label.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -124,16 +141,21 @@ func _refresh() -> void:
 	lines.append("Shop Discount: %+.0f%%" % (stats.shop_discount * 100.0))
 	if stats.derivation_error != "": lines.append("Invalid stats: " + stats.derivation_error)
 	_stats_label.text = "\n".join(lines)
-	_stats_label.tooltip_text = "Base Tick Rate is the build's Poison interval before enemy Suppress. Click for timing, Legendary effects, owned gear sources and derived combat outputs."
 
 
 func _section_heading(title: String) -> String:
-	return "[b][color=#%s]%s[/color][/b]" % [UIColors.TEXT_GOLD.to_html(false), title]
+	return "[font_size=%d][b][color=#%s]%s[/color][/b][/font_size]" % [section_font_size, UIColors.TEXT_GOLD.to_html(false), title]
 
 
 func _build_contract_badge() -> PanelContainer:
+	_contract_badge = _build_counter_badge("ContractNumber", CONTRACT_ICON)
+	_contract_label = _contract_badge.find_child("ContractNumberLabel", true, false)
+	return _contract_badge
+
+
+func _build_counter_badge(prefix: String, texture: Texture2D) -> PanelContainer:
 	var badge := PanelContainer.new()
-	badge.name = "ContractNumberBadge"
+	badge.name = prefix + "Badge"
 	badge.mouse_filter = Control.MOUSE_FILTER_STOP
 	badge.custom_minimum_size = CONTRACT_BADGE_SIZE
 	var badge_style := CardStyle.make_stylebox(8)
@@ -144,27 +166,26 @@ func _build_contract_badge() -> PanelContainer:
 	badge_style.content_margin_top = 0
 	badge_style.content_margin_bottom = 1
 	badge.add_theme_stylebox_override("panel", badge_style)
-	_contract_badge = badge
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 4)
 	badge.add_child(row)
 
-	var icon := CardStyle.make_pixel_icon(CONTRACT_ICON, CONTRACT_BADGE_ICON_SIZE)
-	icon.name = "ContractNumberIcon"
+	var icon := CardStyle.make_pixel_icon(texture, CONTRACT_BADGE_ICON_SIZE)
+	icon.name = prefix + "Icon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)
 
-	_contract_label = Label.new()
-	_contract_label.name = "ContractNumberLabel"
-	_contract_label.text = "0"
-	_contract_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_contract_label.add_theme_font_size_override("font_size", CONTRACT_BADGE_FONT_SIZE)
-	_contract_label.add_theme_color_override("font_color", UIColors.TEXT_NORMAL)
-	_contract_label.add_theme_color_override("font_outline_color", UIColors.TEXT_OUTLINE_STRONG)
-	_contract_label.add_theme_constant_override("outline_size", 3)
-	row.add_child(_contract_label)
+	var counter_label := Label.new()
+	counter_label.name = prefix + "Label"
+	counter_label.text = "0"
+	counter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	counter_label.add_theme_font_size_override("font_size", CONTRACT_BADGE_FONT_SIZE)
+	counter_label.add_theme_color_override("font_color", UIColors.TEXT_NORMAL)
+	counter_label.add_theme_color_override("font_outline_color", UIColors.TEXT_OUTLINE_STRONG)
+	counter_label.add_theme_constant_override("outline_size", 3)
+	row.add_child(counter_label)
 	return badge
 
 
@@ -173,7 +194,9 @@ func _refresh_contract_badge() -> void:
 		return
 	var contract_count := _current_contract_count()
 	_contract_label.text = str(contract_count)
-	_contract_badge.tooltip_text = "Contract Number: %d" % contract_count
+	if _lives_badge != null:
+		_lives_label.text = "%d/%d" % [state.phase7.lives, state.phase7.max_lives]
+
 
 
 func _current_contract_count() -> int:

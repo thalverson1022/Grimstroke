@@ -1,0 +1,92 @@
+extends "res://tests/p7_explicit_suspend_test.gd"
+
+func shop_grid(town):
+	return town._body.get_child(0).get_child(0)
+
+func run() -> void:
+	check(SaveSystem.save_path != SaveSystem.SAVE_PATH, "isolated Shop presentation profile")
+	var game = load("res://scenes/game_root.tscn").instantiate()
+	root.add_child(game)
+	await screen_settled(game)
+	var state = root.get_node("BuildState")
+	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
+		await size_to(dimensions)
+		var town = await fresh_town(game)
+		var drawers = town.shared_drawers
+		state.gold = 1000
+		state.build_changed.emit()
+		await settle()
+		await click(town.find_child("ShopDestination", true, false))
+		check(state.shop_intro_beat == 0 and town._shop_story.visible and not town._main_panel.visible and not drawers.inventory.is_open, "first Shop entry shows narrative before stock or drawer")
+		check(town._shop_story._story_label.text == "Gleaming armor and ornate blades sparkle and dance in the light. Some of the items in here must cost a fortune.", "exact first story copy")
+		check(town._shop_story._proceed_button.text == "Proceed" and not town._status.visible, "Proceed without bottom status")
+		await shot("shop_story_first_" + str(dimensions.x))
+		town._shop_story.proceed_pressed.emit()
+		town._shop_story.proceed_pressed.emit()
+		check(state.shop_intro_beat == 1, "double Proceed cannot skip greeting")
+		await settle()
+		check(town._shop_story._story_label.text == "Welcome my friend. Please tell me what McSwindle can help you with. We have all manner of items for any adventurer… on any budget.", "exact McSwindle greeting")
+		check(not drawers.inventory.is_open and not town._main_panel.visible, "greeting still precedes drawer and stock")
+		await shot("shop_story_greeting_" + str(dimensions.x))
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded" and state.shop_intro_beat == 1, "unfinished introduction survives consuming Resume")
+		await click(town._back)
+		await click(town.find_child("ShopDestination", true, false))
+		check(state.shop_intro_beat == 1 and town._shop_story._story_label.text == town.SHOP_STORIES[1], "revisit continues unfinished greeting")
+		town._shop_story.proceed_pressed.emit()
+		await process_frame
+		check(state.shop_intro_beat == 2 and town._shop_story_transitioning, "final Proceed commits before animated handoff")
+		await settle()
+		while town._shop_reveal.active: await process_frame
+		check(not town._shop_story.visible and town._shop_stage.visible and town._main_panel.visible and drawers.inventory.is_open, "stock and drawer revealed after greeting")
+		check(not drawers.inventory.fixed_open and not drawers.inventory_button.disabled, "auto-open drawer retains enabled toggle")
+		fits(town._main_panel, "low stock panel")
+		fits(town._shop_skip, "external Skip")
+		fits(town._back, "Shop Leave")
+		check(not town._back.get_global_rect().intersects(drawers.inventory.get_global_rect()), "Leave stays clear of the open drawer")
+		fits(town._shop_reroll, "dice button")
+		var panel: Rect2 = town._main_panel.get_global_rect()
+		var bottom: float = panel.end.y
+		check(absf(panel.get_center().x - root.get_visible_rect().get_center().x) < 2 and panel.position.y > root.get_visible_rect().size.y * 0.65, "initial offers centered toward bottom")
+		check(town._shop_skip.find_child("SkipLabel", true, false).text == "Skip" and not town._main_panel.is_ancestor_of(town._shop_skip) and town._shop_skip.get_global_rect().position.y >= bottom, "Skip is below and outside panel")
+		var dice: TextureRect = town._shop_reroll.get_node("RerollDice")
+		check(dice.size == Vector2(104, 104) and dice.position.y < 0 and dice.size.x > town._shop_reroll.size.x, "larger dice spills outside its button background")
+		await shot("shop_low_three_open_" + str(dimensions.x))
+		await click(drawers.inventory_button)
+		check(not drawers.inventory.is_open and town._main_panel.get_global_rect() == panel, "drawer closes without moving offers")
+		await shot("shop_low_three_closed_" + str(dimensions.x))
+		await click(drawers.inventory_button)
+		check(drawers.inventory.is_open, "drawer reopens by toggle")
+		var first_ids: Array = state.town_shop_slots.map(func(slot): return slot.instance_id)
+		check(town._transact("buy", first_ids[0], state.phase7.revision), "buy preserves presentation transaction")
+		await settle()
+		for level in [1, 2]:
+			var candidate = SaveSystem.detached_candidate(state)
+			candidate.town_services.levels.gear_offers = level
+			candidate.relic_purchase_order = ["gear_offers"]
+			candidate._generate_town_upgrades()
+			check(candidate.append_town_stock_capacity() and state._commit_town_candidate(candidate), "synthetic upgrade appends exact stock")
+			await settle()
+			var grid = shop_grid(town)
+			check(grid.get_child_count() == 3 + 3 * level and state.town_shop_slots.slice(0, 3).map(func(slot): return slot.instance_id) == first_ids and state.town_shop_slots[0].sold, "new rows retain original slots and sold state")
+			check(absf(town._main_panel.get_global_rect().end.y - bottom) < 2 and grid.get_child(3 * level).disabled, "growth is upward with original sold slot in bottom row")
+			fits(town._main_panel, "expanded stock panel")
+			await shot("shop_low_%d_%d" % [3 + 3 * level, dimensions.x])
+		var skip_label: Label = town._shop_skip.find_child("SkipLabel", true, false)
+		var label_rect := skip_label.get_global_rect()
+		var switch_before: Texture2D = town._shop_skip.find_child("SkipSwitch", true, false).texture
+		await click(town._shop_skip)
+		check(skip_label.get_global_rect() == label_rect and town._shop_skip.find_child("SkipSwitch", true, false).texture != switch_before, "Skip label stays fixed and switch changes")
+		check(preload("res://scripts/ui/shop_reveal_preferences.gd").load_skip_animations() == town._shop_skip.button_pressed, "external Skip persists preference")
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded" and state.shop_intro_beat == 2, "completed introduction persists")
+		await click(town._back)
+		await click(town.find_child("ShopDestination", true, false))
+		check(not town._shop_story.visible and drawers.inventory.is_open and not drawers.inventory_button.disabled, "later visits directly reveal stock and auto-open usable drawer")
+	var data := SaveSystem._serialize(state)
+	data.shop_intro_beat = 3
+	check(SaveSystem._data_error(data) != "", "invalid introduction beat rejected")
+	data.erase("shop_intro_beat")
+	check(SaveSystem._data_error(data) == "", "older M4 snapshots remain compatible")
+	print("Shop story/layout: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
+	game.queue_free()
+	await process_frame
+	quit(1 if failed else 0)

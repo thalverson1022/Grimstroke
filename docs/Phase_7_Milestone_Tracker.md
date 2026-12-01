@@ -1,53 +1,49 @@
 # Phase 7 Milestone Tracker
 
-Updated: 2026-10-31.
+Updated: 2026-11-30.
 
-**Phase status: Planning. Completed milestones: 0 of 8. Active milestone: None. Next milestone: M1.**
+**Phase status: M1 through M4 complete. Completed milestones: 4 of 8. M5 is next.**
 
-The initial project draft and milestone breakdown are prepared. Detailed system design and implementation have not started. Creating this tracker does not complete M1.
+M1 and all seven of its tasks are complete, with explicit user acceptance on 2026-11-15. M2-T2, the state and persistence foundation, completed on 2026-11-16 with isolated verification; detailed evidence is in the dedicated M2 tracker. The implemented release boundary retires recognized old Adventures while preserving Practice/settings. M2-T3 delivers the town hub and navigation. T4 delivers revised tutorial rewards and atomic claims. T5 delivers contract reservation, route progression and completion plus pre-entry abandonment. T6 delivers paid exits, global lives and zero-life endings. T7 delivers the revised failure summary and completes integrated M2 verification. All nine M2 tasks are complete.
 
-The [Phase 7 project plan](Phase_7_Project_Plan.md) owns feature rules, scope, and unresolved design questions. This tracker owns milestone status, current tasks, blockers, evidence, and acceptance. The [Game Scope](Game_Scope.md) remains the short implemented-game overview.
+The [Phase 7 project plan](Phase_7_Project_Plan.md) owns feature rules, scope, and unresolved design questions. This tracker owns milestone status, phase-level blockers, evidence, and acceptance. The user-requested [M1 task tracker](Phase_7_M1_Task_Tracker.md), [M2 task tracker](Phase_7_M2_Task_Tracker.md) and [M3 task tracker](Phase_7_M3_Task_Tracker.md) own their respective task progress. The [Game Scope](Game_Scope.md) remains the short implemented-game overview.
 
 ## Milestones
 
 | ID | Milestone | Status | Completion checkpoint |
 | --- | --- | --- | --- |
-| M1 | System design and progression rules | Not started | Resolve major behavioral gaps, bound the initial service/potion/blessing content, define mountain route and boss roles, and agree on state/data changes and save compatibility. User reviews the design before implementation. Prices can remain provisional. |
-| M2 | Town, Tavern, and expedition flow | Not started | A fresh run reaches town, completes the revised tutorial, reserves and enters contracts, and returns to town. Global lives, retry, flee to the map, free abandonment, and zero-life run termination work. The automatic shop transition is removed. |
-| M3 | Weapon Master and character progression | Not started | First-contract secondary choices are fixed, saved, and claimed once at the Weapon Master. Full respecs retain subclass identities, escalate in cost, and remain free during the tutorial. Unspent points can be spent anywhere. Current-build training has adjustable targets and no run-resource side effects. |
-| M4 | Shop, potions, and Alchemist | Not started | Gear/potion purchases and resale, separate stock, contract-boss refreshes, paid gear rerolls, potion capacity/use, life services, and agreed run upgrades work through save/load. Abandonment and mountain bosses do not refresh stock; gear rerolls do not affect potion offers. |
+| M1 | System design and progression rules | Complete | Resolve major behavioral gaps, bound the initial service/potion/blessing content, define mountain route and boss roles, and agree on state/data changes and save compatibility. User reviews the design before implementation. Prices can remain provisional. |
+| M2 | Town, Tavern, and expedition flow | Complete | A fresh run reaches town, completes the revised tutorial with slot-specific gear (backpack-first delivery with exact pending overflow), reserves and enters contracts, and returns to town. The tutorial cannot be abandoned. Three offers refresh on completion; abandonment removes a started contract and is unavailable for the last remaining contract. Global lives, retry, flee to the map, conditional paid/free map abandonment, and zero-life run termination work. The automatic shop transition is removed; the run-end summary receives the requested modest UI revision. |
+| M3 | Weapon Master and character progression | Complete, 6 of 6 tasks | Tutorial refunds use the existing Talents confirmation and remain free through the tutorial. Full Dojo respecs retain subclass identities and double in cost after payment. Current-build training has adjustable targets and credits stolen gold once per resolved attempt. Explicit Save & Quit and Resume preserve the build, wallet and paid respec count. |
+| M4 | Shop, potions, and Alchemist | Complete, 6 of 6 tasks | The Pwn Shop trades gear and expands from three to six to nine offers. Potions & Curios trades potions and offers finite relic upgrades and life restoration. Potion storage and combat use, independent stock and rerolls, contract completion refreshes, and sold-out entries work through Save & Quit and Resume. [M4 task tracker](Phase_7_M4_Task_Tracker.md) |
 | M5 | Blacksmith and Cathedral | Not started | Selected-slot rerolls, weighted one-time forging, item locks, separate stat/forge ranges, sacrifices, transformations, blessing durations, and the approved initial tables work. Legendary effects cannot be forged. Tithe changes within-block odds only. Transactions resolve once and persist correctly. |
-| M6 | Mountain Road and victory | Not started | The fixed inspectable ascent includes Boarcerotops, the agreed route/bosses, and White Dragon. Encounters award nothing; abandoning resets the ascent. Defeat and retreat obey life rules. Victory is recorded and shown, then the same run can continue contracts. User reviews the complete functional loop. |
+| M6 | Mountain Road and victory | Not started | The fixed inspectable ascent includes Boarcerotops, the agreed route/bosses, and White Dragon. Encounters grant no victory rewards; normal in-fight theft remains enabled. Abandoning resets the ascent. Defeat and retreat obey life rules. Victory is recorded and shown, then the same run can continue contracts through the successful C30 ending; optional repeat ascents remain available before run end. User reviews the complete functional loop. |
 | M7 | Economic audit and integrated balance | Not started | Evaluate and tune income, deeper-contract rewards, prices, resale, rerolls, respecs, life recovery, upgrades, forging, and tithes together. Representative runs demonstrate meaningful spending and a viable route to mountain readiness. Farming and economic build advantages follow deliberate policies. User reviews tuning. |
 | M8 | Integrated playtest, polish, and acceptance | Not started | Complete the journey through mountain victory and continued contracts. Verify cross-system persistence and interactions, finish scoped presentation/guidance, and resolve blocking defects. User accepts the phase with explicit remaining limitations. |
 
 Default sequence: **M1 → M2 → M3 → M4 → M5 → M6 → M7 → M8**. Adjust only when a dependency or agreed scope change justifies it; record the reason here. Mountain difficulty is outlined in M1 and tuned in M7. Each implementation milestone includes its own interface, persistence, and focused verification; these are not postponed wholesale to M8.
 
-## Next work: M1
+## M3 closeout and next milestone
 
-All tasks below are not started. Resolve rules in the existing project plan rather than creating separate specifications by default.
+All six M3 tasks are complete. T5 passed 772 checks across 14 isolated engine executions and included rendered review at 1280×720 and 960×540. T6 reconciled the tracked delivery and Game Scope. Final respec pricing and the repeatable training income audit belong to M7. [M3 verification and closeout](Phase_7_M3_Task_Tracker.md#m3-t5-verification--2026-11-29)
 
-- [ ] **M1-T1 — Flow and lives:** settle encounter/map transitions, route availability after fleeing, contract reservation during mountain trips, initial stock, tutorial rewards, and run-end behavior.
-- [ ] **M1-T2 — Service rules:** settle respec escalation, Alchemist upgrade limits and life restoration, Blacksmith eligibility and roll ranges, and post-blessing item locks. Define pricing rules without final gold amounts.
-- [ ] **M1-T3 — Initial content:** bound the potion and blessing lists; define stacking, caps, duration/consumption, transformation eligibility, block selection, and tithe behavior. Mark candidate features as included or deferred.
-- [ ] **M1-T4 — Mountain design:** agree on the fixed route, enemy roles, target readiness, victory continuation, and repeat-ascent behavior. Identify required art and interface work.
-- [ ] **M1-T5 — Data and persistence:** map ownership of lives, stock, pending rewards, upgrades, item roll components, consumables, blessings, and expedition state. Agree on existing-save handling before implementation; this tracker authorizes no save reset.
-- [ ] **M1-T6 — Design review:** reconcile the plan, check dependencies and scope limits, and obtain user acceptance of the implementation-ready design.
+M1 design acceptance is complete; the [M1 task tracker](Phase_7_M1_Task_Tracker.md) retains its evidence and decisions. M2 delivers the playable town → tutorial → contract → town loop, global lives/retreat, the revised failure summary and its persistence foundation.
 
-Expand later milestones into a short task list when they become next. Do not create a speculative backlog of every possible implementation detail now.
+The user-requested [M2 task tracker](Phase_7_M2_Task_Tracker.md) owns task status, completion checkpoints, dependencies, focused verification, evidence and next action. M2-T1 planning, **M2-T2 — State and persistence foundation**, and **M2-T3 — Town shell and navigation** are complete. The user added **M2-T3A — UI design checkpoint** and dependent **M2-T3B — UI restructuring** before T4. The user accepted T3A on 2026-11-19 and T3B restructuring is complete with focused checks and rendered inspection. T4/T5 delivery, T6 global-life integration and T7 summary/integrated verification are complete. Later services and mountain functionality retain their M4–M6 ownership.
 
 ## Review gates
 
 | Gate | Purpose | State |
 | --- | --- | --- |
-| After M1 | Approve bounded behavior, content, and data/save design | Pending |
+| After M1 | Approve bounded behavior, content, and data/save design | Accepted by user, 2026-11-15 |
+| M2-T3A, before T3B/T4 | Agree on full-screen UI structure, navigation and bounded restructuring scope | Accepted by user, 2026-11-19 |
 | After M6 | Review the complete functional town → preparation → mountain → continued-contract loop | Pending |
 | After M7 | Review economy and progression tuning | Pending |
 | After M8 | Accept Phase 7 and its documented limitations | Pending |
 
 ## Blockers and unresolved decisions
 
-**Blocking issues: None identified during planning.** The project plan's remaining decisions are scheduled M1 design work, not completed decisions or current technical blockers.
+**Blocking issues: None identified.** M3-T1 decisions are accepted; see the M3 tracker for the rules and implementation boundaries. M1 design is accepted. Deferred tuning, presentation and the separately unspecified Crude interaction retain their documented owners; they are not reasons to reopen M1. M2 later-milestone dependencies and interim limits are explicit in its task tracker.
 
 When a blocker appears, record its milestone/task, impact, and concrete next action here. Remove resolved blockers from the active list and retain only a concise resolution in the activity record.
 
@@ -56,6 +52,79 @@ When a blocker appears, record its milestone/task, impact, and concrete next act
 | Date | Milestone | Update | Evidence or acceptance |
 | --- | --- | --- | --- |
 | 2026-10-31 | Planning | Prepared the Phase 7 draft from the agreed discussion and established eight milestones. Created this tracker at the user's request. | [Project plan](Phase_7_Project_Plan.md). Detailed design and implementation remain not started. |
+| 2026-10-31 | M1 | Started M1 and completed T1 task planning at the user's direction. Created the requested dedicated M1 task tracker; design tasks shifted to T2–T7. | [M1 task tracker](Phase_7_M1_Task_Tracker.md). Design acceptance remains pending. |
+
+2026-10-31 — M1: Completed T2 flow design through user decisions and reconciled paper walkthroughs. The M1 task tracker records evidence; T3 service design followed this work. Implementation has not started, and the overall M1 design acceptance gate remains pending.
+
+2026-10-31 — M1: Completed T3 service design through user decisions and cross-service paper checks. The M1 task tracker records evidence; T4 initial potion/blessing content is next. Full M1 design acceptance and implementation remain pending.
+
+2026-11-01 — M1: Started T4 with the user's potion catalog and subsequent effect decisions. Detailed progress and next actions are in the M1 tracker; implementation remains unstarted.
+
+2026-11-01 — M1: Completed T4 initial potion and normal Cathedral blessing design, including provisional probabilities and final retrigger/Poison interactions. Crude hidden-unlock design remains explicitly TBD. T5 Mountain design is next; implementation and overall M1 acceptance remain pending.
+
+2026-11-12 — M1: T5 Mountain design in progress. Completed user-requested isolated Hermit event-frequency probes; counting rules and cap remain under review. Detailed evidence, limitations, and next action are in the M1 task tracker. Implementation and overall M1 acceptance remain pending.
+
+2026-11-12 — M1: User accepted the Hermit adaptation design and provisional cap after the focused simulations. T5 continues with Pumacorn; the plan owns accepted rules and the M1 tracker owns detailed progress. No implementation or overall M1 acceptance.
+
+2026-11-12 — M1: User accepted the Pumacorn adaptation design with 20 armor per dodge and 1 percentage point of resistance per dodge capped at 90%. T5 continues with Banshee Harpee cooldown design; implementation remains unstarted.
+
+2026-11-12 — M1: User accepted Harpee per-skill cooldown growth with the 20% multiplier restricted to round two. Completed requested isolated 60-second probes; details and limitations are in the M1 tracker. T5 continues toward the Ice Queen / White Dragon finale and shared round lifecycle. Production implementation and overall M1 acceptance remain pending.
+
+2026-11-13 — M1: T5 finale design now uses accumulating choices before each round. Completed user-requested three-round uncapped Frozen Vial probes; severe retrigger/Poison lockouts are documented in the M1 tracker. Final ceiling and remaining choice-pool rules remain under review. Implementation and overall M1 acceptance remain pending.
+
+2026-11-13 — M1: User accepted the Frozen Vial without a protective cap, including complete damage-type shutdown. T5 proceeds to Glowing Mushroom design; overall M1 acceptance and implementation remain pending.
+
+2026-11-13 — M1: Finale design has accepted Mushroom's modifiers/application and Chilling Kiss's 0.5-second delay with 3% max-HP/second regeneration. T5 continues with Boiling Pool weapon-stat suppression. Implementation and overall M1 acceptance remain pending.
+
+2026-11-13 — M1: Finale choice design now includes accepted Berries suppression, item-specific Mirror/Cathedral separation, Poem rounding/scope, and Crown critical-defense gains with cross-round carryover. T5 proceeds to the ninth candidate, Haunting Song; remaining lifecycle, choice-pool, and route reconciliation remain pending.
+
+2026-11-13 — M1: Haunting Song is accepted, completing the nine finale choice designs. T5 continues with finale lifecycle, offer rules, and encounter reconciliation; overall M1 review and implementation remain pending.
+
+2026-11-13 — M1: Finale retry policy accepted: restore the failed round’s original entry state while retaining life/resource costs. T5 now addresses between-round preparation and carryover.
+
+2026-11-13 — M1: Finale preparation/carryover and per-round potion/blessing costs accepted. T5 proceeds to choice offer rules; implementation remains pending.
+
+2026-11-13 — M1: Finale offer rules accepted, including rejected-option return and backpack Mirror sacrifices. T5 proceeds to round duration and victory conditions.
+
+2026-11-13 — M1: Finale duration and victory rules accepted. T5 proceeds to provisional starting HP and defenses for Queen and both Dragon rounds.
+
+2026-11-13 — M1: Accepted provisional finale profiles and completed isolated legal-build three-round study (20 profiles, 1,000 finale trials). Gear combinations strongly affect readiness; detailed evidence/limitations in M1 tracker and ignored report. T5 remains in progress for design/tuning reconciliation; no production implementation.
+
+2026-11-13 — M1: Fixed-loadout finale HP sweep completed (1,800 trials, 5,174 rounds) with separate physical/Poison accounting and unchanged defenses. 3× HP is a review candidate; no new final values adopted. T5 design remains in progress.
+
+2026-11-13 — M1: User accepted 3× finale HP (Queen 192,000; Dragons 240,000 each) with unchanged defenses. T5 continues with exit/re-entry, effect lifecycle and remaining mountain design reconciliation.
+
+2026-11-14 — M1: Finale flee/re-entry and effect cleanup accepted, including Mirror restoration on victory/abandonment. T5 proceeds to remaining mechanic interactions, beginning with Frozen Vial.
+
+2026-11-14 — M1: Vial ordering and conversion classification accepted. T5 proceeds to Crown defense bypass/reduction interactions.
+
+2026-11-14 — M1: Crown bypass/reduction rules accepted, including accumulation during suppression. T5 proceeds to Mirror granted-skill/drawback interactions.
+
+2026-11-14 — M1: Mirror granted-skill/drawback rules accepted. T5 now addresses shared lifecycle rules for Hermit, Pumacorn and Harpee.
+
+2026-11-14 — M1: Shared upper-mountain two-round lifecycle accepted. T5 proceeds to Hermit/Pumacorn/Harpee starting profiles.
+
+2026-11-14 — M1: Upper-route starting profiles accepted for testing. T5 now compares Hermit against Pumacorn plus Harpee with fixed references and shared route-level potion budgets.
+
+2026-11-14 — M1: Upper-route comparison completed with fixed references and shared potion budgets. Hermit is substantially harder for several references; longer route clears reliably, with cooldown-heavy Harpee coverage limited. T5 remains in design review; starting profiles unchanged.
+
+2026-11-14 — M1: User retained upper-route starting values. Cooldown-heavy Harpee follow-up completed with matched curse-on/off controls and three potions shared across the longer route. All tested references clear; the curse meaningfully slows Nightkiss but has limited impact on fast buff builds. Detailed evidence and limitations in M1 tracker. T5 and overall design review remain in progress; no production implementation.
+
+2026-11-14 — M1: Frozen-build Harpee 2×/3×/4× HP sweep completed with unchanged defenses/curse and three potions shared across the longer route. Higher HP creates build-dependent curse pressure; all five references can clear with selected damage-potion allocations. Exact baseline parity and focused audits passed. T5 awaits user review of HP candidates; original values remain accepted and implementation remains unstarted.
+
+2026-11-14 — M1: User accepted Harpee 3× HP (480,000/540,000), with defenses and cooldown rules unchanged. T5 proceeds to early-mountain starting profiles, followed by full-ascent and remaining route/continuation reconciliation. Overall design review and implementation remain pending.
+
+2026-11-14 — M1: Revised Boarceratops C10 study completed with 600 armor, 60 block, 9/14 resistance, 60 absorb, 100,000 HP and a 60-second window. Controlled modest gear gives physical 21/25 and Poison 20/25 clears with different timing distributions; stronger references clear 30/30. T5 awaits review of the provisional entrance gate; no production implementation.
+
+2026-11-14 — M1: Broader Boarceratops study completed with unchanged boss and ordinary loot pools. Thirteen C10 talent templates reveal strong balanced Thief pairings and weaker tested hybrids; exact baseline and accounting checks passed. T5 remains under review, including the mountain theft interaction exposed by Thief testing. No production implementation.
+
+2026-11-15 — M1: User accepted provisional Boarceratops values after broader C10 tests. T5 proceeds to proposed Gormac/Ezmerelda starting profiles; these remain untested and pending acceptance. Implementation remains unstarted.
+
+2026-11-15 — M1: Matched Gormac/Ezmerelda tests completed with unchanged C10 loadouts and no consumables. Route preferences emerge, but provisional profiles are substantially harder than the intended favorable C10 path. T5 proceeds to fork tuning review; no production implementation or new balance acceptance.
+
+2026-11-15 — M1: User accepted unchanged Gormac/Ezmerelda profiles and explicitly deferred further balance/readiness tuning to M7, accounting for revised economy, item drops and Cathedral buffs. T5 proceeds to Yeti design. Overall design acceptance and implementation remain pending.
+
+2026-11-15 — M1: User accepted Yeti starting stats and frozen aura with balance deferred. T5 now addresses remaining ascent/continuation/presentation rules; boss starting profiles are agreed. T6 persistence, T7 overall review and implementation remain pending.
 
 ## Tracking rules
 
@@ -64,4 +133,126 @@ When a blocker appears, record its milestone/task, impact, and concrete next act
 - Link commits and concise test evidence when available. Keep raw execution logs and generated reports in ignored report folders; do not paste them here.
 - Record material decisions and acceptance briefly. Update the actual design in the project plan rather than duplicating it in the tracker.
 - Use isolated disposable test copies and redirected user-data paths. Never test against real player saves.
-- Keep one tracker for the entire phase. No per-milestone trackers, closeout packets, or extra handoffs unless explicitly requested.
+- Keep this as the phase-level tracker. The explicitly requested M1 task tracker owns M1 task details; do not duplicate its task table here. No additional per-milestone trackers, closeout packets, or extra handoffs unless explicitly requested.
+
+2026-11-15 — M1: Finalized the retreat amendment, preserving tutorial/final-contract restrictions and prohibiting fleeing during playback. Reconciled the plan and M1 tracker; normal mountain theft remains allowed under finite life costs. T5 continues with ascent navigation, continuation and presentation. No production changes or runtime tests.
+
+2026-11-15 — M1-T5: Route/navigation rules accepted and recorded. Repeat-ascent and contract-continuation recommendations are pending user acceptance; no implementation or balance changes.
+
+2026-11-15 — M1-T5: Repeat-ascent and contract-continuation rules accepted with C30 as the successful run endpoint. C30 targets almost-impossible difficulty for M7; endless progression is deferred. Remaining T5 work includes resource reconciliation and presentation. No production changes.
+
+2026-11-15 — M1-T5: Accepted discovery-focused mountain presentation and explained current finale offers without a full-pool preview. Added ungated mountain boss access in standalone Practice to intended scope; future discovery unlocks deferred. No runtime implementation.
+
+2026-11-15 — M1-T5: Victory and C30 ending presentation accepted, including optional Dragon conquest. Remaining closeout work is combat/recap mechanic disclosure and resource/presentation requirement reconciliation. T5 remains in progress; implementation and integrated balance remain deferred.
+
+2026-11-15 — M1-T5: Combat icon/tooltips and carried-resource policy accepted. Recorded source-grounded mountain/ending asset inventory, distinguishing supplied boss sprites from new art and reuse candidates. T5 closeout review is next; no production changes.
+
+2026-11-15 — M1-T5 complete at the user’s explicit request. Accepted scope includes route/bosses, provisional profiles, multi-round rules, resources/retreat/theft, repeat ascents, C30 ending, combat tooltips, Practice access and presentation asset inventory. Five of seven M1 tasks complete; T6 is next, not started. M1 remains in progress, overall T7 acceptance pending. Documentation checks only; implementation and M7 balance remain future work.
+
+2026-11-15 — M1-T6 ready for review: Source-grounded state/save, transaction, item identity and mountain checkpoint design plus focused persistence checks are documented in the plan. User authorized retirement of pre-Phase-7 Adventure runs rather than migration; Practice/settings remain separate. Technical design review is next, with T7 overall acceptance still pending. No production changes, runtime tests or real-save access/reset.
+
+2026-11-15 — M1-T6 accepted and complete at the user’s explicit request. Six of seven M1 tasks are complete; T7 reconciliation is now in progress. The first journey check identified an occupied-slot tutorial reward edge case for user decision. Overall M1 acceptance and implementation remain pending. Documentation updates only; no runtime tests or real-save changes.
+
+2026-11-15 — M1-T7: Accepted tutorial reward fallback to an open inventory slot when its equipment slot is occupied. Full-inventory handling and C30 reward/ending ordering remain under reconciliation; overall M1 acceptance is pending. No production changes.
+
+2026-11-15 — M1-T7: Tutorial reward fallback fully reconciled and accepted, including pending retention when inventory is full. C30 reward/ending ordering is the next decision; overall M1 acceptance remains pending. Documentation only.
+
+2026-11-15 — M1-T7 ready for overall design review: User accepted C30 reward-before-ending ordering, closing the second identified reconciliation gap. The plan and task tracker are reconciled. M1 remains in progress (six of seven tasks complete) until explicit overall acceptance; implementation remains unstarted. Documentation only.
+
+2026-11-15 — M1 and T7 complete: User explicitly accepted the overall design and requested closure and M2 planning. Recorded the accepted M1 review gate and 1/8 completed milestones. M2-T1 planning is complete; M2-T2 foundation is next, not started. Seven-task M2 breakdown, later-milestone handoffs and focused verification are recorded in this tracker. Documentation-only work; no production implementation, runtime tests or real-save access/reset.
+
+2026-11-16 — M2 tracking: At the user’s request, moved the existing M2 task breakdown, dependency boundaries and verification guidance into the dedicated M2 task tracker. Linked it from onboarding and the plan; retained phase status/acceptance here. No task progress changed: T1 complete, T2 next/not started, implementation unstarted. Documentation-only checks.
+
+2026-11-16 — M2: Completed T3 town shell/navigation with persistent gear stock, guarded departure/completion/Resume, and actual UI inspection. Focused behavior/UI and relevant regression checks passed; evidence and boundaries are in the [M2 task tracker](Phase_7_M2_Task_Tracker.md). M2 remains in progress; T4 is next. No real player profiles were used.
+
+2026-11-16 — M2 UI amendment: at the user’s request, inserted T3A design review and dependent T3B restructuring before T4. Full-screen town/location direction is confirmed; detailed screen structure/navigation remain under discussion. Existing T2/T3 work and accepted gameplay rules remain valid. See the plan and M2 task tracker; no UI implementation in this update.
+
+2026-11-19 — **M2-T3A accepted and complete:** user accepted the reconciled UI design and bounded T3B scope. T3B implementation, isolated verification and rendered inspection are now in progress; T4 follows.
+
+2026-11-19 — **M2-T3B complete:** UI restructuring delivered, with 288 focused UI/input checks plus 94 foundation, 14 integrity, 56 town and 10 combat-autosave regression checks passed. Actual layouts inspected at 1280×720 and 960×540; detailed evidence/limits in the M2 tracker. T4 is next; M2 remains in progress.
+
+2026-11-22 — **M2-T4 started:** tutorial and durable reward implementation authorized and in progress. Focused delivery and verification are tracked in the M2 task tracker; no completion claim yet.
+
+2026-11-22 — **M2-T4 complete within its delivery scope:** revised tutorial gear, durable reward/result/theft saving, exact overflow retention, failed-write retry and guarded completion delivered with focused isolated tests and rendered inspection. Detailed evidence and known test/engine limitations are in the M2 tracker. T5 is next; T6 life/withdrawal behavior and integrated M2 acceptance remain pending.
+
+2026-11-22 - **T4 subclass reward amendment delivered:** Hood and Doublet now use the accepted fixed primary-subclass affixes, including Shadow Hood +23% Physical Damage. All four subclasses verified with focused persistence/overflow regression and rendered previews; evidence in the M2 tracker. Existing saved rewards preserved. T5 remains next.
+
+2026-11-22 - **M2-T5 started:** contract reservation, route progression and completion work is in progress with focused verification. Detailed progress belongs to the M2 task tracker.
+
+2026-11-22 - **M2-T5 complete within its delivery scope:** exact offers, durable route/results, once-only completion/stock refresh, first-secondary award and safe pre-entry abandonment delivered and verified. Focused evidence, rendered inspection and interim limits are in the M2 task tracker. T6 global lives/paid withdrawal is next; M2 remains in progress.
+
+2026-11-22 - **M2-T6 started:** user authorized global-life defeat/retry/flee/abandonment transactions, coverage and route restoration, zero-life endings, Death's Door adaptation, isolated verification and documentation updates. T7 summary polish/integrated acceptance remains separate.
+
+2026-11-22 - **M2-T6 complete:** implemented global defeat/retry/flee/abandonment costs, persistent withdrawal coverage and route restoration, zero-life endings, and equipped/inherited Death's Door adaptation. Verified with 860 behavior/persistence/UI/regression checks and actual renders at both supported sizes; detailed evidence and known diagnostics are in the M2 tracker. T7 is next; M2 remains in progress pending summary revision and integrated verification.
+
+2026-11-22 - **M2-T7 started:** user authorized the modest run-end summary revision, connected normal/interrupted M2 journey verification, rendered inspection, and documentation reconciliation. Close M2 only after its checkpoint is verified; M3-M6 functionality and M7 tuning remain out of scope.
+
+
+2026-11-22 - **M2-T7 and M2 complete:** the shared failure summary now shows saved cause/lives/contracts/DPS/seed with explicit Return to Title and New Adventure actions. Restart retirement preserves the ended primary on failure; stale summary callbacks cannot affect a fresh run. Integrated verification accepted 1,380 selected checks plus inspected town/map/preparation/result/summary renders at both supported sizes. Four tutorial fights use actual resolver/playback; generated-contract wins use controlled resolved results through production transactions. Evidence selection, superseded fixture failures and known engine diagnostics are recorded in the [M2 task tracker](Phase_7_M2_Task_Tracker.md). Nine of nine M2 tasks and two of eight phase milestones complete. M3 — Weapon Master and character progression — is next, not started; later services, mountain/C30 and economic tuning remain deferred to their owners.
+
+
+2026-11-22 - **M2 playtest revisions in progress:** user requested Leave labels, centered Tavern encounter stories in place of the map window, a compact confirmed Flee action, gear-icon reward summaries and backpack-first tutorial gear, plus card-only contract offers and route-selected/confirmed departure. Investigating the reported zero-HP bar sliver. This is follow-up M2 work; M3 remains unstarted.
+
+
+2026-11-22 - **M2 playtest follow-up complete:** Leave labels, centered Tavern stories, consistent confirmed Flee placement, green gear reward counts, backpack-first tutorial delivery and route-selected/confirmed contract acceptance are implemented. Fixed final-frame HP-bar settlement causing a red sliver despite zero HP. Verified 788 selected behavior/persistence/UI checks and inspected both-size renders; exact evidence and limitations are in the [M2 tracker](Phase_7_M2_Task_Tracker.md). M2 remains complete under these amended rules; M3 is unstarted.
+
+
+2026-11-22 - **Shop/Inventory presentation follow-up complete:** beveled Shop gear/potion cells, plain gray purchased slots, larger dice/smaller gear artwork, and a narrower Inventory without the Equipment subheading are delivered. Verified 146 focused checks and both supported layouts; evidence in the M2 tracker. No progression, transaction or milestone scope change.
+
+
+2026-11-22 - **Further M2 playtest follow-up in progress:** user requested revised map action labels/order, consistent tooltip-free contract cards, secondary claiming through Talents anywhere editing is allowed, persistent disabled Flee, distinct Shop potion types, restored stock reveal and Character-width Inventory. Secondary claiming is brought forward; other M3 services remain unstarted.
+
+
+2026-11-22 - **Further M2 playtest follow-up complete:** corrected map action order/labels and contract-card hover, removed offer tooltips, enabled earned secondary selection through Talents wherever editing is allowed, retained disabled Flee, prevented duplicate Shop potion types with safe existing-stock repair, restored sequential stock reveal and matched Inventory to Character width. Verified 816 selected checks across nine suites and inspected both supported layouts; detailed evidence and limitations are in the [M2 tracker](Phase_7_M2_Task_Tracker.md). Secondary claiming is brought forward from M3; remaining M3 services are not started.
+
+
+2026-11-23 - **M2 playtest interaction/presentation follow-up in progress:** investigating first-click tutorial gear equip and missing first-contract player entrance. Revising automatic focus highlights, confirmation styling/copy/buttons, Leave/map tooltips, frameless stable gear rewards and beveled Backpack slots per the user's new playtest feedback. Life, reward and expedition transaction rules remain unchanged; M3 remains unstarted.
+
+
+2026-11-23 - **M2 interaction/presentation follow-up complete:** fixed the reproduced first-click tutorial equip race and missing first-contract player entrance. Delivered neutral initial focus, compact unified confirmations with requested copy/buttons, Leave/map tooltip removal, stable frameless smaller gear rewards and beveled Backpack slots. Final isolated report passes 344 checks across five suites, with both-size rendered review and matching production hashes. Detailed evidence and limitations are in the [M2 tracker](Phase_7_M2_Task_Tracker.md). M2 remains complete; M3 remains unstarted.
+
+
+2026-11-23 - **Talent review and combat/drawer feedback follow-up in progress:** implementing reversible new-point allocation until Yes/No close confirmation, removing routine Talent/reward-roll status text, investigating reward/unequip interaction delays, adding contract gear flight and dynamic Cleanse progress, extending the victory shade and adjusting reward/Character presentation. This is authorized follow-up work; the Dojo respec service and other remaining M3 features are not included.
+
+
+2026-11-23 - **Talent review and combat/drawer feedback follow-up complete:** confirmed new-point allocation sessions, improved reward response/Inventory flight, dynamic Cleanse progress, expanded victory shade, raised rewards, responsive ordinary gear menus and larger tooltip-free Character text delivered. Final isolated validation passes 425 checks across ten suites with 30 captures and matching production hashes. A remaining roughly 0.48-second synchronous reward-save pause in the focused test is explicitly documented in the [M2 tracker](Phase_7_M2_Task_Tracker.md). Allocation review is brought forward; remaining M3 services are unstarted.
+
+2026-11-23 - **Combat motion/startup follow-up complete:** map dismissal and contract departure retain visible fades/artwork, larger enemy roles grow upward from a stable foot baseline, and playback speed persists across contracts within the session. Fight now acknowledges input before its durable transaction, prepares animation frames early and protects opening animation/timeline frames from startup delta. Five focused suites provide 388 passing checks with both-size rendered inspection; final flow report `p7_combat_flow_polish_g` passes with matching source hashes. The remaining measured 0.53–0.55-second synchronous result-save/setup wait and exact supporting reports are recorded in the [M2 tracker](Phase_7_M2_Task_Tracker.md). M3 is not started.
+
+2026-11-23 - **Combat action-row and ending follow-up complete:** removed the temporary Fight caption and normalized action-button padding to prevent horizontal reflow and a one-pixel disabled-state jump. Failed Adventures now show one New Adventure action that fades to Title, with safe save-failure retry and no immediate reset. Final isolated report `p7_fight_row_and_ending_d` passes 115 checks with rendered inspection at both supported sizes. Details are in the [M2 tracker](Phase_7_M2_Task_Tracker.md).
+
+2026-11-23 - **Explicit Save & Quit and shared hover follow-up in verification:** implementing the user's replacement persistence policy and correcting the opaque focus fill that masked green hover on Noob Inn/Enter and other focused buttons. Detailed final evidence belongs in the M2 tracker. M2 remains complete; M3 remains unstarted.
+
+2026-11-23 - **Explicit Save & Quit and shared hover follow-up complete:** only Save & Quit creates a resumable unfinished Adventure; Resume consumes it, and unsaved close or failed-run exit creates none. Removed Adventure autosaves while preserving Practice/settings. Shared focus now leaves green hover visible on Noob Inn, Enter and other focused buttons. Acceptance totals 403 checks across focused suites, including seven successful fresh-process lifecycle phases, both-size visual inspection and matching final source hashes. Exact reports, diagnostic corrections and limits are recorded in the [M2 tracker](Phase_7_M2_Task_Tracker.md). M2 remains complete; remaining M3 work is unstarted.
+
+2026-11-23 — **M3 task planning prepared:** created the user-requested [M3 task tracker](Phase_7_M3_Task_Tracker.md) with six tasks, checkpoints, dependencies and verification boundaries. Linked onboarding and the plan to it. M3 implementation remains not started; T1 audit is next. Documentation only.
+
+2026-11-23 — **M3-T1 audit complete:** focused static inspection identified tutorial refund/draft policy gaps, the Dojo transaction and paid-count persistence work, Adventure training isolation requirements and superseded test assumptions. Findings and three implementation decisions are recorded in the [M3 tracker](Phase_7_M3_Task_Tracker.md). M3 is in progress with 1 of 6 tasks complete; production implementation has not started. No runtime tests or player-save access.
+
+2026-11-23 — **M3-T1 decisions resolved:** user accepted tutorial draft confirmation, provisional respec fees of 50/100/200/400 gold and onward, and simulated training theft that grants real Adventure gold. Plan and M3 tracker reconciled; repeatable theft income belongs in M7 balancing. M3 remains 1 of 6 tasks complete, with T2 next and production implementation unstarted.
+
+2026-11-23 — **M3-T2 complete:** free confirmed tutorial refunds and resets now use detached Yes/No review, guard the tutorial-completion boundary and preserve sequence order without auto-fill. Accepted 299 selected isolated checks and both-size rendered inspection; exact reports, corrected fixture failures and diagnostic limitations are recorded in the [M3 tracker](Phase_7_M3_Task_Tracker.md). Game Scope updated. M3 is 2 of 6 tasks complete; T3 paid Dojo respecs is next, not started.
+
+2026-11-29 — **M3-T3 complete.** The Dojo refunds all allocated points after the tutorial, charges the quoted fee, and doubles the cost after successful respecs. Save & Quit and Resume preserve the paid count. The [M3 task tracker](Phase_7_M3_Task_Tracker.md) records the isolated checks and rendered review. M3 has 3 of 6 tasks complete. T4, current-build Adventure training, is next.
+
+2026-11-29 — **M3-T4 complete.** The Dojo offers repeatable training with the current Adventure build, adjustable dummy settings, and exactly one payment of stolen gold per resolved attempt. The [M3 task tracker](Phase_7_M3_Task_Tracker.md) records 310 selected isolated checks and both-size rendered review. Game Scope reflects the implemented training loop. M3 has 4 of 6 tasks complete. T5 integrated verification is next.
+
+2026-11-29 — **M3 closed.** T5 verified the connected tutorial refund, Dojo respec, Training and Save & Quit/Resume journey. T6 reconciled the three documents and recorded remaining limits and owners. M3 is 6 of 6 tasks complete. Phase 7 is 3 of 8 milestones complete. M4 remains unstarted. [M3 task tracker](Phase_7_M3_Task_Tracker.md)
+
+2026-11-29 — **M4-T1 started.** The six-task tracker records the storefront split, relic presentation, and open decisions on potion resale, discount coverage, and existing suspensions. [M4 task tracker](Phase_7_M4_Task_Tracker.md#t1-decisions)
+
+2026-11-29 — **M4-T1 complete.** User approved potion resale, discounts across both stores, and immediate relic effects, and chose to reset pre-M4 Adventure saves at the M4 release boundary. T2 stock and persistence work is next. [M4 task tracker](Phase_7_M4_Task_Tracker.md#t1-decisions)
+
+2026-11-29 — **M4-T2 complete.** Independent exact stock and upgrade allowances, capacity append support, contract-only refresh, gear-only rerolls, explicit suspension validation, and the Adventure-only M4 release boundary are delivered. Four isolated suites pass 457 checks; evidence and diagnostic limits are in the [M4 task tracker](Phase_7_M4_Task_Tracker.md). M4 is 2 of 6 tasks complete; T3 storefronts are next.
+
+2026-11-30 — **M4-T3 complete.** Separated gear and potion storefronts, implemented guarded potion purchases/resale and persistent Potion Belt ownership, and retained gear trading/rerolls. Six isolated suites pass 568 checks; ten storefront captures inspected at both supported sizes. The [M4 task tracker](Phase_7_M4_Task_Tracker.md) records pricing, evidence and limitations. M4 is 3 of 6 tasks complete; T4 relics and life services are next.
+
+2026-11-30 — **Shop presentation follow-up complete.** Low centered stock grows upward, Inventory auto-opens with an enabled toggle, Skip is outside the panel, and enlarged dice/bottom-status cleanup are delivered. Two saved first-visit story beats precede the drawer and stock reveal. Final verification passes 348 checks with both-size rendered review; evidence and diagnostic corrections are in the [M4 tracker](Phase_7_M4_Task_Tracker.md). T4 remains next.
+
+2026-11-30 — **Alchemist presentation follow-up complete.** Mirrored background, smaller bottom-centered potions, larger run-upgrade previews, usable auto-open Inventory and three persisted Min Max story beats are delivered. Both supported sizes reviewed; focused evidence is in the [M4 tracker](Phase_7_M4_Task_Tracker.md). T4 purchases remain next.
+
+2026-11-30 — **M4-T4 complete.** Relic purchases now apply capacity/discount/life effects with finite allowances, exact sold stock, supplied names/icons and persisted bottom-left ownership order/counters. Alchemist relics and potions use separate centered windows; potion stock stays at three. The wizard story belongs to the Alchemist and dwarf/Min Max to the Blacksmith, each with independent saved progress. Focused behavior and both-size rendered evidence are in the [M4 tracker](Phase_7_M4_Task_Tracker.md). T5 combat potions is next.
+
+2026-11-30 — **M4-T5 complete.** Adventure fight preparation supports saved Potion Belt selections. Fight spends the selected copies once, applies the catalog effects, and preserves eligible Midas and Gambler rewards after consumption. Training remains separate. Evidence is in the [M4 tracker](Phase_7_M4_Task_Tracker.md). T6 integrated verification is next.
+
+2026-11-30 — **M4 closed.** T6 verified buying and using a potion, both gear stock expansions, exact Save & Quit/Resume, abandonment, and contract-only refresh in one Adventure. Five isolated suites passed 522 checks, with both storefronts inspected at both supported sizes. M4 is 6 of 6 tasks complete. M5 Blacksmith and Cathedral is next. [M4 task tracker](Phase_7_M4_Task_Tracker.md#t6-integrated-verification-and-closeout)

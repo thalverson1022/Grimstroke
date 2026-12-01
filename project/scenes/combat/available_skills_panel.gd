@@ -163,8 +163,13 @@ func _skill_effect_summary(skill: Skill) -> String:
 	return SkillTooltipFormatterScript.effect_summary(skill, state)
 
 
+var _combat_interaction_locked := false
+
+func set_combat_interaction_locked(locked: bool) -> void:
+	_combat_interaction_locked = locked
+
 func _on_skill_pressed(skill: Skill) -> void:
-	if state.build_locked or state.rotation.size() >= BuildResolver.MAX_ROTATION_SIZE or (state is TrainingRoomState and state.allocation_locked):
+	if _combat_interaction_locked or state.build_locked or state.rotation.size() >= BuildResolver.MAX_ROTATION_SIZE or (state is TrainingRoomState and state.allocation_locked):
 		return
 	var rotation: Array[Skill] = state.rotation.duplicate()
 	rotation.append(skill)

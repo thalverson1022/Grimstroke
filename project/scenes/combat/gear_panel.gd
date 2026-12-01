@@ -39,6 +39,50 @@ const GearTooltipPanelScript := preload("res://scripts/ui/gear_tooltip_panel.gd"
 
 const EMPTY_SLOT_COLOR := UIColors.SLOT_EMPTY
 const SLOT_BORDER_COLOR := UIColors.SLOT_BORDER
+## Opt-in composition for the full-height Town drawer and item services.
+var external_modal_guard: Callable
+var sale_available: Callable
+var sale_commit: Callable
+var potion_sale_available: Callable
+var potion_use_available: Callable
+var potion_use_commit: Callable
+var _potion_use_menu: PopupMenu
+var _potion_menu_id := ""
+const USE_POTION_ACTION := 0
+const SELL_POTION_ACTION := 1
+var potion_sale_commit: Callable
+var _potion_sell_dialog: ConfirmationDialog
+var _pending_potion_id := ""
+var _pending_potion_revision := -1
+
+func _selling_available() -> bool:
+	return bool(sale_available.call()) if sale_available.is_valid() else BuildState.shop_round_pending
+
+var show_potion_belt := true
+var town_layout := false
+var _potion_belt: HBoxContainer
+var _combat_interaction_locked := false
+
+func set_combat_interaction_locked(value: bool) -> void:
+	_combat_interaction_locked = value
+	if value:
+		if _inventory_action_menu != null: _inventory_action_menu.hide()
+		if _equipped_action_menu != null: _equipped_action_menu.hide()
+		if _sell_dialog != null: _sell_dialog.hide()
+		if _potion_sell_dialog != null: _potion_sell_dialog.hide()
+		_close_potion_use_menu()
+		if _destroy_dialog != null: _destroy_dialog.hide()
+
+func _editing_locked() -> bool:
+	if _combat_interaction_locked or (external_modal_guard.is_valid() and bool(external_modal_guard.call())):
+		return true
+	# The tutorial teaches manual equipping between fights. The rotation may
+	# stay locked across reward claims and the next opponent's story.
+	if BuildState.phase7.expedition.get("kind", "") == "tutorial":
+		if BuildState.is_tavern_planning() or (BuildState.run_phase == BuildState.RunPhase.RESULT and BuildState.last_fight_won):
+			return false
+	return BuildState.build_locked
+
 var _helm_slot: Panel
 var _armor_slot: Panel
 var _weapon_slot: Panel
@@ -64,10 +108,10 @@ var _pending_destroy_equipped_slot: int = -1
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", CardStyle.make_stylebox())
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if town_layout else CardStyle.make_stylebox())
 
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 8)
+	content.add_theme_constant_override("separation", 6 if town_layout else 8)
 	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(content)
 
@@ -76,7 +120,7 @@ func _ready() -> void:
 	content.add_child(header)
 
 	var title := Label.new()
-	title.text = "Gear"
+	title.text = "Inventory" if town_layout else "Gear"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -112,41 +156,45 @@ func _ready() -> void:
 	_gold_label.add_theme_font_size_override("font_size", GOLD_FONT_SIZE)
 	_gold_row.add_child(_gold_label)
 
-	var equipment_label := Label.new()
-	equipment_label.text = "Equipment"
-	equipment_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	equipment_label.add_theme_font_size_override("font_size", SECTION_LABEL_FONT_SIZE)
-	content.add_child(equipment_label)
+	if not town_layout:
+		var equipment_label := Label.new()
+		equipment_label.text = "Equipment"
+		equipment_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		equipment_label.add_theme_font_size_override("font_size", SECTION_LABEL_FONT_SIZE)
+		content.add_child(equipment_label)
 
 	var doll := _build_doll()
 	doll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(doll)
 
+	if town_layout and show_potion_belt: _build_potion_belt(content)
+
 	var inventory_label := Label.new()
-	inventory_label.text = "Inventory"
+	inventory_label.text = "Backpack" if town_layout else "Inventory"
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	inventory_label.add_theme_font_size_override("font_size", SECTION_LABEL_FONT_SIZE)
 	content.add_child(inventory_label)
 
 
 	var inventory := PanelContainer.new()
-	inventory.custom_minimum_size = Vector2(0, 120)
-	inventory.tooltip_text = "Inventory -- storage for unequipped gear"
+	inventory.name = "GearInventoryArea"
+	inventory.custom_minimum_size = Vector2(0, 88 if town_layout else 120)
+	inventory.tooltip_text = "Backpack — storage for unequipped gear" if town_layout else "Inventory -- storage for unequipped gear"
 	var inventory_style := CardStyle.make_stylebox(8)
 	inventory_style.bg_color = UIColors.PANEL_DEEP
-	inventory.add_theme_stylebox_override("panel", inventory_style)
+	inventory.add_theme_stylebox_override("panel", StyleBoxEmpty.new() if town_layout else inventory_style)
 	content.add_child(inventory)
 
 	var inventory_margin := MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		inventory_margin.add_theme_constant_override(side, 8)
+		inventory_margin.add_theme_constant_override(side, 0 if town_layout else 8)
 	inventory.add_child(inventory_margin)
 
 	_inventory_grid = GridContainer.new()
 	_inventory_grid.columns = 3
 	_inventory_grid.add_theme_constant_override("h_separation", 8)
 	_inventory_grid.add_theme_constant_override("v_separation", 8)
-	_inventory_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inventory_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if town_layout else Control.SIZE_EXPAND_FILL
 	inventory_margin.add_child(_inventory_grid)
 
 	BuildState.build_changed.connect(_refresh)
@@ -243,24 +291,96 @@ func _refresh() -> void:
 	_update_slot(_legs_slot, "Pants", BuildState.equipped_legs)
 	_update_slot(_hands_slot, "Gloves", BuildState.equipped_hands)
 	_refresh_inventory()
+	refresh_potion_belt()
 
 
 func _refresh_inventory() -> void:
+	# Durable reward/continuation commits replace Resource instances. Keep the
+	# pressed Control alive when its persistent item identity is unchanged.
+	var existing: Dictionary = {}
 	for child in _inventory_grid.get_children():
-		child.queue_free()
-	for index in BuildState.INVENTORY_CAPACITY:
+		existing[child.get_meta("inventory_key", "")] = child
+	var desired: Array[Button] = []
+	for index in BuildState.backpack_capacity():
 		var gear: GearItem = BuildState.inventory[index] if index < BuildState.inventory.size() else null
-		_inventory_grid.add_child(_make_inventory_slot(gear))
+		var key := ("item:" + gear.instance_id if gear.instance_id != "" else "resource:" + str(gear.get_instance_id())) if gear != null else "empty:" + str(index)
+		var slot: Button = existing.get(key)
+		if slot == null:
+			slot = _make_inventory_slot(gear)
+			slot.set_meta("inventory_key", key)
+			_inventory_grid.add_child(slot)
+		else:
+			existing.erase(key)
+			if gear != null:
+				slot.set_meta("gear_item", gear)
+				slot.tooltip_text = _inventory_tooltip(gear)
+				(slot.get_node("Icon") as TextureRect).texture = GearIcons.icon_for(gear)
+				_style_box_button(slot, gear)
+		desired.append(slot)
+	if town_layout and not BuildState.is_test_mode:
+		for index in range(BuildState.backpack_capacity(), 6):
+			var key := "locked:" + str(index)
+			var locked: Button = existing.get(key)
+			if locked == null:
+				locked = _make_inventory_slot(null, true)
+				locked.name = "LockedBackpackSlot%d" % index
+				locked.set_meta("inventory_key", key)
+				locked.tooltip_text = "Locked backpack slot. Unlock three more slots with Bag of Holding at Potions & Curios."
+				_inventory_grid.add_child(locked)
+				_add_capacity_lock(locked)
+			else: existing.erase(key)
+			desired.append(locked)
+	for child in existing.values():
+		_inventory_grid.remove_child(child)
+		child.queue_free()
+	for index in desired.size(): _inventory_grid.move_child(desired[index], index)
+
+func _slot_inventory_item(slot: Button) -> GearItem:
+	return _current_inventory_item(slot.get_meta("gear_item", null))
+
+func _current_inventory_item(previous: GearItem) -> GearItem:
+	if previous == null: return null
+	if BuildState.inventory.has(previous): return previous
+	for current in BuildState.inventory:
+		if previous.instance_id != "" and current.instance_id == previous.instance_id: return current
+	return null
 
 
-func _make_inventory_slot(gear: GearItem) -> Button:
+func _add_capacity_lock(slot: Button) -> void:
+	slot.disabled = true
+	slot.set_meta("capacity_locked", true)
+	var tint := ColorRect.new()
+	tint.name = "CapacityLockOverlay"
+	tint.color = Color(0.65, 0.04, 0.04, 0.48)
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_child(tint)
+	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mark := TextureRect.new()
+	mark.texture = preload("res://assets/ui/icons/build_lock.png")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tint.add_child(mark)
+	mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	mark.offset_left = -12
+	mark.offset_top = -12
+	mark.offset_right = 12
+	mark.offset_bottom = 12
+
+
+func _make_inventory_slot(gear: GearItem, locked: bool = false) -> Button:
 	var slot: Button = GearCompareButton.new() if gear != null else Button.new()
 	slot.custom_minimum_size = INVENTORY_SLOT_SIZE
-	slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if town_layout else Control.SIZE_EXPAND_FILL
 	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slot.focus_mode = Control.FOCUS_NONE
 	slot.text = ""
-	_style_box_button(slot, gear)
+	if gear == null and not locked:
+		CardStyle.style_empty_shop_slot(slot)
+	else:
+		_style_box_button(slot, gear)
+		CardStyle.add_shop_slot_bevel(slot)
 	if gear == null:
 		slot.disabled = true
 		slot.tooltip_text = "Empty inventory slot"
@@ -270,18 +390,23 @@ func _make_inventory_slot(gear: GearItem) -> Button:
 		# playtest-feedback pass, item 2; art added in the P2:R7 gear-art
 		# pass).
 		CardStyle.build_gear_box_content(slot, gear)
+		var art := slot.get_node("Icon") as TextureRect
+		art.offset_left = 12
+		art.offset_top = 12
+		art.offset_right = -12
+		art.offset_bottom = -12
 		slot.set_meta("gear_item", gear)
 		slot.tooltip_text = _inventory_tooltip(gear)
 		var compare_slot := slot as GearCompareButton
 		compare_slot.tooltip_builder = func() -> Control:
 			return CardStyle.build_gear_compare_tooltip(
 				self,
-				_inventory_tooltip(gear),
+				_inventory_tooltip(_slot_inventory_item(slot)),
 				BuildState.equipped_item_for_slot(gear.slot),
-				gear
+				_slot_inventory_item(slot)
 			)
-		slot.pressed.connect(_on_inventory_slot_pressed.bind(gear, slot))
-		slot.gui_input.connect(_on_inventory_slot_gui_input.bind(gear))
+		slot.pressed.connect(func(): _on_inventory_slot_pressed(_slot_inventory_item(slot), slot))
+		slot.gui_input.connect(func(event: InputEvent): _on_inventory_slot_gui_input(event, _slot_inventory_item(slot)))
 	return slot
 
 
@@ -308,18 +433,18 @@ func _show_inventory_action_menu(gear: GearItem) -> void:
 	if gear == null:
 		return
 	_pending_inventory_action_item = gear
-	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_EQUIP_ID), BuildState.build_locked)
-	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_DESTROY_ID), BuildState.build_locked)
+	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_EQUIP_ID), _editing_locked())
+	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_DESTROY_ID), _editing_locked())
 	_inventory_action_menu.set_item_text(_inventory_action_menu.get_item_index(ACTION_SELL_ID), _sell_action_text(gear))
-	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_SELL_ID), not BuildState.shop_round_pending or BuildState.build_locked)
+	_inventory_action_menu.set_item_disabled(_inventory_action_menu.get_item_index(ACTION_SELL_ID), not _selling_available() or _editing_locked())
 	_inventory_action_menu.position = Vector2i(get_viewport().get_mouse_position())
 	_inventory_action_menu.popup()
 
 
 func _on_inventory_action_selected(action_id: int) -> void:
-	if BuildState.build_locked:
+	if _editing_locked():
 		return
-	var gear := _pending_inventory_action_item
+	var gear := _current_inventory_item(_pending_inventory_action_item)
 	_pending_inventory_action_item = null
 	if gear == null:
 		return
@@ -327,7 +452,7 @@ func _on_inventory_action_selected(action_id: int) -> void:
 		ACTION_EQUIP_ID:
 			_equip_from_inventory_with_animation(gear, _inventory_button_for_item(gear))
 		ACTION_SELL_ID:
-			if BuildState.shop_round_pending:
+			if _selling_available():
 				_confirm_sell_inventory_item(gear)
 		ACTION_DESTROY_ID:
 			_confirm_destroy_inventory_item(gear)
@@ -347,17 +472,17 @@ func _show_equipped_action_menu(gear_slot: GearItem.SlotType) -> void:
 	if gear == null:
 		return
 	_pending_equipped_action_slot = gear_slot
-	_equipped_action_menu.set_item_disabled(_equipped_action_menu.get_item_index(ACTION_DESTROY_ID), BuildState.build_locked)
+	_equipped_action_menu.set_item_disabled(_equipped_action_menu.get_item_index(ACTION_DESTROY_ID), _editing_locked())
 	_equipped_action_menu.set_item_text(_equipped_action_menu.get_item_index(ACTION_SELL_ID), _sell_action_text(gear))
 	_equipped_action_menu.set_item_disabled(_equipped_action_menu.get_item_index(ACTION_UNEQUIP_ID), not _can_unequip_to_inventory())
 	_equipped_action_menu.set_item_tooltip(_equipped_action_menu.get_item_index(ACTION_UNEQUIP_ID), "Inventory full -- make space first." if not _can_unequip_to_inventory() else "Move this item to inventory.")
-	_equipped_action_menu.set_item_disabled(_equipped_action_menu.get_item_index(ACTION_SELL_ID), not BuildState.shop_round_pending or BuildState.build_locked)
+	_equipped_action_menu.set_item_disabled(_equipped_action_menu.get_item_index(ACTION_SELL_ID), not _selling_available() or _editing_locked())
 	_equipped_action_menu.position = Vector2i(get_viewport().get_mouse_position())
 	_equipped_action_menu.popup()
 
 
 func _on_equipped_action_selected(action_id: int) -> void:
-	if BuildState.build_locked:
+	if _editing_locked():
 		return
 	var gear_slot := _pending_equipped_action_slot
 	_pending_equipped_action_slot = -1
@@ -367,21 +492,21 @@ func _on_equipped_action_selected(action_id: int) -> void:
 		ACTION_UNEQUIP_ID:
 			_unequip_to_inventory_with_animation(gear_slot)
 		ACTION_SELL_ID:
-			if BuildState.shop_round_pending:
+			if _selling_available():
 				_confirm_sell_equipped_item(gear_slot)
 		ACTION_DESTROY_ID:
 			_confirm_destroy_equipped_item(gear_slot)
 
 
 func _build_sell_dialog() -> void:
-	_sell_dialog = ConfirmationDialog.new()
+	_sell_dialog = preload("res://scripts/ui/compact_confirmation.gd").new()
 	_sell_dialog.title = "Sell Gear"
 	_sell_dialog.confirmed.connect(_on_sell_confirmed)
 	add_child(_sell_dialog)
 
 
 func _build_destroy_dialog() -> void:
-	_destroy_dialog = ConfirmationDialog.new()
+	_destroy_dialog = preload("res://scripts/ui/compact_confirmation.gd").new()
 	_destroy_dialog.title = "Destroy Gear"
 	_destroy_dialog.confirmed.connect(_on_destroy_confirmed)
 	add_child(_destroy_dialog)
@@ -391,7 +516,7 @@ func _confirm_sell_inventory_item(gear: GearItem) -> void:
 	_pending_sell_inventory_item = gear
 	_pending_sell_equipped_slot = -1
 	_sell_dialog.dialog_text = "Sell %s for %dg?" % [gear.display_name, BuildState.sell_value_for(gear)]
-	_sell_dialog.popup_centered()
+	_sell_dialog.popup_compact()
 
 
 func _confirm_sell_equipped_item(slot: GearItem.SlotType) -> void:
@@ -401,7 +526,7 @@ func _confirm_sell_equipped_item(slot: GearItem.SlotType) -> void:
 	_pending_sell_inventory_item = null
 	_pending_sell_equipped_slot = slot
 	_sell_dialog.dialog_text = "Sell equipped %s for %dg?" % [gear.display_name, BuildState.sell_value_for(gear)]
-	_sell_dialog.popup_centered()
+	_sell_dialog.popup_compact()
 
 
 func _confirm_destroy_inventory_item(gear: GearItem) -> void:
@@ -410,7 +535,7 @@ func _confirm_destroy_inventory_item(gear: GearItem) -> void:
 	_pending_destroy_inventory_item = gear
 	_pending_destroy_equipped_slot = -1
 	_destroy_dialog.dialog_text = "Destroy %s? This cannot be undone." % gear.display_name
-	_destroy_dialog.popup_centered()
+	_destroy_dialog.popup_compact()
 
 
 func _confirm_destroy_equipped_item(slot: GearItem.SlotType) -> void:
@@ -420,11 +545,13 @@ func _confirm_destroy_equipped_item(slot: GearItem.SlotType) -> void:
 	_pending_destroy_inventory_item = null
 	_pending_destroy_equipped_slot = slot
 	_destroy_dialog.dialog_text = "Destroy equipped %s? This cannot be undone." % gear.display_name
-	_destroy_dialog.popup_centered()
+	_destroy_dialog.popup_compact()
 
 
 func _on_sell_confirmed() -> void:
-	if BuildState.build_locked or not BuildState.shop_round_pending:
+	if _editing_locked() or not _selling_available():
+		return
+	if _pending_sell_inventory_item == null and _pending_sell_equipped_slot == -1:
 		return
 	var sold_gear: GearItem = null
 	var source_rect := Rect2()
@@ -434,12 +561,16 @@ func _on_sell_confirmed() -> void:
 		sold_gear = _pending_sell_inventory_item
 		sale_value = BuildState.sell_value_for(sold_gear)
 		source_rect = _global_rect_for(_inventory_button_for_item(_pending_sell_inventory_item))
-		sold = BuildState.sell_inventory_item(_pending_sell_inventory_item)
+		sold = bool(sale_commit.call(sold_gear)) if sale_commit.is_valid() else BuildState.sell_inventory_item(_pending_sell_inventory_item)
 	elif _pending_sell_equipped_slot != -1:
 		sold_gear = BuildState.equipped_item_for_slot(_pending_sell_equipped_slot)
 		sale_value = BuildState.sell_value_for(sold_gear)
 		source_rect = _global_rect_for(_equipped_panel_for_slot(_pending_sell_equipped_slot))
-		sold = BuildState.sell_equipped_item(_pending_sell_equipped_slot)
+		sold = bool(sale_commit.call(sold_gear)) if sale_commit.is_valid() else BuildState.sell_equipped_item(_pending_sell_equipped_slot)
+	if not sold and sale_commit.is_valid():
+		_sell_dialog.dialog_text = "The sale did not complete. Your item was kept.\n" + SaveSystem.last_error
+		_sell_dialog.popup_compact.call_deferred()
+		return
 	_pending_sell_inventory_item = null
 	_pending_sell_equipped_slot = -1
 	_sell_dialog.hide()
@@ -452,7 +583,7 @@ func _on_sell_confirmed() -> void:
 
 
 func _on_destroy_confirmed() -> void:
-	if BuildState.build_locked:
+	if _editing_locked():
 		return
 	var destroyed := false
 	if _pending_destroy_inventory_item != null:
@@ -526,7 +657,7 @@ func _on_equipped_slot_gui_input(event: InputEvent, gear_slot: GearItem.SlotType
 
 
 func _can_unequip_to_inventory() -> bool:
-	return not BuildState.build_locked and BuildState.can_add_inventory_item()
+	return not _editing_locked() and BuildState.can_add_inventory_item()
 
 
 func _unequip_to_inventory(gear_slot: GearItem.SlotType) -> void:
@@ -535,13 +666,25 @@ func _unequip_to_inventory(gear_slot: GearItem.SlotType) -> void:
 
 
 func animate_gain_from_source(gear: GearItem, source: Control) -> void:
-	if gear == null:
-		return
-	var source_rect := _global_rect_for(source)
+	await animate_gain_from_rect(gear,_global_rect_for(source))
+
+func animate_gain_from_rect(gear: GearItem, source_rect: Rect2) -> void:
+	if gear == null: return
 	await get_tree().process_frame
-	var destination := _destination_control_for_item(gear)
-	_play_gear_motion(gear, source_rect, _global_rect_for(destination))
+	var owned := _current_inventory_item(gear)
+	if owned == null:
+		var equipped: GearItem = BuildState.equipped_item_for_slot(gear.slot)
+		if equipped != null and (equipped == gear or (gear.instance_id != "" and equipped.instance_id == gear.instance_id)): owned = equipped
+	if owned == null: return
+	var destination := _destination_control_for_item(owned)
+	# A closed shared drawer has offscreen content; fly to its visible toggle.
+	var layer := get_parent()
+	while layer != null and not layer.has_method("notify_gear_reward"): layer = layer.get_parent()
+	if layer != null and (not layer.inventory.is_open or destination == null): destination = layer.inventory_button
+	if CombatEffectIcons.reduced_motion: return
+	var flight := _play_gear_motion(owned,source_rect,_global_rect_for(destination))
 	_pulse_slot(destination)
+	if is_instance_valid(flight): await flight.tree_exited
 
 
 func animate_gold_from_source(source: Control, amount: int) -> void:
@@ -570,7 +713,7 @@ func animate_gold_to_rect(destination_rect: Rect2, amount: int, wait_for_complet
 
 
 func _equip_from_inventory_with_animation(gear: GearItem, source_slot: Control = null) -> void:
-	if BuildState.build_locked or gear == null or not BuildState.has_inventory_item(gear):
+	if _editing_locked() or gear == null or not BuildState.has_inventory_item(gear):
 		return
 	var target_slot := _equipped_panel_for_slot(gear.slot)
 	var source_rect := _global_rect_for(source_slot if source_slot != null else _inventory_button_for_item(gear))
@@ -646,10 +789,14 @@ func _global_rect_for(node: Control) -> Rect2:
 	return node.get_global_rect()
 
 
-func _play_gear_motion(gear: GearItem, from_rect: Rect2, to_rect: Rect2) -> void:
-	if gear == null or from_rect.size == Vector2.ZERO or to_rect.size == Vector2.ZERO:
-		return
+func _play_gear_motion(gear: GearItem, from_rect: Rect2, to_rect: Rect2) -> Control:
+	if CombatEffectIcons.reduced_motion or gear == null or from_rect.size == Vector2.ZERO or to_rect.size == Vector2.ZERO:
+		return null
 	var ghost := Button.new()
+	ghost.name = "GearItemFlight"
+	ghost.set_meta("from_rect",from_rect)
+	ghost.set_meta("to_rect",to_rect)
+	ghost.set_meta("item_id",gear.instance_id)
 	ghost.text = ""
 	ghost.disabled = true
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -660,23 +807,36 @@ func _play_gear_motion(gear: GearItem, from_rect: Rect2, to_rect: Rect2) -> void
 	ghost.top_level = true
 	_style_box_button(ghost, gear)
 	CardStyle.build_gear_box_content(ghost, gear)
-	add_child(ghost)
+	var game = get_tree().root.get_node_or_null("GameRoot")
+	if game != null:
+		game.add_child(ghost)
+		ghost.z_index = 2000
+	else: add_child(ghost)
 	ghost.global_position = from_rect.position
 
-	var midpoint := (from_rect.position + to_rect.position) * 0.5 + Vector2(0, -GEAR_GHOST_ARC_HEIGHT)
+	var flight_screen = game._current_screen if game != null else null
+	var end_scale := minf(0.9,0.9*minf(to_rect.size.x/from_rect.size.x,to_rect.size.y/from_rect.size.y))
+	var end_position := to_rect.get_center()-from_rect.size*end_scale*0.5
+	var midpoint := (from_rect.position + end_position) * 0.5 + Vector2(0, -GEAR_GHOST_ARC_HEIGHT)
 	var motion := func(t: float) -> void:
-		if is_instance_valid(ghost):
-			ghost.global_position = _quadratic_bezier(from_rect.position, midpoint, to_rect.position, t)
-	var tween := create_tween()
+		if not is_instance_valid(ghost): return
+		if is_instance_valid(game) and game._current_screen != flight_screen:
+			ghost.queue_free()
+			return
+		var u := 1.0-t
+		ghost.global_position = u*u*from_rect.position + 2.0*u*t*midpoint + t*t*end_position
+	var tween := ghost.create_tween()
+	ghost.set_meta("gear_flight_tween",tween)
 	tween.set_parallel(true)
 	tween.tween_method(motion, 0.0, 1.0, GEAR_GHOST_DURATION_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(ghost, "scale", Vector2(0.9, 0.9), GEAR_GHOST_DURATION_SEC).from(Vector2(1.04, 1.04))
+	tween.tween_property(ghost, "scale", Vector2.ONE*end_scale, GEAR_GHOST_DURATION_SEC).from(Vector2.ONE)
 	tween.tween_property(ghost, "modulate:a", 0.0, GEAR_GHOST_DURATION_SEC).from(0.72).set_delay(GEAR_GHOST_DURATION_SEC * 0.55)
 	tween.set_parallel(false)
 	tween.tween_callback(func() -> void:
 		if is_instance_valid(ghost):
 			ghost.queue_free()
 	)
+	return ghost
 
 
 func _play_gold_motion(from_rect: Rect2, to_rect: Rect2, amount: int, sign: String = "+") -> bool:
@@ -752,3 +912,109 @@ func _gear_tooltip(gear: GearItem) -> String:
 
 func _sell_action_text(gear: GearItem) -> String:
 	return "Sell for %dg" % BuildState.sell_value_for(gear) if BuildState.shop_round_pending else "Sell"
+
+
+func _build_potion_belt(content: VBoxContainer) -> void:
+	var heading := Label.new()
+	heading.name = "PotionBeltHeading"
+	heading.text = "Potion Belt"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", SECTION_LABEL_FONT_SIZE)
+	content.add_child(heading)
+	_potion_belt = HBoxContainer.new()
+	_potion_belt.name = "TownPotionBelt"
+	_potion_belt.alignment = BoxContainer.ALIGNMENT_CENTER
+	_potion_belt.add_theme_constant_override("separation", 8)
+	content.add_child(_potion_belt)
+	_potion_use_menu = PopupMenu.new()
+	_potion_use_menu.name = "PotionUseMenu"
+	_potion_use_menu.id_pressed.connect(_on_potion_use_action)
+	add_child(_potion_use_menu)
+	_potion_sell_dialog = preload("res://scripts/ui/compact_confirmation.gd").new()
+	_potion_sell_dialog.title = "Sell Potion"
+	_potion_sell_dialog.confirmed.connect(_confirm_potion_sale)
+	_potion_sell_dialog.canceled.connect(func(): _pending_potion_id = "")
+	add_child(_potion_sell_dialog)
+
+func _can_sell_potion() -> bool:
+	return not _editing_locked() and potion_sale_available.is_valid() and bool(potion_sale_available.call())
+
+func _can_prepare_potions() -> bool:
+	return not _combat_interaction_locked and potion_use_available.is_valid() and bool(potion_use_available.call()) and (not external_modal_guard.is_valid() or not bool(external_modal_guard.call()))
+
+
+func _close_potion_use_menu() -> void:
+	_potion_menu_id = ""
+	if _potion_use_menu != null: _potion_use_menu.hide()
+
+
+func _show_potion_use_menu(id: String) -> void:
+	_potion_menu_id = id
+	_potion_use_menu.clear()
+	_potion_use_menu.add_item("Use", USE_POTION_ACTION)
+	_potion_use_menu.add_item("Sell", SELL_POTION_ACTION)
+	_potion_use_menu.set_item_disabled(0, not _can_prepare_potions())
+	_potion_use_menu.set_item_disabled(1, not _can_sell_potion())
+	_potion_use_menu.reset_size()
+	_potion_use_menu.position = Vector2i(get_viewport().get_mouse_position())
+	_potion_use_menu.popup()
+
+
+func _on_potion_use_action(action: int) -> void:
+	var id := _potion_menu_id
+	_close_potion_use_menu()
+	if id.is_empty(): return
+	if action == USE_POTION_ACTION and _can_prepare_potions() and potion_use_commit.is_valid():
+		potion_use_commit.call(id)
+	elif action == SELL_POTION_ACTION and _can_sell_potion():
+		_offer_potion_sale(id)
+
+func refresh_potion_belt() -> void:
+	if _potion_belt == null: return
+	_close_potion_use_menu()
+	for child in _potion_belt.get_children():
+		_potion_belt.remove_child(child)
+		child.queue_free()
+	for index in 3:
+		var slot: Button
+		var locked: bool = index >= BuildState.potion_capacity()
+		if index < BuildState.carried_potions.size():
+			var potion: Dictionary = BuildState.carried_potions[index]
+			slot = preload("res://scripts/ui/potion_card.gd").make_card(potion.id, potion.rarity)
+			slot.tooltip_text += "\nRight-click for potion actions"
+			slot.gui_input.connect(func(event: InputEvent):
+				if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+					slot.accept_event()
+					_show_potion_use_menu(potion.instance_id))
+			slot.pressed.connect(func(): _show_potion_use_menu(potion.instance_id))
+			slot.disabled = _combat_interaction_locked
+		else:
+			slot = Button.new()
+			CardStyle.style_empty_shop_slot(slot)
+			slot.disabled = true
+			slot.tooltip_text = "Locked potion slot. Buy Demonhide Sash, then Belt of the Giants at Potions & Curios" if locked else "Empty potion slot. Buy potions at Potions & Curios"
+		slot.name = "PotionBeltSlot%d" % index
+		slot.custom_minimum_size = Vector2(44, 44)
+		slot.set_meta("capacity_locked", locked)
+		_potion_belt.add_child(slot)
+		if locked: _add_capacity_lock(slot)
+
+func _offer_potion_sale(id: String) -> void:
+	if not _can_sell_potion(): return
+	for potion in BuildState.carried_potions:
+		if potion.instance_id != id: continue
+		_pending_potion_id = id
+		_pending_potion_revision = BuildState.phase7.revision
+		_potion_sell_dialog.dialog_text = "Sell %s for %dg?" % [BuildState.POTION_CATALOG.ENTRIES[potion.id].name, BuildState.potion_sell_value(potion)]
+		_potion_sell_dialog.popup_compact()
+		return
+
+func _confirm_potion_sale() -> void:
+	if _pending_potion_id == "" or not _can_sell_potion() or not potion_sale_commit.is_valid(): return
+	var id := _pending_potion_id
+	_pending_potion_id = ""
+	if not bool(potion_sale_commit.call(id, _pending_potion_revision)):
+		_potion_sell_dialog.dialog_text = "The potion was kept. " + SaveSystem.last_error
+		_potion_sell_dialog.popup_compact.call_deferred()
+	else:
+		_potion_sell_dialog.hide()

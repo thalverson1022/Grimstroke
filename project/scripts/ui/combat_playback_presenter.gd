@@ -1,5 +1,6 @@
 class_name CombatPlaybackPresenter
 extends Node
+signal cleanse_progress_changed(counter: int, threshold: int)
 var category_preview
 ## Owns the CombatPlayback instance and translates each fired timeline event
 ## into HUD/stage/popup/macro-strip updates. Extracted from combat_screen.gd's
@@ -77,6 +78,29 @@ var _clear_status_chips: Callable
 var _add_status_chip: Callable
 var _flash_status_chips: Callable
 var _pending_cleanse_status_flash := false
+var _awaiting_first_visual_frame := false
+var _visual_frames_held := false
+var _visual_frame_generation := 0
+
+
+## Input, resolver and save work preceded this newly created visual timeline.
+## The next engine delta includes that work; begin at a rendered frame boundary.
+## Explicitly armed by the live screen so deterministic advance callers keep
+## their supplied-time contract.
+func begin_visual_frames() -> void:
+	_awaiting_first_visual_frame = true
+	if _combat_stage != null: _combat_stage.begin_visual_frames()
+	_visual_frame_generation += 1
+	var generation := _visual_frame_generation
+	_visual_frames_held = _combat_stage != null and DisplayServer.get_name() != "headless"
+	if not _visual_frames_held: return
+	# The first draw contains startup; its following engine delta still includes
+	# that work. Hold both boundaries before accepting live timeline time.
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if generation == _visual_frame_generation:
+		_visual_frames_held = false
+		_awaiting_first_visual_frame = false
 
 
 func set_combat_stage(stage) -> void:
@@ -138,6 +162,9 @@ func set_speed(speed: float) -> void:
 ## text, or _playback_active -- see this class's header for why those stay
 ## with the caller.
 func start(result: CombatResolver.CombatResult, monster: Monster, wyvern_effect_active: bool, bandit_blade_effect_active: bool, play_intro_animation: bool, play_contract_traversal: bool = false, effective_slow: float = -1.0) -> void:
+	_visual_frame_generation += 1
+	_visual_frames_held = false
+	_awaiting_first_visual_frame = false
 	_cancel_combat_audio()
 	if category_preview != null: category_preview.clear()
 	play_intro_animation = play_intro_animation and not CombatEffectIcons.reduced_motion
@@ -153,13 +180,14 @@ func start(result: CombatResolver.CombatResult, monster: Monster, wyvern_effect_
 			_presentation_owner = _skill_build_panel.state
 			_owned_presentation_model = effect_icons.model
 	_monster = monster
-	_hp = float(monster.hp)
-	_armor = monster.armor
-	_resist = monster.poison_resistance
-	_stacks = 0
-	_armor_reduced = 0
-	_shred_stacks = 0
-	_decay_stacks = 0
+	cleanse_progress_changed.emit(0,monster.cleanse_threshold)
+	_hp = float(monster.hp) - float(result.presentation_initial.get("opening_health_removed", 0.0))
+	_armor = int(result.presentation_initial.get("armor", monster.armor))
+	_resist = float(result.presentation_initial.get("poison_resistance", monster.poison_resistance))
+	_stacks = int(result.presentation_initial.get("poison", 0))
+	_shred_stacks = int(result.presentation_initial.get("shred", 0))
+	_decay_stacks = int(result.presentation_initial.get("decay", 0))
+	_armor_reduced = monster.armor - _armor
 	_interrupt_repeat_count = 0
 	_interrupt_skill_lock_counts.clear()
 	var slow := monster.slow if effective_slow < 0.0 else effective_slow
@@ -204,7 +232,11 @@ func start(result: CombatResolver.CombatResult, monster: Monster, wyvern_effect_
 ## own _process() every frame while a fight is active -- see this class's
 ## header for why advancement isn't driven by a _process() defined here.
 func advance(delta: float) -> void:
+	if _visual_frames_held: return
 	if _playback == null:
+		return
+	if _awaiting_first_visual_frame:
+		_awaiting_first_visual_frame = false
 		return
 	if _intro_remaining_sec > 0.0:
 		var playback_speed := maxf(_playback.speed, 0.0) if _intro_scales_with_playback_speed else 1.0
@@ -231,6 +263,9 @@ func advance(delta: float) -> void:
 ## spawning and per-hit tweening are suppressed while the burst of remaining
 ## events fires.
 func skip() -> void:
+	_visual_frame_generation += 1
+	_visual_frames_held = false
+	_awaiting_first_visual_frame = false
 	if _popup_layer != null: _popup_layer.clear_retrigger_popups()
 	_cancel_combat_audio()
 	if category_preview != null: category_preview.clear()
@@ -284,6 +319,7 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 				_popup_layer.spawn_poison_tick(event.tick.damage, event.tick.is_crit, event.tick.stacks_preserved)
 	else:
 		var cast := event.cast
+		if cast.cleanse_triggered or cast.cleanse_counter > 0: cleanse_progress_changed.emit(cast.cleanse_counter,_monster.cleanse_threshold)
 		if event.chain_count <= 1 and category_preview != null and category_preview.handles(cast):
 			category_preview.activate(cast,_playback.speed,not skipping)
 		if cast.gold_stolen > 0:
@@ -338,8 +374,8 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 			if category_preview != null and category_preview.enabled and category_preview.Style.popup_selected(cast.skill):
 				echo_color = category_preview.Style.COLORS[cast.skill.category]
 			_popup_layer.spawn_retrigger(cast, event.chain_index, echo_color)
-	_update_hud_readout()
 	if effect_icons != null: _sync_presentation()
+	else: _update_hud_readout()
 
 
 func _on_cast_start(cast: CombatResolver.CastEvent) -> void:
@@ -489,6 +525,7 @@ func _update_hud_readout() -> void:
 ## reads elapsed_ms()/window_ms()/is_active() during the signal still sees
 ## the fight's final values, not already-reset defaults.
 func _on_finished() -> void:
+	_awaiting_first_visual_frame = false
 	if clock_frost != null: clock_frost.set_active(false)
 	if _popup_layer != null: _popup_layer.clear_retrigger_popups()
 	var audio := get_node_or_null("/root/AudioManager")
@@ -502,6 +539,14 @@ func _on_finished() -> void:
 		_hp_bar_tween.kill()
 	var result := _result
 	var monster := _monster
+	# The last hit/tick can land on the timeline's final frame, before its
+	# bar tween advances. Settle both widgets before notifying the screen,
+	# whose playback guard still owns the HUD during the finished signal.
+	_hp = clampf(float(monster.hp) - result.total_health_loss(), 0.0, float(monster.hp))
+	if _hud_health_bar != null:
+		_hud_health_bar.value = _hp
+	if _hud_hp_text_label != null:
+		_hud_hp_text_label.text = "%d/%d" % [ceili(_hp), monster.hp]
 	var was_skipped := skipping
 	if _skill_build_panel != null and _skill_build_panel.has_method("clear_combat_highlight"):
 		_skill_build_panel.clear_combat_highlight()
@@ -570,6 +615,7 @@ func _cancel_combat_audio() -> void:
 
 
 func _exit_tree() -> void:
+	_awaiting_first_visual_frame = false
 	_cancel_combat_audio()
 	if is_instance_valid(_presentation_owner) and _presentation_owner.has_meta("combat_presentation"):
 		if _presentation_owner.get_meta("combat_presentation") == _owned_presentation_model:

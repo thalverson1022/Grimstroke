@@ -1,4 +1,6 @@
 extends Control
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## Generated boss checklist for the Adventure top bar.
 ## Rows are backed by the same boss identity helper used by generated contract
 ## offer filtering, so the manual and the offer board stay in lockstep.
@@ -19,9 +21,10 @@ var _boss_grid: GridContainer
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	var panel := CardStyle.build_modal_panel(self, true, true)
+	var backdrop := get_child(0) as Control
+	backdrop.offset_top = preload("res://scenes/combat/map_overlay.gd").TOP_CHROME_CLICKTHROUGH_CLEARANCE
 	z_index = MODAL_Z_INDEX
-
-	var panel := CardStyle.build_modal_panel(self, true)
 	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox())
 
 	var content := VBoxContainer.new()
@@ -42,12 +45,6 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", CardStyle.ACCENT_COLOR)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-
-	var close_button := Button.new()
-	close_button.name = "MonsterManualCloseButton"
-	close_button.text = "Close"
-	close_button.pressed.connect(func(): visible = false)
-	header.add_child(close_button)
 
 	var scroll := ScrollContainer.new()
 	scroll.name = "MonsterManualScroll"
@@ -71,9 +68,8 @@ func _ready() -> void:
 
 func show_manual() -> void:
 	_populate_boss_grid()
-	z_index = MODAL_Z_INDEX
 	move_to_front()
-	visible = true
+	UI_MOTION.show(self)
 
 
 func _populate_boss_grid() -> void:
@@ -200,3 +196,7 @@ func _node_safe_name(value: String) -> String:
 	for ch in [" ", "-", "'", ",", ".", ":"]:
 		safe = safe.replace(ch, "_")
 	return safe
+
+
+func close() -> void:
+	UI_MOTION.hide(self)

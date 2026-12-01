@@ -114,7 +114,7 @@ func buy(id: String) -> bool:
 
 func refund(id: String, respec_allowed: bool) -> bool:
 	if not respec_allowed:
-		return _fail("Respec is available during Tavern planning and between contracts.")
+		return _fail("Confirmed ranks require a free tutorial refund or a full respec at The Dojo.")
 	if rank_of(id) == 0:
 		return _fail("Talent has no rank to refund: %s" % id)
 	var candidate := _ranks.duplicate()
@@ -126,12 +126,12 @@ func refund(id: String, respec_allowed: bool) -> bool:
 
 func refund_all(respec_allowed: bool) -> bool:
 	if not respec_allowed:
-		return _fail("Respec is available during Tavern planning and between contracts.")
+		return _fail("Confirmed ranks require a free tutorial refund or a full respec at The Dojo.")
 	return configure(_primary, _secondary, _budget)
 
 func refund_tree(tree_id: String, respec_allowed: bool) -> bool:
 	if not respec_allowed:
-		return _fail("Respec is available during Tavern planning and between contracts.")
+		return _fail("Confirmed ranks require a free tutorial refund or a full respec at The Dojo.")
 	for tree in trees():
 		if tree.id != tree_id: continue
 		var retained := rank_map()

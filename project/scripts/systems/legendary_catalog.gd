@@ -61,7 +61,7 @@ static func effect_text(item: GearItem) -> String:
 		"gear.legendary.cloak_of_speed":
 			return "Grants: Quick Cut\nRetriggers have a 30% chance to trigger Quick Cut"
 		"gear.legendary.deaths_door":
-			return "Gain x100% damage per missing fight attempt"
+			return "Damage multiplier is max(1, 2 x missing global lives)"
 		"gear.legendary.signet_of_the_old_kings":
 			return "You can no longer crit\nCrit Chance is converted to 1.5x Increased Attack Speed\nCrit Damage is converted to 1.5x Increased Physical Damage"
 		"gear.legendary.lolzorzs_locket":

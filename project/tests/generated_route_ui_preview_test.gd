@@ -40,7 +40,7 @@ func _initialize() -> void:
 	await process_frame
 	var map_overlay = combat_screen._map_overlay
 	_require(map_overlay.visible, "Expected generated route map to be visible.")
-	_require(map_overlay._map_contract_back_button.text == "Back", "Expected generated route back button to use compact Back label.")
+	_require(map_overlay._map_contract_back_button.text == "Leave", "Expected generated route back button to use compact Leave label.")
 	_require(map_overlay._map_contract_back_button.visible, "Expected generated route choice map to allow returning to contract offers.")
 	_require(map_overlay._map_phase_label.text == _defeat_title_for_boss(build_state.active_contract.target_display_name), "Expected generated route map title to name the boss objective.")
 	_require(not map_overlay._map_story_label.text.contains("The Gilded Serpent"), "Expected generated route map flavor to avoid authored contract copy.")

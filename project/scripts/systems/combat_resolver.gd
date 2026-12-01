@@ -167,6 +167,11 @@ class CombatResult:
 	var duration_ms: int = 0
 	var total_damage: float = 0.0
 	var total_health_removed: float = 0.0
+	var potion_duration_ms := 0
+	var unsuppressed_monster: Monster
+	var suppressed_monster: Monster
+	var potion_block := 0
+	var potion_absorb := 0
 	var dps: float = 0.0
 	var is_win: bool = false
 	var overkill_damage: float = 0.0
@@ -185,10 +190,66 @@ class CombatResult:
 ## Status applications follow direct damage. Newly applied Shred cannot improve
 ## the same cast's damage, regardless of resource effect-array order.
 static func resolve(rotation: Array[Skill], player: PlayerStats, monster: Monster, duration_ms: int, rng_seed: int = 1, trace_enabled: bool = false) -> CombatResult:
+	return resolve_with_potions(rotation, player, monster, duration_ms, rng_seed, trace_enabled, [])
+
+
+static func potion_opening_state(player: PlayerStats, monster: Monster, effects: Dictionary) -> Dictionary:
+	var shred := mini(int(effects.shred), MAX_SHRED_STACKS)
+	var suppress: bool = effects.tears_ms > 0
+	return {"opening_health_removed": minf(float(monster.hp), float(effects.health)),
+		"poison": mini(int(effects.poison), _poison_stack_cap(player)), "shred": shred, "decay": effects.decay,
+		"armor": _armor_after_shred(0 if suppress else monster.armor, shred, player),
+		"poison_resistance": 0.0 if suppress else monster.poison_resistance * pow(1.0 - _decay_value(player), effects.decay)}
+
+
+static func potion_suppressed_target(monster: Monster) -> Monster:
+	var suppressed := monster.duplicate() as Monster
+	for key in ["armor", "poison_resistance", "block", "absorb", "dodge_chance",
+			"crit_negation", "stun_duration_ms", "cleanse_threshold", "interrupt_skip_count",
+			"slow", "suppress"]:
+		suppressed.set(key, 0 if typeof(monster.get(key)) == TYPE_INT else 0.0)
+	return suppressed
+
+
+static func resolve_with_potions(rotation: Array[Skill], player: PlayerStats, monster: Monster, duration_ms: int, rng_seed: int, trace_enabled: bool, potions: Array) -> CombatResult:
 	var result := CombatResult.new()
-	result.presentation_initial = {"stash": player.current_gold, "poison": 0, "shred": 0, "decay": 0,
-		"armor": monster.armor, "poison_resistance": monster.poison_resistance,
-		"slow": effective_enemy_slow(player, monster), "gold_stats": Gold.crit_values(player, player.current_gold, 0)}
+	var effects := preload("res://scripts/systems/potion_catalog.gd").attempt_effects(potions)
+	var opening := potion_opening_state(player, monster, effects)
+	result.total_health_removed = opening.opening_health_removed
+	result.active_decay_stacks = opening.decay
+	if not potions.is_empty():
+		var original_player := player
+		player = original_player.duplicate() as PlayerStats
+		player.derivation_error = original_player.derivation_error
+		if original_player.derivation_base != null:
+			player.derivation_base = original_player.derivation_base.duplicate() as PlayerStats
+			player.derivation_base.attack_speed += effects.speed
+			player.derivation_base.crit_chance += effects.crit
+		player.special_effects = player.special_effects.duplicate(true)
+		player.attack_speed += effects.speed
+		player.crit_chance += effects.crit
+		player.special_effects["potion_physical"] = effects.physical
+		player.special_effects["potion_elemental"] = effects.elemental
+		player.special_effects["potion_preserve_poison"] = effects.preserve_poison
+		if effects.holy:
+			var immunity: Dictionary = _special_dict(player, "immunities").duplicate()
+			immunity.stun = true
+			immunity.interrupt = true
+			player.special_effects["immunities"] = immunity
+			var denial: Dictionary = _special_dict(player, "enemy_denial").duplicate()
+			denial.cleanse = true
+			player.special_effects["enemy_denial"] = denial
+		duration_ms += int(effects.extra_ms)
+		result.potion_block = effects.block
+		result.potion_absorb = effects.absorb
+		result.potion_duration_ms = effects.tears_ms
+		if result.potion_duration_ms > 0:
+			result.unsuppressed_monster = monster
+			result.suppressed_monster = potion_suppressed_target(monster)
+			monster = result.suppressed_monster
+	result.presentation_initial = opening
+	result.presentation_initial.merge({"stash": player.current_gold,
+		"slow": effective_enemy_slow(player, monster), "gold_stats": Gold.crit_values(player, player.current_gold, 0)})
 	# Capture equipped visual signatures with the fight, never the later live build.
 	result.presentation_initial["legendary_visuals"] = {"umbral": _legendary(player, "umbral"),
 		"decrepit": _legendary(player, "decrepit"), "nightkiss": _legendary(player, "nightkiss")}
@@ -233,7 +294,8 @@ static func resolve(rotation: Array[Skill], player: PlayerStats, monster: Monste
 	if result.talent_buffs.initialization_error != "":
 		_fail_effect_lifecycle(result, result.talent_buffs.initialization_error)
 		return result
-	result.defense_debuffs = DefenseDebuffs.new(player, _effective_enemy_block(player, monster), _effective_enemy_absorb(player, monster), result.trace)
+	var defense_base := result.unsuppressed_monster if result.unsuppressed_monster != null else monster
+	result.defense_debuffs = DefenseDebuffs.new(player, _effective_enemy_block(player, defense_base), _effective_enemy_absorb(player, defense_base), result.trace)
 	if result.defense_debuffs.initialization_error != "":
 		_fail_effect_lifecycle(result, result.defense_debuffs.initialization_error)
 		return result
@@ -255,10 +317,10 @@ static func resolve(rotation: Array[Skill], player: PlayerStats, monster: Monste
 	rng.seed = rng_seed
 	result.combat_rng = rng
 
-	var current_armor: int = monster.armor
-	var current_shred_stacks: int = 0
-	var current_poison_resistance: float = monster.poison_resistance
-	var active_stacks: int = 0
+	var current_armor: int = result.presentation_initial.armor
+	var current_shred_stacks: int = opening.shred
+	var current_poison_resistance: float = result.presentation_initial.poison_resistance
+	var active_stacks: int = opening.poison
 	result.poison_clock.interval_ms = PoisonCadence.interval(player, _effective_enemy_suppress(player, monster))
 	var cast_time_ms: int = 0
 	var rotation_index: int = 0
@@ -278,6 +340,10 @@ static func resolve(rotation: Array[Skill], player: PlayerStats, monster: Monste
 			_cleanup_effects(result, result.trace.last_time_ms, "invalid_simulation")
 			result.rng_final_state = rng.state
 			return result
+		if monster == result.suppressed_monster and cast_time_ms >= result.potion_duration_ms:
+			monster = result.unsuppressed_monster
+			current_armor = _armor_after_shred(monster.armor, current_shred_stacks, player)
+			current_poison_resistance = monster.poison_resistance * pow(1.0 - _decay_value(player), result.active_decay_stacks)
 		var buff_error: String = result.talent_buffs.state.advance(mini(cast_time_ms, duration_ms))
 		if buff_error != "":
 			_fail_effect_lifecycle(result, buff_error)
@@ -313,6 +379,10 @@ static func resolve(rotation: Array[Skill], player: PlayerStats, monster: Monste
 			_cleanup_effects(result, result.trace.last_time_ms, "invalid_simulation")
 			result.rng_final_state = rng.state
 			return result
+		if monster == result.suppressed_monster and cast_end_ms >= result.potion_duration_ms:
+			monster = result.unsuppressed_monster
+			current_armor = _armor_after_shred(monster.armor, current_shred_stacks, player)
+			current_poison_resistance = monster.poison_resistance * pow(1.0 - _decay_value(player), result.active_decay_stacks)
 		result.root_trigger_candidates = 0
 		# Cooldown begins at completed windup, including dodged/interrupted attempts.
 		# Missing resources and clipped casts retain their no-cooldown behavior.
@@ -675,7 +745,7 @@ static func _finalize_cast_event(result: CombatResult, event: CastEvent, player:
 			elif effect is ConsumeEffect:
 				var before: int = active_stacks if effect.status == "poison" else result.active_decay_stacks
 				var consumed: int = before if effect.amount == -1 else mini(before, maxi(0, effect.amount))
-				var after := before - consumed
+				var after := before if effect.status == "poison" and _potion_preserves_poison(player) else before - consumed
 				if effect.status == "poison":
 					active_stacks = after
 				else:
@@ -753,7 +823,7 @@ static func _finalize_cast_event(result: CombatResult, event: CastEvent, player:
 		_legendary_grant(result, player, "meditation", event.time_ms, _event_context(event))
 	event.status_snapshot = {"armor": current_armor, "poison_resistance": current_poison_resistance,
 		"poison": active_stacks, "shred": current_shred_stacks, "decay": result.active_decay_stacks,
-		"defenses": result.defense_debuffs.values()}
+		"defenses": _attempt_defenses(result, player, monster)}
 	result.cast_events.append(event)
 	_record_cast(result, event)
 	if result.effect_lifecycle != null and result.is_valid:
@@ -963,12 +1033,35 @@ static func _sync_poison_cadence(result: CombatResult, time_ms: int, player: Pla
 			"progress": result.poison_clock.progress, "next_tick_ms": result.poison_clock.deadline()})
 
 
+static func _potion_preserves_poison(player: PlayerStats) -> bool:
+	return bool(player.special_effects.get("potion_preserve_poison", false))
+
+
+static func _attempt_defenses(result: CombatResult, player: PlayerStats, monster: Monster) -> Dictionary:
+	var defenses: Dictionary = result.defense_debuffs.values()
+	if monster == result.suppressed_monster:
+		defenses.block -= _effective_enemy_block(player, result.unsuppressed_monster) * (1.0 - 0.5 * player.finders_keepers_rank)
+		defenses.absorb -= _effective_enemy_absorb(player, result.unsuppressed_monster)
+	defenses.block -= result.potion_block
+	defenses.absorb -= result.potion_absorb
+	return defenses
+
+
 static func _advance_poison(result: CombatResult, until_ms: int, stacks: int, player: PlayerStats, armor: int, resistance: float, monster: Monster) -> int:
 	var dynamic := player.hastened_poison_rank + player.accelerant_rank > 0
-	if dynamic: _sync_poison_cadence(result, result.poison_clock.time_ms, player, monster)
+	var tick_monster := monster
+	var tick_armor := armor
+	var tick_resistance := resistance
+	if monster == result.suppressed_monster and result.poison_clock.time_ms >= result.potion_duration_ms:
+		tick_monster = result.unsuppressed_monster
+		tick_armor += tick_monster.armor
+		tick_resistance = tick_monster.poison_resistance * pow(1.0 - _decay_value(player), result.active_decay_stacks)
+	if dynamic: _sync_poison_cadence(result, result.poison_clock.time_ms, player, tick_monster)
 	while true:
 		var tick_at: int = result.poison_clock.deadline()
 		var boundary := tick_at
+		var restores := tick_monster == result.suppressed_monster and result.potion_duration_ms <= tick_at
+		if restores: boundary = result.potion_duration_ms
 		if dynamic:
 			for item in result.talent_buffs.state.snapshot().values():
 				var expiry := int(item.expires_at_ms)
@@ -987,14 +1080,20 @@ static func _advance_poison(result: CombatResult, until_ms: int, stacks: int, pl
 		if boundary > until_ms:
 			break
 		result.poison_clock.advance(boundary)
+		if restores and boundary == result.potion_duration_ms:
+			tick_monster = result.unsuppressed_monster
+			tick_armor += tick_monster.armor
+			tick_resistance = tick_monster.poison_resistance * pow(1.0 - _decay_value(player), result.active_decay_stacks)
 		if boundary == tick_at:
-			stacks = _resolve_poison_tick(result, boundary, stacks, player, armor, resistance, monster, result.poison_clock.interval_ms)
+			stacks = _resolve_poison_tick(result, boundary, stacks, player, tick_armor, tick_resistance, tick_monster, result.poison_clock.interval_ms)
 			if not result.is_valid:
 				return stacks
 			result.poison_clock.tick()
 		if dynamic:
 			result.talent_buffs.state.advance(boundary)
-			_sync_poison_cadence(result, boundary, player, monster)
+			_sync_poison_cadence(result, boundary, player, tick_monster)
+		elif restores and boundary == result.potion_duration_ms:
+			_sync_poison_cadence(result, boundary, player, tick_monster)
 	result.poison_clock.advance(until_ms)
 	return stacks
 
@@ -1009,7 +1108,7 @@ static func _resolve_poison_tick(result: CombatResult, tick_time_ms: int, active
 	if result.talent_buffs != null:
 		player = LegendaryLive.resolve(result.talent_buffs.live_player(player), player.current_gold + result.gold_stolen, result.gold_stolen, result.self_buffs.values())
 	player = _legendary_live(result, player, tick_time_ms)
-	var defenses: Dictionary = result.defense_debuffs.values() if result.defense_debuffs != null else {"block": _effective_enemy_block(player, monster), "absorb": _effective_enemy_absorb(player, monster)}
+	var defenses: Dictionary = _attempt_defenses(result, player, monster) if result.defense_debuffs != null else {"block": _effective_enemy_block(player, monster), "absorb": _effective_enemy_absorb(player, monster)}
 	var buffs: Dictionary = result.self_buffs.values()
 	var negative_absorb_bonus := NEGATIVE_DEFENSE_BASE_PER_POINT * maxf(0.0, -float(defenses.absorb))
 	var tick := TickEvent.new()
@@ -1021,6 +1120,7 @@ static func _resolve_poison_tick(result: CombatResult, tick_time_ms: int, active
 	tick.requested_stacks = active_stacks if legendary_all and legendary_depth == 0 else (3 if player.resonance_rank > 0 else (2 if player.echoing_toxin_rank > 0 else 1))
 	tick.keyword_consume = legendary_all and legendary_depth == 0
 	var talent_multiplier := (1.0 + PoisonContracts.ECHOING_DAMAGE_PER_RANK * player.echoing_toxin_rank) * (1.0 + PoisonContracts.RESONANCE_DAMAGE_PER_RANK * player.resonance_rank) * player.poison_tick_damage_multiplier
+	var potion_preserves := _potion_preserves_poison(player)
 	if active_stacks > 0 or legendary_fuel > 0:
 		tick.had_active_stack = true
 		tick.available_fuel = mini(active_stacks, tick.requested_stacks)
@@ -1028,11 +1128,12 @@ static func _resolve_poison_tick(result: CombatResult, tick_time_ms: int, active
 		if legendary_depth == 0 and tick.legendary_fuel > 0 and _legendary(player, "serpents_scales"):
 			tick.preservation_roll = result.combat_rng.randf()
 			tick.stacks_preserved = tick.preservation_roll <= 0.2
+		if potion_preserves and tick.legendary_fuel > 0: tick.stacks_preserved = true
 		tick.stacks_consumed = tick.legendary_fuel if legendary_depth == 0 and not tick.stacks_preserved else 0
 		active_stacks -= tick.stacks_consumed
 		# Apply the shared all-damage bonus once to this freshly calculated
 		# packet, including free repeats with their original consumed fuel.
-		tick.raw_damage = (player.poison_damage_per_tick + (negative_absorb_bonus + float(buffs.elemental_base)) * player.elemental_damage_multiplier) * float(buffs.poison_multiplier) * tick.legendary_fuel * talent_multiplier * _legendary_death_door(player) * _legendary_meditation_multiplier(result, player)
+		tick.raw_damage = (player.poison_damage_per_tick + (negative_absorb_bonus + float(buffs.elemental_base)) * player.elemental_damage_multiplier) * float(buffs.poison_multiplier) * tick.legendary_fuel * talent_multiplier * _legendary_death_door(player) * _legendary_meditation_multiplier(result, player) * float(player.special_effects.get("potion_elemental", 1))
 		if not is_finite(tick.raw_damage):
 			_fail_effect_lifecycle(result, "Non-finite Poison damage.")
 			return active_stacks
@@ -1093,11 +1194,12 @@ static func _resolve_poison_tick(result: CombatResult, tick_time_ms: int, active
 		"available_fuel": tick.available_fuel, "stacks_preserved": tick.stacks_preserved, "preservation_roll": tick.preservation_roll,
 		"repeat_inherited_fuel": legendary_fuel if legendary_depth > 0 else 0})
 	if tick.had_active_stack:
-		if legendary_all and legendary_depth == 0 and tick.stacks_consumed > 0:
-			result.trace.record("legendary_poison_consume", tick_time_ms, context, {"consumed": tick.stacks_consumed})
+		var consumption_credit := tick.legendary_fuel if potion_preserves and legendary_depth == 0 else tick.stacks_consumed
+		if (legendary_all or potion_preserves) and legendary_depth == 0 and consumption_credit > 0:
+			result.trace.record("legendary_poison_consume", tick_time_ms, context, {"consumed": consumption_credit})
 			if player.death_pact_rank > 0 and result.defense_debuffs != null:
 				for status in ["penetration", "potency"]:
-					var grant: Dictionary = result.defense_debuffs.grant(status, tick.stacks_consumed, player, tick_time_ms, context, true)
+					var grant: Dictionary = result.defense_debuffs.grant(status, consumption_credit, player, tick_time_ms, context, true)
 					if grant.error != "": _fail_effect_lifecycle(result, grant.error)
 		_legendary_critical(result, player, tick_time_ms, tick.is_crit, context)
 		if legendary_depth > 0 and _legendary(player, "samurai"):
@@ -1148,7 +1250,7 @@ static func _apply_skill_effects(skill: Skill, event: CastEvent, player: PlayerS
 		if result.talent_buffs != null:
 			player = LegendaryLive.resolve(result.talent_buffs.live_player(player), player.current_gold + result.gold_stolen, result.gold_stolen, result.self_buffs.values())
 		player = _legendary_live(result, player, event.time_ms)
-	var defenses: Dictionary = result.defense_debuffs.values() if result != null and result.defense_debuffs != null else {"block": _effective_enemy_block(player, monster), "absorb": _effective_enemy_absorb(player, monster)}
+	var defenses: Dictionary = _attempt_defenses(result, player, monster) if result != null and result.defense_debuffs != null else {"block": _effective_enemy_block(player, monster), "absorb": _effective_enemy_absorb(player, monster)}
 	var damage_resistance := 0.0 if result != null and result.self_buffs.values().ignore_resistance else current_poison_resistance
 	if skill.id == "skill.exsanguinate":
 		var consumed := active_shred_stacks if not event.health_removal_captured else 0
@@ -1446,7 +1548,7 @@ static func _apply_conversion_to_physical_hit(raw_amount: float, current_armor: 
 		float(defenses.get("block", _effective_enemy_block(player, monster))),
 		float(defenses.get("absorb", _effective_enemy_absorb(player, monster))),
 		float(physical_buckets["gear"]),
-		float(physical_buckets["talent"]),
+		float(physical_buckets["talent"]) * float(player.special_effects.get("potion_physical", 1)),
 		_converts_damage_to_physical(player),
 		_converts_damage_to_magical(player),
 		_ignores_armor_without_shred(player),

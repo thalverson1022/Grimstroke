@@ -15,10 +15,15 @@ static func _registry(state: TrainingRoomState) -> BuildContentRegistry:
 static func _path(state: TrainingRoomState) -> String:
 	return state.practice_save_path if state.practice_save_path != "" else save_path
 
+static func _namespace_valid(state: TrainingRoomState) -> bool:
+	if not Phase7AdventureBoundary.paths_valid(): return false
+	var requested := ProjectSettings.globalize_path(_path(state)).simplify_path().to_lower()
+	return requested in [ProjectSettings.globalize_path(save_path).simplify_path().to_lower(), ProjectSettings.globalize_path(core_save_path).simplify_path().to_lower()]
+
 static func save_setup(state: TrainingRoomState, replace_existing: bool = false) -> bool:
 	if SaveSystem.session_only: return true
-	if not SevenSlotSaveBoundary.ensure_ready(_path(state)):
-		last_error = SevenSlotSaveBoundary.last_error
+	if not _namespace_valid(state):
+		last_error = "Invalid isolated persistence namespace."
 		return false
 	if not replace_existing and FileAccess.file_exists(_path(state) + ".tmp"):
 		last_error = "An uncommitted Practice temporary save was preserved; explicitly use Save Setup to replace it."
@@ -74,7 +79,7 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 
 static func load_setup(state: TrainingRoomState) -> Dictionary:
 	if SaveSystem.session_only: return _failed("Test Mode does not load Practice saves.")
-	if not SevenSlotSaveBoundary.ensure_ready(_path(state)): return _failed(SevenSlotSaveBoundary.last_error)
+	if not _namespace_valid(state): return _failed("Invalid isolated persistence namespace.")
 	if not FileAccess.file_exists(_path(state)):
 		return {"status": "missing", "message": ""}
 	var parsed := StrictSaveJson.read(FileAccess.get_file_as_string(_path(state)))

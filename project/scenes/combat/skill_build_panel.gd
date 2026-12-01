@@ -550,6 +550,10 @@ func _remove_selected() -> void:
 	if not _slot_buttons.is_empty(): _slot_buttons[mini(_selected_index, _slot_buttons.size() - 1)].grab_focus()
 
 func _apply_slot_style(slot: Button, active: bool, pulse: bool) -> void:
+	var style_state := 2 if pulse else (1 if active else 0)
+	if int(slot.get_meta("combat_style_state", -1)) == style_state:
+		return
+	slot.set_meta("combat_style_state", style_state)
 	var border_color := PULSE_SLOT_COLOR if pulse else (ACTIVE_SLOT_COLOR if active else CardStyle.ACCENT_COLOR)
 	var bg_color := PULSE_SLOT_BG if pulse else (ACTIVE_SLOT_BG if active else UIColors.PANEL_DEEP)
 	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:

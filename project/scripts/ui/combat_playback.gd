@@ -115,7 +115,7 @@ func start(result: CombatResolver.CombatResult) -> void:
 	_next_cast_start_index = 0
 	_elapsed_ms = 0.0
 	_damage_dealt = 0.0
-	_health_removed = 0.0
+	_health_removed = float(result.presentation_initial.get("opening_health_removed", 0.0))
 	_started = true
 	_finished = false
 

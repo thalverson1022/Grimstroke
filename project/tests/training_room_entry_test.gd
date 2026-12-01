@@ -42,7 +42,7 @@ func _initialize() -> void:
 	var back_button: Button = training_room.find_child("BackButton", true, false)
 	assert(back_button != null)
 	assert(back_button.text == "")
-	assert(back_button.tooltip_text == "Back to Title")
+	assert(back_button.tooltip_text == "Leave")
 	assert(back_button.custom_minimum_size == Vector2(56, 56))
 	assert(back_button.icon != null)
 	var header := back_button.get_parent()

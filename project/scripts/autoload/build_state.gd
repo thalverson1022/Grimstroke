@@ -42,6 +42,25 @@ const OVERKILL_GOLD_DAMAGE_STEP := 100.0
 const OVERKILL_GOLD_PER_STEP := 10
 const OVERKILL_GOLD_CAP := 50
 
+var introduction_pending := false
+var ghit_introduction_pending := false
+const DOJO_INTRO_COMPLETE := 2
+var dojo_intro_beat := 0
+var blacksmith_intro_beat := 0
+var alchemist_intro_beat := 0
+var shop_intro_beat := 0
+var phase7: Dictionary = Phase7AdventureState.fresh()
+# Presentation records retain sold slots without owning purchased gear twice.
+var town_shop_slots: Array = []
+var town_potion_offers: Array = []
+var carried_potions: Array = []
+var applied_fight_potions: Array = []
+const UPGRADE_CATALOG = preload("res://scripts/systems/town_upgrade_catalog.gd")
+var town_services: Dictionary = UPGRADE_CATALOG.fresh()
+var town_upgrade_offers: Array = []
+var relic_purchase_order: Array = []
+const POTION_CATALOG = preload("res://scripts/systems/potion_catalog.gd")
+
 var ranked_build: RankedBuild = null
 var is_test_mode := false
 var last_build_error := ""
@@ -180,6 +199,20 @@ func set_locked(locked: bool) -> void:
 
 
 func reset(preserve_adventure_seed: bool = false) -> void:
+	introduction_pending = false
+	ghit_introduction_pending = false
+	dojo_intro_beat = 0
+	blacksmith_intro_beat = 0
+	alchemist_intro_beat = 0
+	shop_intro_beat = 0
+	town_potion_offers = []
+	carried_potions = []
+	applied_fight_potions = []
+	town_services = UPGRADE_CATALOG.fresh()
+	town_upgrade_offers = []
+	relic_purchase_order = []
+	phase7 = Phase7AdventureState.fresh()
+	town_shop_slots = []
 	committed_reward_gold = 0
 	is_test_mode = false
 	SaveSystem.session_only = false
@@ -288,7 +321,45 @@ func current_reward() -> EncounterReward:
 		return null
 	var effective := reward.duplicate(false) as EncounterReward
 	effective.talent_points = BuildProgression.reward_amount(earned_talent_points, points)
+	if not is_test_mode and not is_contract_fight_active(): effective.unlocks_shop = false
+	if not is_test_mode and not is_contract_fight_active() and current_encounter_index in [2, 3]:
+		effective.fixed_gear_rewards = reward.fixed_gear_rewards.duplicate()
+		var item := _tutorial_subclass_reward()
+		if item != null: effective.fixed_gear_rewards.append(item)
 	return effective
+
+
+func _tutorial_subclass_reward() -> GearItem:
+	if current_encounter_index not in [2, 3] or selected_trees.is_empty() or selected_trees[0] == null:
+		return null
+	# Authored tutorial values use the primary tree only. Ordinary generated loot,
+	# and already committed owned/pending items, keep their existing behavior.
+	var rewards := {
+		"tree.assassin": [[StatCatalog.PERCENT_ELEMENTAL_DAMAGE, 0.30], [StatCatalog.INCREASED_ALL_STACKS, 2.0]],
+		"tree.shadow": [[StatCatalog.PERCENT_PHYSICAL_DAMAGE, 0.23], [StatCatalog.PERCENT_ELEMENTAL_DAMAGE, 0.35]],
+		"tree.bladedancer": [[StatCatalog.INCREASED_ALL_STACKS, 2.0], [StatCatalog.CRIT_CHANCE, 0.03]],
+		"tree.thief": [[StatCatalog.CRIT_CHANCE, 0.04], [StatCatalog.INCREASED_GOLD, 0.25]],
+	}
+	var primary_id := selected_trees[0].id
+	if not rewards.has(primary_id): return null
+	var spec: Array = rewards[primary_id][current_encounter_index - 2]
+	var modifier := StatModifier.new()
+	modifier.stat_id = spec[0]
+	modifier.stat = GearGenerator._legacy_stat_for_stat_id(modifier.stat_id)
+	modifier.category = StatModifier.StatCategory.BASIC
+	modifier.operation = StatModifier.OperationType.ADD
+	modifier.value = spec[1]
+	modifier.display_label = StatCatalog.label_for(modifier.stat_id)
+	var slot := GearItem.SlotType.HELM if current_encounter_index == 2 else GearItem.SlotType.ARMOR
+	var context := "tutorial:%d" % current_encounter_index
+	var stable_id := RunRngSystem.id_for_context("gear.generated.reward", adventure_seed,
+		RunRngSystem.CONTEXT_REWARD_CHOICE, [context, GearItem.Tier.BASIC, 0, 0, slot, 1])
+	# Keep normal generated-gear serialization, validation and naming; no stat roll.
+	return GearGenerator._generate_item_unchecked(GearGenerator._normalized_generation_request({
+		"tier": GearItem.Tier.BASIC, "slot": slot, "id": stable_id,
+		"deterministic_key": stable_id, "source_context": "reward_choice:%s" % context,
+		"source_seed": adventure_seed, "contract_depth": 1, "value_scale": 1.0,
+	}), [modifier])
 
 
 func current_fight_label() -> String:
@@ -327,9 +398,18 @@ func needs_tavern_map_choice() -> bool:
 
 
 func choose_current_tavern_encounter() -> bool:
+	if not is_test_mode:
+		if not needs_tavern_map_choice() or phase7.expedition.get("kind", "") != "tutorial": return false
+		var candidate = SaveSystem.detached_candidate(self)
+		candidate._apply_tavern_encounter_entry()
+		return _commit_town_candidate(candidate)
+	return _apply_tavern_encounter_entry()
+
+func _apply_tavern_encounter_entry() -> bool:
 	if not is_tavern_planning():
 		return false
 	tavern_map_choice_made = true
+	if not is_test_mode and not phase7.expedition.is_empty(): phase7.expedition.entered_encounter = str(current_encounter_index)
 	run_state_changed.emit()
 	return true
 
@@ -363,6 +443,7 @@ func start_contract_offer(context: Dictionary = {}) -> bool:
 	contract_offer_index = int(offer_context.get("contract_offer_index", contract_offer_index))
 	completed_contract_count = int(offer_context.get("completed_contract_count", completed_contract_count))
 	pending_contract_offers = offers
+	if not is_test_mode: phase7.offer_set_id = "%s/offers/%d" % [phase7.run_id, contract_offer_index]
 	active_contract = contract
 	current_route_node = contract.offer_node
 	run_phase = RunPhase.CONTRACT_OFFER
@@ -388,6 +469,7 @@ func start_generated_contract_loop_offer(settings: Dictionary = {}, generated_of
 
 
 func select_pending_contract_offer(contract_id: String) -> bool:
+	if not is_test_mode and not phase7.expedition.is_empty(): return false
 	if not pending_contract_offer():
 		return false
 	var contract := pending_contract_offer_by_id(contract_id)
@@ -423,8 +505,7 @@ func _contract_offer_key(contract: ContractDef) -> String:
 
 
 func accept_contract_offer(contract_id: String = "") -> bool:
-	if not is_test_mode and needs_secondary_subclass_choice():
-		return false
+	if not is_test_mode and not phase7.expedition.is_empty(): return false
 	if contract_id != "" and not select_pending_contract_offer(contract_id):
 		return false
 	if not pending_contract_offer():
@@ -441,6 +522,7 @@ func accept_contract_offer(contract_id: String = "") -> bool:
 
 
 func can_return_to_contract_offer() -> bool:
+	if not is_test_mode and not phase7.expedition.is_empty(): return false
 	return (
 		run_phase == RunPhase.CONTRACT_ROUTE
 		and active_contract != null
@@ -468,9 +550,10 @@ func return_to_contract_offer() -> bool:
 func needs_secondary_subclass_choice() -> bool:
 	return (
 		selected_class != null
+		and (is_test_mode or phase7.status == "alive")
 		and selected_trees.size() == 1
 		and (completed_contract_count >= 1 if not is_test_mode else active_contract != null)
-		and (run_phase in [RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING] if is_test_mode else run_phase in [RunPhase.CONTRACT_OFFER, RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING])
+		and (run_phase in [RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING] if is_test_mode else run_phase in [RunPhase.CONTRACT_OFFER, RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING, RunPhase.RESULT])
 	)
 
 
@@ -497,6 +580,23 @@ func secondary_subclass_choices() -> Array[SubclassTree]:
 
 
 func choose_secondary_tree(tree: SubclassTree) -> bool:
+	if not is_test_mode:
+		if not needs_secondary_subclass_choice() or tree == null or tree.id not in secondary_subclass_offer_ids:
+			last_build_error = "Choose one of the earned subclass offers while preparing."
+			return false
+		var candidate = SaveSystem.detached_candidate(self)
+		var candidate_tree: SubclassTree
+		for choice in candidate.secondary_subclass_choices():
+			if choice.id == tree.id: candidate_tree = choice
+		if candidate_tree == null or not candidate._apply_secondary_tree(candidate_tree):
+			candidate.free()
+			return false
+		var saved: bool = _commit_town_candidate(candidate)
+		last_build_error = "" if saved else "Secondary selection was not saved. Retry. " + SaveSystem.last_error
+		return saved
+	return _apply_secondary_tree(tree)
+
+func _apply_secondary_tree(tree: SubclassTree) -> bool:
 	if tree == null or not secondary_subclass_choices().has(tree):
 		last_build_error = "Choose one of the earned subclass offers."
 		return false
@@ -521,6 +621,22 @@ func choose_secondary_tree(tree: SubclassTree) -> bool:
 
 
 func choose_contract_route_node(node: ContractRouteNode) -> bool:
+	if not can_commit_contract_route_node(node): return false
+	if not is_test_mode and not phase7.expedition.is_empty():
+		var candidate = SaveSystem.detached_candidate(self)
+		var target: ContractRouteNode
+		for choice in candidate.current_route_node.next_nodes:
+			if choice.id == node.id: target = choice
+		if target == null or not candidate._apply_contract_route_entry(target):
+			candidate.free()
+			return false
+		candidate.phase7.expedition.entered_encounter = target.id
+		candidate.phase7.expedition.branches[candidate.phase7.expedition.last_cleared_node] = target.id
+		return _commit_town_candidate(candidate)
+	return _apply_contract_route_entry(node)
+
+
+func _apply_contract_route_entry(node: ContractRouteNode) -> bool:
 	if not can_commit_contract_route_node(node):
 		return false
 	if not _prepare_contract_route_node_for_combat(node):
@@ -590,6 +706,52 @@ func _generated_route_monster_display_name(node: ContractRouteNode, draft: Gener
 	return draft.display_name
 
 
+func can_prepare_fight_potions() -> bool:
+	return not is_test_mode and phase7.status == "alive" and phase7.lives > 0 and not phase7.expedition.get("entered_encounter", "").is_empty() and run_phase == RunPhase.PLANNING and current_target_monster() != null and not needs_tavern_map_choice()
+
+
+func use_fight_potion(id: String) -> bool:
+	if not can_prepare_fight_potions(): return false
+	for index in carried_potions.size():
+		if carried_potions[index].instance_id != id: continue
+		var candidate = SaveSystem.detached_candidate(self)
+		candidate.applied_fight_potions.append(candidate.carried_potions.pop_at(index))
+		# Potion use changes the encounter and belt, so keep the macro locked.
+		return _commit_town_candidate(candidate, false)
+	return false
+
+
+## Settle a resolved attempt before exposing any playback or result controls.
+func commit_fight_result(result: CombatResolver.CombatResult, monster: Monster, applied_potions: Array = []) -> bool:
+	if result == null or not result.is_valid or monster == null or not can_start_current_fight(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	if not candidate.start_fight():
+		candidate.free()
+		return false
+	if applied_potions != candidate.applied_fight_potions:
+		candidate.free()
+		return false
+	# Retire the encounter effects with its result and reward modifiers.
+	var potion_effects := POTION_CATALOG.attempt_effects(applied_potions)
+	candidate.applied_fight_potions.clear()
+	candidate.reward_result_basis = {"is_valid": true, "is_win": result.is_win, "overkill_damage": result.overkill_damage,
+		"potion_midas": potion_effects.midas if result.is_win else 0,
+		"potion_gambler": potion_effects.gambler if result.is_win else 0, "bonus_gear_remaining": 0}
+	candidate.record_combat_stolen_gold(result.gold_stolen)
+	candidate.record_fight_result(result, monster)
+	candidate.finish_fight(result.is_win)
+	if not candidate.phase7.expedition.is_empty():
+		candidate.phase7.expedition.entered_encounter = candidate.current_route_node.id if candidate.is_contract_fight_active() else str(candidate.current_encounter_index)
+		candidate.phase7.expedition.attempt_sequence += 1
+		candidate.phase7.expedition.withdrawal_covered = false
+		candidate.phase7.result = {"schema": 1, "attempt_id": "%s/attempt/%d" % [candidate.phase7.expedition.id, candidate.phase7.expedition.attempt_sequence], "outcome": "win" if result.is_win else "loss", "summary": monster.display_name}
+		candidate.phase7.location = "ended" if candidate.run_phase == RunPhase.RUN_ENDED else "result"
+		if candidate.run_phase == RunPhase.RUN_ENDED: candidate.phase7.status = "failed"
+	var success := _commit_town_candidate(candidate)
+	if success: last_combat_result = result
+	return success
+
+
 func start_fight() -> bool:
 	if not can_start_current_fight():
 		return false
@@ -597,7 +759,7 @@ func start_fight() -> bool:
 	last_combat_result = null
 	reward_result_basis = {}
 	tavern_map_choice_made = false
-	if is_contract_fight_active():
+	if is_test_mode and is_contract_fight_active():
 		pending_contract_offers = []
 	run_phase = RunPhase.FIGHTING
 	run_outcome = RunOutcome.NONE
@@ -628,25 +790,12 @@ func finish_fight(won: bool) -> void:
 	else:
 		var key := _current_fight_key()
 		encounter_failure_counts[key] = failure_count_for_current_encounter() + 1
-		if is_unlimited_retry_encounter():
-			# Project Bane revision to the R5/Phase 1 baseline rule (combat-
-			# playback adjustment round 2 + retry bug, 2026-07-19, corrected
-			# 2026-07-19; see docs/Phase_2_R5_Run_Rules_And_Determinism.md's
-			# revision note): every other fight gets exactly one do-over
-			# before a losing contract/Adventure forces a restart, but the
-			# very first Tavern encounter (Mouthy Drunk, encounter index 0)
-			# gets unlimited
-			# retries instead, so a new player isn't forced back to class
-			# selection while still getting comfortable at the very start of
-			# the Adventure. A loss on the first encounter always resolves to
-			# FIGHT_LOSS_RETRY, never ADVENTURE_RESTART_REQUIRED, regardless
-			# of how many times it's already been attempted
-			# (encounter_failure_counts is still incremented above for
-			# bookkeeping/telemetry, it's just never consulted to force a
-			# restart for that specific encounter).
-			run_outcome = RunOutcome.FIGHT_LOSS_RETRY
-			run_phase = RunPhase.RESULT
-		elif failure_count_for_current_encounter() <= 1:
+		if not is_test_mode:
+			_spend_global_life("Defeat")
+			if phase7.lives > 0:
+				run_outcome = RunOutcome.FIGHT_LOSS_RETRY
+				run_phase = RunPhase.RESULT
+		elif is_unlimited_retry_encounter() or failure_count_for_current_encounter() <= 1:
 			run_outcome = RunOutcome.FIGHT_LOSS_RETRY
 			run_phase = RunPhase.RESULT
 		else:
@@ -689,12 +838,14 @@ func failure_count_for_current_encounter() -> int:
 
 
 func attempts_remaining_for_current_encounter() -> int:
+	if not is_test_mode: return phase7.lives
 	if is_unlimited_retry_encounter():
 		return -1
 	return max(0, STANDARD_MAX_ATTEMPTS - failure_count_for_current_encounter())
 
 
 func current_attempts_text() -> String:
+	if not is_test_mode: return "Lives: %d/%d" % [phase7.lives, phase7.max_lives]
 	if is_unlimited_retry_encounter():
 		return "Attempts: unlimited"
 	return "Attempts: %d/%d remaining" % [
@@ -710,7 +861,7 @@ func current_attempts_text() -> String:
 ## current_encounter_index) so a contract fight can never accidentally match
 ## on a stale index 0.
 func is_unlimited_retry_encounter() -> bool:
-	return not is_contract_fight_active() and current_encounter_index == 0
+	return is_test_mode and not is_contract_fight_active() and current_encounter_index == 0
 
 
 func can_retry_current_encounter() -> bool:
@@ -722,6 +873,19 @@ func can_retry_current_encounter() -> bool:
 
 
 func retry_current_encounter() -> bool:
+	if not is_test_mode:
+		if not can_retry_current_encounter(): return false
+		var candidate = SaveSystem.detached_candidate(self)
+		if not candidate._apply_retry_current_encounter():
+			candidate.free()
+			return false
+		candidate.phase7.result = {}
+		candidate.phase7.location = "expedition"
+		return _commit_town_candidate(candidate)
+	return _apply_retry_current_encounter()
+
+
+func _apply_retry_current_encounter() -> bool:
 	if not can_retry_current_encounter():
 		return false
 	var key := _current_fight_key()
@@ -747,6 +911,16 @@ func has_claimed_current_reward() -> bool:
 
 
 func claim_current_reward(defer_currency: bool = false) -> bool:
+	if not is_test_mode:
+		var candidate = SaveSystem.detached_candidate(self)
+		if not candidate._apply_current_reward(false):
+			candidate.free()
+			return false
+		return _commit_town_candidate(candidate)
+	return _apply_current_reward(defer_currency)
+
+
+func _apply_current_reward(defer_currency: bool = false) -> bool:
 	if run_phase != RunPhase.RESULT or not last_fight_won:
 		return false
 	if has_claimed_current_reward():
@@ -768,9 +942,21 @@ func claim_current_reward(defer_currency: bool = false) -> bool:
 			add_gold(committed_reward_gold)
 		# Points commit with the claim, not after a cosmetic animation.
 		add_talent_points(reward.talent_points)
-		for gear in reward.fixed_gear_rewards:
-			grant_gear(gear)
 		pending_reward_choices = _gear_choices_for_reward(reward)
+		if is_contract_fight_active() and (not pending_reward_choices.is_empty() or not reward.fixed_gear_rewards.is_empty()):
+			for index in int(reward_result_basis.get("potion_gambler", 0)):
+				var bonus := _gear_choices_for_reward(reward, "/gambler/%d" % index)
+				if bonus.is_empty(): bonus = _detach_catalog_gear_list(_eligible_legendary_rewards(reward.fixed_gear_rewards))
+				if not bonus.is_empty():
+					var draw := RunRngSystem.rng_for_context(adventure_seed, RunRngSystem.CONTEXT_REWARD_CHOICE, [_current_reward_context_key(), "gambler_pick", index])
+					pending_reward_choices.append(bonus[draw.randi_range(0, bonus.size() - 1)])
+					reward_result_basis.bonus_gear_remaining = int(reward_result_basis.get("bonus_gear_remaining", 0)) + 1
+		for gear in reward.fixed_gear_rewards:
+			if not is_test_mode and not is_contract_fight_active():
+				_deliver_tutorial_gear(_detach_catalog_gear(gear))
+			else:
+				grant_gear(gear)
+
 		if reward.unlocks_shop:
 			shop_unlocked = true
 	build_changed.emit()
@@ -791,49 +977,95 @@ func can_claim_current_reward() -> bool:
 	# leave a partially collected reward behind.
 	var fixed_legendary_ids := {}
 	for gear in reward.fixed_gear_rewards:
-		if gear == null or gear.tier != GearItem.Tier.LEGENDARY:
+		if gear == null: return false
+		if gear.tier != GearItem.Tier.LEGENDARY:
 			continue
 		if fixed_legendary_ids.has(gear.id) or not _legendary_claim_eligible(gear):
 			return false
 		fixed_legendary_ids[gear.id] = true
-	return inventory_space_available() >= _fixed_reward_inventory_slots_needed(reward)
+	return (not is_test_mode and not is_contract_fight_active()) or inventory_space_available() >= _fixed_reward_inventory_slots_needed(reward)
+
+
+func _deliver_tutorial_gear(gear: GearItem) -> void:
+	if can_add_inventory_item():
+		grant_gear(gear)
+	else:
+		pending_reward_choices.append(gear)
 
 
 func has_pending_reward_choice() -> bool:
 	return not pending_reward_choices.is_empty()
 
 
+func visible_pending_reward_choices() -> Array[GearItem]:
+	var bonus_count := int(reward_result_basis.get("bonus_gear_remaining", 0))
+	if bonus_count == 0: return pending_reward_choices
+	return pending_reward_choices.slice(0, maxi(1, pending_reward_choices.size() - bonus_count))
+
+
+func _resolve_pending_reward_group() -> void:
+	var count := visible_pending_reward_choices().size()
+	var bonus_count := int(reward_result_basis.get("bonus_gear_remaining", 0))
+	if bonus_count > 0 and bonus_count == pending_reward_choices.size():
+		reward_result_basis.bonus_gear_remaining = bonus_count - 1
+	pending_reward_choices = pending_reward_choices.slice(count)
+
+
 func can_choose_pending_reward_gear(gear: GearItem) -> bool:
-	if gear == null or not pending_reward_choices.has(gear):
+	if gear == null or not visible_pending_reward_choices().has(gear):
 		return false
+	if not is_test_mode and not is_contract_fight_active():
+		return can_add_inventory_item() and _legendary_claim_eligible(gear)
 	if gear.tier == GearItem.Tier.LEGENDARY:
 		return _legendary_claim_eligible(gear)
 	return can_add_inventory_item()
 
 
 func choose_pending_reward_gear(gear: GearItem) -> bool:
+	if not is_test_mode:
+		if not can_choose_pending_reward_gear(gear): return false
+		var candidate = SaveSystem.detached_candidate(self)
+		var index := pending_reward_choices.find(gear)
+		if not candidate._apply_pending_reward_gear(candidate.pending_reward_choices[index]):
+			candidate.free()
+			return false
+		return _commit_town_candidate(candidate)
+	return _apply_pending_reward_gear(gear)
+
+
+func _apply_pending_reward_gear(gear: GearItem) -> bool:
 	if not can_choose_pending_reward_gear(gear):
 		return false
-	var should_auto_equip := gear.tier == GearItem.Tier.LEGENDARY
+	var should_auto_equip := (is_test_mode or is_contract_fight_active()) and gear.tier == GearItem.Tier.LEGENDARY
 	var granted := grant_gear(gear, should_auto_equip)
 	if not granted:
 		return false
-	pending_reward_choices = []
+	_resolve_pending_reward_group()
 	build_changed.emit()
 	run_state_changed.emit()
 	return true
 
 
 func skip_pending_reward_gear() -> bool:
+	if not is_test_mode:
+		if not has_pending_reward_choice(): return false
+		var candidate = SaveSystem.detached_candidate(self)
+		candidate._resolve_pending_reward_group()
+		return _commit_town_candidate(candidate)
+	return _apply_skip_pending_reward_gear()
+
+
+func _apply_skip_pending_reward_gear() -> bool:
 	if not has_pending_reward_choice():
 		return false
-	pending_reward_choices = []
+	_resolve_pending_reward_group()
 	build_changed.emit()
 	run_state_changed.emit()
 	return true
 
 
 func should_open_shop_after_current_reward() -> bool:
+	if not is_test_mode: return false
 	if is_contract_fight_active():
 		if _is_generated_boss_fight_active() and all_generated_bosses_defeated():
 			return false
@@ -876,7 +1108,7 @@ func reroll_shop_offers() -> bool:
 	shop_reroll_count += 1
 	shop_reroll_used = true
 	shop_offers = _generate_tavern_shop_offers(shop_round_index, shop_reroll_count)
-	shop_reroll_cost = SHOP_REROLL_INITIAL_COST + (shop_reroll_count * SHOP_REROLL_COST_STEP)
+	shop_reroll_cost = UPGRADE_CATALOG.reroll_price(town_services, shop_reroll_count)
 	build_changed.emit()
 	run_state_changed.emit()
 	return true
@@ -920,11 +1152,24 @@ func close_shop_round() -> bool:
 
 
 func continue_after_win() -> bool:
+	if not is_test_mode:
+		if not has_claimed_current_reward() or has_pending_reward_choice(): return false
+		if _is_terminal_contract_victory_pending() or (not is_contract_fight_active() and is_last_tavern_reward()): return false
+		var candidate = SaveSystem.detached_candidate(self)
+		if not candidate._apply_continue_after_win():
+			candidate.free()
+			return false
+		return _commit_town_candidate(candidate)
+	return _apply_continue_after_win()
+
+
+func _apply_continue_after_win() -> bool:
 	if run_phase != RunPhase.RESULT or not last_fight_won:
 		return false
 	if is_contract_fight_active():
 		if current_route_node.next_nodes.is_empty():
 			return _complete_contract_and_offer_next()
+		_record_contract_clear()
 		run_phase = RunPhase.CONTRACT_ROUTE
 		run_outcome = RunOutcome.NONE
 		last_fight_won = false
@@ -933,6 +1178,13 @@ func continue_after_win() -> bool:
 		return true
 	if current_encounter_index + 1 >= RunFlow.tavern_encounter_count():
 		return start_generated_contract_loop_offer()
+	if not is_test_mode and not phase7.expedition.is_empty():
+		phase7.expedition.last_cleared_node = str(current_encounter_index)
+		if not phase7.expedition.cleared_nodes.has(str(current_encounter_index)): phase7.expedition.cleared_nodes.append(str(current_encounter_index))
+		phase7.expedition.entered_encounter = ""
+		phase7.expedition.withdrawal_covered = false
+		phase7.result = {}
+		phase7.location = "expedition"
 	var has_next := advance_encounter()
 	if has_next:
 		run_phase = RunPhase.PLANNING
@@ -1028,7 +1280,7 @@ func _generate_tavern_shop_offers(round_index: int, reroll_key: Variant) -> Arra
 	)
 	var offers: Array[GearItem] = []
 	var seen_signatures := {}
-	for i in SHOP_OFFER_COUNT:
+	for i in (SHOP_OFFER_COUNT if is_test_mode else UPGRADE_CATALOG.gear_count(town_services)):
 		var stable_id := RunRngSystem.id_for_context(
 			"gear.generated.shop",
 			adventure_seed,
@@ -1077,7 +1329,7 @@ func _generate_unique_shop_offer(rng: RandomNumberGenerator, stable_id: String, 
 
 
 func _shop_tier_for_current_phase(rng: RandomNumberGenerator, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH) -> GearItem.Tier:
-	if active_contract == null:
+	if active_contract == null and not phase7.tutorial_completed:
 		return GearItem.Tier.BASIC
 	var weights := _shop_rarity_weights_for_depth(contract_depth)
 	var total_weight := 0
@@ -1215,7 +1467,7 @@ func _shop_offer_for_tier(tier: GearItem.Tier, slot: GearItem.SlotType, rng: Ran
 			"value_scale": 1.0,
 		}).get("item")
 	var path := available_paths[rng.randi_range(0, available_paths.size() - 1)]
-	var offer: GearItem = load(path)
+	var offer: GearItem = _detach_catalog_gear(load(path))
 	return offer
 
 
@@ -1253,13 +1505,13 @@ func _shop_offer_signature(offer: GearItem) -> String:
 	return "%d|%d|%s" % [offer.tier, offer.slot, ",".join(affix_parts)]
 
 
-func _gear_choices_for_reward(reward: EncounterReward) -> Array[GearItem]:
+func _gear_choices_for_reward(reward: EncounterReward, context_suffix: String = "") -> Array[GearItem]:
 	var choices := _eligible_legendary_rewards(reward.gear_choice_rewards)
 	var offered_legendary_ids := {}
 	for gear in choices:
 		if gear.tier == GearItem.Tier.LEGENDARY:
 			offered_legendary_ids[gear.id] = true
-	var reward_context := _current_reward_context_key()
+	var reward_context := _current_reward_context_key() + context_suffix
 	if reward.legendary_choice_count > 0 and not reward.legendary_choice_pool.is_empty():
 		var legendary_rng := RunRngSystem.rng_for_context(
 			adventure_seed,
@@ -1268,7 +1520,7 @@ func _gear_choices_for_reward(reward: EncounterReward) -> Array[GearItem]:
 		)
 		choices.append_array(_sample_distinct_gear(_eligible_legendary_rewards(reward.legendary_choice_pool, offered_legendary_ids), reward.legendary_choice_count, legendary_rng))
 	if reward.generated_gear_choice_count <= 0:
-		return choices
+		return _detach_catalog_gear_list(choices)
 	var rng := RunRngSystem.rng_for_context(
 		adventure_seed,
 		RunRngSystem.CONTEXT_REWARD_CHOICE,
@@ -1284,7 +1536,7 @@ func _gear_choices_for_reward(reward: EncounterReward) -> Array[GearItem]:
 		var generated := _generate_reward_choice_item(upgraded_tier, slots, rng, reward_context, i, contract_depth, seen_stat_signatures)
 		_apply_reward_upgrade_story(generated, upgrade_story)
 		choices.append(generated)
-	return choices
+	return _detach_catalog_gear_list(choices)
 
 
 func _upgraded_reward_tier(base_tier: GearItem.Tier, reward_context: String, choice_index: int, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH, magic_find: float = 0.0) -> GearItem.Tier:
@@ -1627,7 +1879,9 @@ func current_base_reward_gold() -> int:
 
 
 func current_modified_reward_gold() -> int:
-	return modified_gold_reward(current_base_reward_gold())
+	var copies := int(reward_result_basis.get("potion_midas", 0)) if run_phase == RunPhase.RESULT and last_fight_won else 0
+	var stats := current_player_stats()
+	return max(0, int(floor(float(current_base_reward_gold()) * stats.gold_reward_multiplier * (1 + copies))))
 
 
 func current_player_stats() -> PlayerStats:
@@ -1642,7 +1896,7 @@ func current_player_stats() -> PlayerStats:
 
 
 func current_shop_discount() -> float:
-	return maxf(0.0, current_player_stats().shop_discount)
+	return maxf(0.0, current_player_stats().shop_discount + (0.0 if is_test_mode else UPGRADE_CATALOG.purchase_discount(town_services)))
 
 
 func current_magic_find() -> float:
@@ -1677,17 +1931,17 @@ func spend_gold(amount: int) -> bool:
 func add_inventory_item(gear: GearItem) -> bool:
 	if gear == null or not can_add_inventory_item() or not _legendary_claim_eligible(gear):
 		return false
-	inventory.append(gear)
+	inventory.append(_detach_catalog_gear(gear))
 	build_changed.emit()
 	return true
 
 
 func can_add_inventory_item() -> bool:
-	return inventory.size() < INVENTORY_CAPACITY
+	return inventory.size() < backpack_capacity()
 
 
 func inventory_space_available() -> int:
-	return max(0, INVENTORY_CAPACITY - inventory.size())
+	return max(0, backpack_capacity() - inventory.size())
 
 
 func _fixed_reward_inventory_slots_needed(reward: EncounterReward) -> int:
@@ -1810,6 +2064,7 @@ func equip_from_inventory(gear: GearItem) -> bool:
 func equip(gear: GearItem) -> void:
 	if gear == null:
 		return
+	gear = _detach_catalog_gear(gear)
 	var was_carried := inventory.has(gear)
 	if not was_carried and equipped_item_for_slot(gear.slot) == gear:
 		return
@@ -2040,7 +2295,7 @@ func configure_ranked_build(primary: SubclassTree, secondary: SubclassTree = nul
 func can_respec() -> bool:
 	if is_test_mode:
 		return run_phase in [RunPhase.PLANNING, RunPhase.CONTRACT_ROUTE, RunPhase.CONTRACT_OFFER]
-	return (active_contract == null and is_tavern_planning()) or (run_phase == RunPhase.CONTRACT_OFFER and (active_contract == null or pending_contract_offer()))
+	return not phase7.tutorial_completed and phase7.status == "alive" and run_phase in [RunPhase.PLANNING, RunPhase.CONTRACT_ROUTE, RunPhase.CONTRACT_OFFER, RunPhase.RESULT]
 
 
 func refund_all_talents() -> bool:
@@ -2071,7 +2326,7 @@ func _finish_rank_edit(success: bool) -> bool:
 func _with_legendary_encounter_context(stats: PlayerStats) -> PlayerStats:
 	if stats != null:
 		var effects: Dictionary = stats.special_effects.get("legendary", {})
-		effects["missing_attempts"] = failure_count_for_current_encounter()
+		effects["missing_attempts"] = failure_count_for_current_encounter() if is_test_mode else phase7.max_lives - phase7.lives
 		effects["unlimited_retries"] = is_unlimited_retry_encounter()
 		stats.special_effects["legendary"] = effects
 		if stats.derivation_base != null:
@@ -2104,3 +2359,575 @@ func _eligible_legendary_rewards(pool: Array[GearItem], excluded_legendary_ids: 
 				seen_ids[item.id] = true
 			result.append(item)
 	return result
+
+
+## Phase 7 foundation transition APIs. Later tasks wire their UI and gameplay.
+func next_adventure_action_id() -> String:
+	return "%s/action/%d" % [phase7.run_id, phase7.next_action]
+
+func adventure_resume_destination() -> String:
+	if phase7.status != "alive" or run_phase == RunPhase.RUN_ENDED: return "ended"
+	if not phase7.result.is_empty() or run_phase == RunPhase.RESULT: return "result"
+	if not phase7.expedition.is_empty(): return "expedition"
+	return "town"
+
+func reserve_adventure_offer(offer_id: String, revision: int, action_id: String) -> bool:
+	if ghit_introduction_pending: return false
+	if not phase7.tutorial_completed or not phase7.expedition.is_empty() or phase7.status != "alive": return false
+	var found := false
+	for offer in pending_contract_offers:
+		if SaveSystem._contract_key(offer) == offer_id: found = true
+	if not found: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.phase7.reserved_offer_id = offer_id
+	var success := SaveSystem.commit_candidate(self, candidate, revision, action_id)
+	candidate.free()
+	return success
+
+## Accept an exact offer and starting encounter as a single persisted transition.
+## Preview selection never writes a reservation or mutates the route resources.
+func accept_adventure_offer(offer_id: String, route_id: String, revision: int, action_id: String) -> bool:
+	if ghit_introduction_pending or not can_visit_town() or not phase7.tutorial_completed or phase7.status != "alive": return false
+	if has_pending_reward_choice() or not phase7.result.is_empty() or run_phase == RunPhase.RESULT: return false
+	if revision != phase7.revision or action_id != next_adventure_action_id(): return false
+	var offer := pending_contract_offer_by_id(offer_id)
+	if offer == null or offer.offer_node == null: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.phase7.reserved_offer_id = offer_id
+	candidate.active_contract = candidate.pending_contract_offer_by_id(offer_id)
+	candidate.current_route_node = candidate.active_contract.offer_node
+	candidate.run_phase = RunPhase.CONTRACT_ROUTE
+	var selected: ContractRouteNode
+	for node in candidate.current_route_node.next_nodes:
+		if node.id == route_id: selected = node
+	if selected == null or not candidate._apply_contract_route_entry(selected):
+		candidate.free()
+		return false
+	var expedition_id := Phase7AdventureState.allocate(candidate.phase7, "expedition")
+	candidate.phase7.expedition = Phase7AdventureState.expedition_record(expedition_id, "contract", offer_id)
+	candidate.phase7.expedition.entered_encounter = selected.id
+	candidate.phase7.expedition.branches[""] = selected.id
+	candidate.phase7.location = "expedition"
+	var success := SaveSystem.commit_candidate(self, candidate, revision, action_id)
+	candidate.free()
+	return success
+
+
+func depart_adventure(kind: String, revision: int, action_id: String) -> bool:
+	if ghit_introduction_pending: return false
+	if phase7.status != "alive" or not phase7.expedition.is_empty() or kind not in ["tutorial", "contract"]: return false
+	if kind == "tutorial" and phase7.tutorial_completed: return false
+	if has_pending_reward_choice() or not phase7.result.is_empty() or run_phase == RunPhase.RESULT: return false
+	if kind == "contract" and (not phase7.tutorial_completed or phase7.reserved_offer_id == ""): return false
+	if kind == "contract":
+		var found := false
+		for offer in pending_contract_offers:
+			if SaveSystem._contract_key(offer) == phase7.reserved_offer_id: found = true
+		if not found: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	var expedition_id := Phase7AdventureState.allocate(candidate.phase7, "expedition")
+	candidate.phase7.expedition = Phase7AdventureState.expedition_record(expedition_id, kind, candidate.phase7.reserved_offer_id if kind == "contract" else "")
+	candidate.phase7.location = "expedition"
+	if kind == "contract":
+		candidate.active_contract = candidate.pending_contract_offer_by_id(candidate.phase7.reserved_offer_id)
+		candidate.current_route_node = candidate.active_contract.offer_node
+		candidate.run_phase = RunPhase.CONTRACT_ROUTE
+	else:
+		candidate.active_contract = null
+		candidate.current_route_node = null
+	var success := SaveSystem.commit_candidate(self, candidate, revision, action_id)
+	candidate.free()
+	return success
+
+
+func _detach_catalog_gear(item: GearItem) -> GearItem:
+	if item == null or item.resource_path == "": return item
+	var owned := item.duplicate(true) as GearItem
+	owned.set_meta("save_source_path", item.resource_path)
+	return owned
+
+func _detach_catalog_gear_list(items: Array[GearItem]) -> Array[GearItem]:
+	var owned: Array[GearItem] = []
+	for item in items: owned.append(_detach_catalog_gear(item))
+	return owned
+
+
+## T3 town entrypoints. All economic writes happen on detached candidates.
+func can_visit_town() -> bool:
+	return not is_test_mode and adventure_resume_destination() == "town" and not has_pending_reward_choice()
+
+const DOJO_RESPEC_BASE_GOLD := 50
+
+func dojo_respec_fee() -> int:
+	var count: int = phase7.paid_respec_count
+	# At 58 doublings the exact fee exceeds the maximum signed wallet value.
+	return DOJO_RESPEC_BASE_GOLD << count if count < 58 else -1
+
+
+func dojo_respec_block_reason() -> String:
+	if not can_visit_town() or phase7.location != "town" or run_phase == RunPhase.FIGHTING:
+		return "Return to town to respec."
+	if not phase7.tutorial_completed:
+		return "Finish the tutorial to unlock paid respecs. Tutorial refunds are free in Talents."
+	if ranked_build == null or ranked_build.points_spent() == 0:
+		return "Allocate talent points before requesting a respec."
+	var fee := dojo_respec_fee()
+	if fee < 0 or gold < fee:
+		return "You need more gold for this respec."
+	return ""
+
+
+func commit_dojo_respec(destination: String, fee: int, revision: int, action_id: String) -> bool:
+	if destination != "Weapon Master" or revision != phase7.revision or action_id != next_adventure_action_id() or fee != dojo_respec_fee():
+		SaveSystem.last_error = "This respec offer is no longer current."
+		return false
+	SaveSystem.last_error = dojo_respec_block_reason()
+	if SaveSystem.last_error != "": return false
+	var candidate = SaveSystem.detached_candidate(self)
+	if not candidate._finish_rank_edit(candidate.ranked_build.refund_all(true)):
+		SaveSystem.last_error = candidate.last_build_error
+		candidate.free()
+		return false
+	candidate.gold -= fee
+	candidate.phase7.paid_respec_count += 1
+	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
+	candidate.free()
+	return committed
+
+
+const DOJO_TARGET_RULES := preload("res://scripts/systems/training_target_rules.gd")
+
+func can_enter_dojo_training() -> bool:
+	return can_visit_town() and phase7.location == "town" and not introduction_pending and not ghit_introduction_pending and ranked_build != null and run_phase != RunPhase.FIGHTING
+
+
+func resolve_dojo_training(defenses: Dictionary, seconds: int, seed: int, revision: int, action_id: String) -> Dictionary:
+	if not can_enter_dojo_training() or revision != phase7.revision or action_id != next_adventure_action_id():
+		return {"error": "This training attempt is no longer available."}
+	if seconds < DOJO_TARGET_RULES.MIN_SECONDS or seconds > DOJO_TARGET_RULES.MAX_SECONDS or rotation.is_empty():
+		return {"error": "Choose a legal duration and at least one skill."}
+	var target := DOJO_TARGET_RULES.make_dummy(defenses)
+	if target == null:
+		return {"error": "The dummy defenses are outside the training limits."}
+	# When blessings ship, apply active effects here without spending charges.
+	# This resolves directly from the build and never attaches expedition potions.
+	var stats := current_player_stats()
+	var result := CombatResolver.resolve(rotation, stats, target, seconds * 1000, seed)
+	if not result.is_valid or result.gold_stolen < 0 or result.gold_stolen > 9223372036854775807 - gold:
+		return {"error": "Could not resolve this training attempt."}
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.gold += result.gold_stolen
+	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
+	candidate.free()
+	if not committed:
+		return {"error": SaveSystem.last_error}
+	return {"result": result, "target": target, "stats": stats}
+
+
+func initialize_town_shop() -> bool:
+	if not can_visit_town(): return false
+	if town_services.initialized: return true
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.shop_offers = candidate._generate_tavern_shop_offers(candidate.shop_round_index, false)
+	candidate._record_town_shop_slots()
+	candidate._generate_town_potions()
+	candidate._generate_town_upgrades()
+	candidate.town_services.initialized = true
+	return _commit_town_candidate(candidate)
+
+func _generate_town_potions() -> void:
+	town_potion_offers = POTION_CATALOG.generate(adventure_seed, shop_round_index, phase7.run_id, UPGRADE_CATALOG.potion_count(town_services))
+
+func _generate_town_upgrades() -> void:
+	town_upgrade_offers = UPGRADE_CATALOG.generate(adventure_seed, shop_round_index, phase7.run_id, town_services)
+
+func _record_town_shop_slots() -> void:
+	Phase7AdventureState.prepare_items(self)
+	town_shop_slots = []
+	for item in shop_offers:
+		town_shop_slots.append(_town_gear_slot(item, town_shop_slots.size()))
+
+func _town_gear_slot(item: GearItem, index: int) -> Dictionary:
+	return {"offer_id": "%s/gear/%d/%d/%d" % [phase7.run_id, shop_round_index, shop_reroll_count, index], "instance_id": item.instance_id, "name": item.display_name, "sold": false}
+
+## Detached-candidate helper for T4's atomic level purchase. Never refresh old slots.
+func append_town_stock_capacity() -> bool:
+	var gear_count: int = UPGRADE_CATALOG.gear_count(town_services)
+	var potion_count: int = UPGRADE_CATALOG.potion_count(town_services)
+	if town_shop_slots.size() > gear_count or town_potion_offers.size() > potion_count: return false
+	if town_shop_slots.size() < gear_count:
+		var generated := _generate_tavern_shop_offers(shop_round_index, shop_reroll_count)
+		for index in range(town_shop_slots.size(), gear_count):
+			var item := generated[index]
+			item.instance_id = Phase7AdventureState.allocate(phase7, "instance")
+			shop_offers.append(item)
+			town_shop_slots.append(_town_gear_slot(item, index))
+		Phase7AdventureState.prepare_items(self)
+	if town_potion_offers.size() < potion_count:
+		town_potion_offers = POTION_CATALOG.generate(adventure_seed, shop_round_index, phase7.run_id, potion_count, town_potion_offers)
+	return true
+
+func backpack_capacity() -> int:
+	return INVENTORY_CAPACITY if is_test_mode else UPGRADE_CATALOG.backpack_capacity(town_services)
+
+func relic_purchase_error(offer: Dictionary) -> String:
+	if not UPGRADE_CATALOG.RELICS.has(offer.get("id", "")): return "This relic is unavailable."
+	if offer.get("sold", true): return "This relic is sold out."
+	if offer.level != town_services.levels[offer.id] + 1 or offer.level > UPGRADE_CATALOG.LIMITS[offer.id]: return "This relic has changed."
+	if offer.id == "restore_life" and phase7.lives >= phase7.max_lives: return "Your lives are already full."
+	if offer.id == "maximum_lives" and phase7.max_lives >= 5: return "Maximum life capacity reached."
+	if gold < UPGRADE_CATALOG.price(offer.id, offer.level): return "Not enough gold."
+	return ""
+
+func town_relic_transaction(id: String, expected_revision: int) -> bool:
+	SaveSystem.last_error = ""
+	if is_test_mode or phase7.lives <= 0 or not can_visit_town() or not town_services.initialized or expected_revision != phase7.revision:
+		SaveSystem.last_error = "Relic purchases are unavailable or this offer has changed."
+		return false
+	var candidate = SaveSystem.detached_candidate(self)
+	var changed := false
+	for offer in candidate.town_upgrade_offers:
+		if offer.offer_id != id: continue
+		SaveSystem.last_error = candidate.relic_purchase_error(offer)
+		if SaveSystem.last_error != "": break
+		candidate.gold -= UPGRADE_CATALOG.price(offer.id, offer.level)
+		candidate.town_services.levels[offer.id] = offer.level
+		offer.sold = true
+		if offer.id == "maximum_lives":
+			candidate.phase7.max_lives += 1
+			candidate.phase7.lives += 1
+		elif offer.id == "restore_life": candidate.phase7.lives += 1
+		if offer.id not in ["maximum_lives", "restore_life"]: candidate.relic_purchase_order.erase(offer.id)
+		if not candidate.relic_purchase_order.has(offer.id): candidate.relic_purchase_order.append(offer.id)
+		candidate.shop_reroll_cost = UPGRADE_CATALOG.reroll_price(candidate.town_services, candidate.shop_reroll_count)
+		changed = candidate.append_town_stock_capacity()
+		break
+	if not changed:
+		candidate.free()
+		if SaveSystem.last_error == "": SaveSystem.last_error = "That relic is no longer available."
+		return false
+	return _commit_town_candidate(candidate)
+
+func potion_capacity() -> int:
+	return UPGRADE_CATALOG.potion_capacity(town_services)
+
+func potion_purchase_price(potion: Dictionary) -> int:
+	return maxi(1, int(floor(POTION_CATALOG.base_price(potion) * maxf(0.0, 1.0 - current_shop_discount()))))
+
+func potion_sell_value(potion: Dictionary) -> int:
+	return int(floor(POTION_CATALOG.base_price(potion) * 0.5))
+
+func potion_purchase_error(offer: Dictionary) -> String:
+	if offer.get("sold", true): return "This potion is sold out."
+	if carried_potions.size() >= potion_capacity(): return "Potion Belt is full. Sell a carried potion to make room."
+	if gold < potion_purchase_price(offer): return "Not enough gold."
+	return ""
+
+func town_potion_transaction(operation: String, id: String, expected_revision: int) -> bool:
+	SaveSystem.last_error = ""
+	if is_test_mode or not can_visit_town() or not town_services.initialized or expected_revision != phase7.revision:
+		SaveSystem.last_error = "Potion trading is unavailable or this offer has changed."
+		return false
+	var candidate = SaveSystem.detached_candidate(self)
+	var changed := false
+	if operation == "buy":
+		for offer in candidate.town_potion_offers:
+			if offer.offer_id != id: continue
+			SaveSystem.last_error = candidate.potion_purchase_error(offer)
+			if SaveSystem.last_error != "": break
+			candidate.gold -= candidate.potion_purchase_price(offer)
+			candidate.carried_potions.append({"instance_id": Phase7AdventureState.allocate(candidate.phase7, "instance"), "id": offer.id, "rarity": offer.rarity})
+			offer.sold = true
+			changed = true
+			break
+	elif operation == "sell":
+		for potion in candidate.carried_potions:
+			if potion.instance_id != id: continue
+			candidate.gold += candidate.potion_sell_value(potion)
+			candidate.carried_potions.erase(potion)
+			changed = true
+			break
+	if not changed:
+		candidate.free()
+		if SaveSystem.last_error == "": SaveSystem.last_error = "That potion is no longer available."
+		return false
+	return _commit_town_candidate(candidate)
+
+func town_shop_transaction(operation: String, item_id: String = "", expected_revision: int = -1) -> bool:
+	if expected_revision >= 0 and phase7.revision != expected_revision: return false
+	if not can_visit_town() or town_shop_slots.is_empty(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	var changed := false
+	match operation:
+		"buy":
+			for item in candidate.shop_offers:
+				if item.instance_id != item_id: continue
+				candidate.shop_round_pending = true
+				changed = candidate.buy_shop_offer(item)
+				candidate.shop_round_pending = false
+				if changed:
+					for slot in candidate.town_shop_slots:
+						if slot.instance_id == item_id: slot.sold = true
+				break
+		"sell":
+			for item in candidate.inventory:
+				if item.instance_id == item_id:
+					changed = candidate.sell_inventory_item(item)
+					break
+			if not changed:
+				for item in candidate.equipped_gear():
+					if item.instance_id == item_id:
+						changed = candidate.sell_equipped_item(item.slot)
+						break
+		"reroll":
+			candidate.shop_round_pending = true
+			changed = candidate.reroll_shop_offers()
+			candidate.shop_round_pending = false
+			if changed: candidate._record_town_shop_slots()
+	if not changed:
+		candidate.free()
+		return false
+	return _commit_town_candidate(candidate)
+
+func _commit_town_candidate(candidate, notify_build_change: bool = true) -> bool:
+	var success := SaveSystem.commit_candidate(self, candidate, phase7.revision, next_adventure_action_id(), notify_build_change)
+	candidate.free()
+	return success
+
+## Transitional completion bridge only: T4/T5 own final reward and offer rules.
+## Called after reward deposits and gear decisions, never while rewards are owed.
+func complete_expedition_to_town() -> bool:
+	if is_test_mode or phase7.expedition.is_empty() or run_phase != RunPhase.RESULT or not last_fight_won or not has_claimed_current_reward() or has_pending_reward_choice(): return false
+	var kind: String = phase7.expedition.kind
+	if kind not in ["tutorial", "contract"]: return false
+	if kind == "tutorial" and not is_last_tavern_reward(): return false
+	if kind == "contract" and not _is_terminal_contract_victory_pending(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	if kind == "tutorial":
+		candidate.phase7.tutorial_completed = true
+		candidate.ghit_introduction_pending = true
+		if not candidate.start_generated_contract_loop_offer():
+			candidate.free()
+			return false
+	else:
+		candidate._record_contract_clear()
+		var completed: bool = candidate._complete_contract_and_offer_next()
+		if not completed and candidate.run_outcome != RunOutcome.ALL_BOSSES_DEFEATED:
+			candidate.free()
+			return false
+		candidate.shop_round_index += 1
+		candidate.shop_reroll_used = false
+		candidate.shop_reroll_count = 0
+		candidate.shop_reroll_cost = UPGRADE_CATALOG.reroll_price(candidate.town_services, 0)
+		candidate.shop_offers = candidate._generate_tavern_shop_offers(candidate.shop_round_index, false)
+		candidate._record_town_shop_slots()
+		candidate._generate_town_potions()
+		candidate._generate_town_upgrades()
+	candidate.phase7.expedition = {}
+	candidate.phase7.result = {}
+	candidate.phase7.reserved_offer_id = ""
+	candidate.phase7.location = "ended" if candidate.run_phase == RunPhase.RUN_ENDED else "town"
+	candidate.phase7.status = "completed" if candidate.run_phase == RunPhase.RUN_ENDED else "alive"
+	candidate.last_fight_won = false
+	# Offers are town-owned until explicit Road departure.
+	candidate.active_contract = null
+	candidate.current_route_node = null
+	candidate.set_locked(false)
+	return _commit_town_candidate(candidate)
+
+
+## T2 saved the old presenter before town was wired. Normalize only on explicit
+## Resume, preserving its exact encounter, reward, offers, and partial stock.
+func prepare_adventure_navigation() -> bool:
+	if is_test_mode or not phase7.expedition.is_empty() or phase7.status != "alive" or run_phase == RunPhase.RUN_ENDED: return true
+	var legacy_offer := run_phase == RunPhase.CONTRACT_OFFER and not pending_contract_offers.is_empty()
+	var legacy_progress := run_phase in [RunPhase.FIGHTING, RunPhase.RESULT, RunPhase.CONTRACT_ROUTE] or current_encounter_index > 0 or tavern_map_choice_made
+	if not legacy_offer and not legacy_progress: return true
+	# A T3 town with materialized stock and completed tutorial is already normalized.
+	if phase7.tutorial_completed and active_contract == null and run_phase == RunPhase.CONTRACT_OFFER: return true
+	var candidate = SaveSystem.detached_candidate(self)
+	if legacy_offer and not has_pending_reward_choice():
+		candidate.phase7.tutorial_completed = true
+		candidate.phase7.location = "town"
+		candidate.active_contract = null
+		candidate.current_route_node = null
+		candidate.last_fight_won = false
+	else:
+		var kind := "contract" if active_contract != null else "tutorial"
+		var offer_id: String = contract_offer_key(active_contract) if kind == "contract" else ""
+		if kind == "contract":
+			candidate.phase7.tutorial_completed = true
+			candidate.phase7.reserved_offer_id = offer_id
+		var id := Phase7AdventureState.allocate(candidate.phase7, "expedition")
+		candidate.phase7.expedition = Phase7AdventureState.expedition_record(id, kind, offer_id)
+		candidate.phase7.location = "expedition"
+	# The former automatic shop is now town stock; no reroll or re-grant.
+	candidate.shop_round_pending = false
+	if candidate.town_shop_slots.is_empty() and not candidate.shop_offers.is_empty(): candidate._record_town_shop_slots()
+	return _commit_town_candidate(candidate)
+
+
+## Presentation acknowledgement uses the same detached commit as town actions.
+func acknowledge_introduction() -> bool:
+	if not introduction_pending or not can_visit_town(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.introduction_pending = false
+	return _commit_town_candidate(candidate)
+
+
+## First Tavern story Proceed must publish its encounter choice only after save.
+func commit_first_tavern_encounter() -> bool:
+	if is_test_mode or current_encounter_index != 0 or not needs_tavern_map_choice() or phase7.expedition.get("kind", "") != "tutorial": return false
+	var candidate = SaveSystem.detached_candidate(self)
+	if not candidate._apply_tavern_encounter_entry():
+		candidate.free()
+		return false
+	return _commit_town_candidate(candidate)
+
+
+func advance_shop_introduction(expected_beat: int) -> bool:
+	if not can_visit_town() or shop_intro_beat != expected_beat or expected_beat not in [0, 1]: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.shop_intro_beat += 1
+	return _commit_town_candidate(candidate)
+
+func advance_alchemist_introduction(expected_beat: int) -> bool:
+	if not can_visit_town() or alchemist_intro_beat != expected_beat or expected_beat not in [0, 1, 2]: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.alchemist_intro_beat += 1
+	return _commit_town_candidate(candidate)
+
+func advance_blacksmith_introduction(expected_beat: int) -> bool:
+	if not can_visit_town() or blacksmith_intro_beat != expected_beat or expected_beat not in [0, 1, 2]: return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.blacksmith_intro_beat += 1
+	return _commit_town_candidate(candidate)
+
+func advance_dojo_introduction(expected_beat: int) -> bool:
+	if not can_enter_dojo_training() or dojo_intro_beat != expected_beat or dojo_intro_beat >= DOJO_INTRO_COMPLETE:
+		return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.dojo_intro_beat += 1
+	return _commit_town_candidate(candidate)
+
+
+## Acknowledge the broker story without reserving, rerolling or departing.
+func acknowledge_ghit_introduction() -> bool:
+	if not ghit_introduction_pending or not can_visit_town(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.ghit_introduction_pending = false
+	return _commit_town_candidate(candidate)
+
+
+## Route checkpoints advance only after all rewards from the won encounter settle.
+func _record_contract_clear() -> void:
+	if is_test_mode or phase7.expedition.get("kind", "") != "contract" or current_route_node == null: return
+	if not phase7.expedition.cleared_nodes.has(current_route_node.id): phase7.expedition.cleared_nodes.append(current_route_node.id)
+	phase7.expedition.withdrawal_covered = false
+	phase7.expedition.last_cleared_node = current_route_node.id
+	phase7.expedition.entered_encounter = ""
+	phase7.result = {}
+	phase7.location = "expedition"
+
+
+## T6 owns paid withdrawal/coverage. Until then no post-entry exit is free.
+func contract_abandonment_reason() -> String:
+	if is_test_mode or phase7.expedition.get("kind", "") != "contract": return "Only an active contract can be abandoned here."
+	if active_contract == null or current_route_node == null: return "The current contract is unavailable."
+	if pending_contract_offers.size() <= 1: return "This is the final remaining contract. Complete it or reach the end of this Adventure."
+	if run_phase != RunPhase.CONTRACT_ROUTE or has_pending_reward_choice() or not phase7.result.is_empty(): return "Settle the current encounter before leaving its map."
+	return ""
+
+
+func abandon_contract_to_town(expected_revision: int = -1, expedition_id: String = "") -> bool:
+	if expected_revision >= 0 and phase7.revision != expected_revision: return false
+	if expedition_id != "" and phase7.expedition.get("id", "") != expedition_id: return false
+	if contract_abandonment_reason() != "": return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.applied_fight_potions.clear()
+	var offer_id: String = candidate.phase7.expedition.offer_id
+	var abandoned: ContractDef = candidate.pending_contract_offer_by_id(offer_id)
+	if abandoned == null:
+		candidate.free()
+		return false
+	if candidate.contract_abandonment_cost() > 0:
+		candidate._spend_global_life("Map abandonment")
+		if candidate.phase7.lives == 0: return _commit_town_candidate(candidate)
+	candidate.pending_contract_offers.erase(abandoned)
+	candidate.phase7.expedition = {}
+	candidate.phase7.result = {}
+	candidate.phase7.reserved_offer_id = ""
+	candidate.phase7.location = "town"
+	candidate.active_contract = null
+	candidate.current_route_node = null
+	candidate.claimed_route_reward_ids.clear()
+	candidate.run_phase = RunPhase.CONTRACT_OFFER
+	candidate.run_outcome = RunOutcome.NONE
+	candidate.last_fight_won = false
+	candidate.set_locked(false)
+	return _commit_town_candidate(candidate)
+
+
+## Global costs publish together with their navigation, never before a save.
+func _spend_global_life(cause: String) -> void:
+	phase7.lives = maxi(0, phase7.lives - 1)
+	if phase7.lives == 0:
+		phase7.status = "failed"
+		phase7.location = "ended"
+		phase7.cause = cause
+		run_phase = RunPhase.RUN_ENDED
+		run_outcome = RunOutcome.ADVENTURE_RESTART_REQUIRED
+		set_locked(false)
+
+func contract_abandonment_cost() -> int:
+	if phase7.expedition.is_empty() or phase7.expedition.withdrawal_covered: return 0
+	# Old supported saves can lack checkpoint values; the graph pointer and
+	# claimed receipts remain authoritative evidence of encounter progress.
+	return 1 if current_route_node != active_contract.offer_node or not claimed_route_reward_ids.is_empty() or not phase7.expedition.cleared_nodes.is_empty() or phase7.expedition.last_cleared_node != "" or phase7.expedition.entered_encounter != "" else 0
+
+func can_flee_encounter() -> bool:
+	return not is_test_mode and phase7.status == "alive" and not phase7.expedition.is_empty() and not has_pending_reward_choice() and ((run_phase == RunPhase.PLANNING and (is_contract_fight_active() or tavern_map_choice_made)) or can_retry_current_encounter())
+
+func flee_encounter(expected_revision: int = -1, expedition_id: String = "") -> bool:
+	if (expected_revision >= 0 and expected_revision != phase7.revision) or (expedition_id != "" and expedition_id != phase7.expedition.get("id", "")) or not can_flee_encounter(): return false
+	var candidate = SaveSystem.detached_candidate(self)
+	candidate.applied_fight_potions.clear()
+	candidate._spend_global_life("Encounter withdrawal")
+	if candidate.phase7.lives == 0: return _commit_town_candidate(candidate)
+	if candidate.is_contract_fight_active():
+		# The current uncleared node is the only commitment reopened. Earlier
+		# branches remain closed because navigation starts at its predecessor.
+		var predecessor: ContractRouteNode
+		var nodes := SaveSystem._collect_route_nodes(candidate.active_contract.offer_node)
+		for node in nodes:
+			if node.id == candidate.phase7.expedition.last_cleared_node and node.next_nodes.has(candidate.current_route_node): predecessor = node
+		if predecessor == null:
+			# Legacy checkpoints may be empty. Reward receipts are ordered by
+			# actual clear, so a shortcut parent cannot reopen an older branch.
+			var receipts: Array = candidate.claimed_route_reward_ids.duplicate()
+			receipts.reverse()
+			for id in receipts:
+				for node in nodes:
+					if node.id == id and node.next_nodes.has(candidate.current_route_node):
+						predecessor = node
+						break
+				if predecessor != null: break
+		if predecessor == null and candidate.active_contract.offer_node.next_nodes.has(candidate.current_route_node): predecessor = candidate.active_contract.offer_node
+		if predecessor == null:
+			candidate.free()
+			return false
+		candidate.phase7.expedition.branches.erase("" if predecessor == candidate.active_contract.offer_node else predecessor.id)
+		candidate.current_route_node = predecessor
+		candidate.phase7.expedition.last_cleared_node = "" if predecessor == candidate.active_contract.offer_node else predecessor.id
+		candidate.run_phase = RunPhase.CONTRACT_ROUTE
+	else:
+		candidate.tavern_map_choice_made = false
+		candidate.run_phase = RunPhase.PLANNING
+	candidate.phase7.result = {}
+	candidate.phase7.expedition.entered_encounter = ""
+	candidate.phase7.expedition.withdrawal_covered = true
+	candidate.phase7.location = "expedition"
+	candidate.run_outcome = RunOutcome.NONE
+	candidate.last_fight_won = false
+	candidate.set_locked(false)
+	return _commit_town_candidate(candidate)

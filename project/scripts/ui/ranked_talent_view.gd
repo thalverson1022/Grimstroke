@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## Shared ranked allocation view. Transactions stay in the state/model.
 var state
+var destination_presentation := false
 var feedback := ""
 var pending := false
 var focus_key := ""
@@ -63,12 +64,68 @@ func friendly(text: String) -> String:
 func practice() -> bool:
 	return state is TrainingRoomState
 
+func draft_host():
+	var owner := get_parent()
+	while owner != null:
+		if owner.has_method("is_talent_draft_active") and owner.is_talent_draft_active(): return owner
+		owner = owner.get_parent()
+	return null
+
 func edit_block() -> String:
+	var draft = draft_host()
+	if draft != null: return draft.draft_edit_block()
 	if practice():
 		return "Finish or skip playback before editing." if state.allocation_locked else ""
 	if state.run_phase not in [state.RunPhase.PLANNING, state.RunPhase.CONTRACT_ROUTE, state.RunPhase.CONTRACT_OFFER]:
 		return "Talent editing is available during planning."
 	return ""
+
+func secondary_block() -> String:
+	var draft = draft_host()
+	if draft != null:
+		var blocked: String = draft.draft_edit_block()
+		if blocked != "": return blocked
+	if practice() or state.is_test_mode: return edit_block()
+	if not state.needs_secondary_subclass_choice(): return "Secondary selection is unavailable."
+	var owner := get_parent()
+	while owner != null:
+		if owner.get("_playback_active") == true: return "Finish or skip playback before editing."
+		owner = owner.get_parent()
+	return ""
+
+func request_secondary(choice: SubclassTree) -> void:
+	if secondary_block() != "": return
+	if practice() or state.is_test_mode:
+		apply_secondary(choice)
+		return
+	if get_node_or_null("SecondaryChoiceConfirmation") != null: return
+	var dialog := preload("res://scripts/ui/compact_confirmation.gd").new()
+	dialog.name = "SecondaryChoiceConfirmation"
+	dialog.title = "Choose secondary subclass"
+	dialog.dialog_text = "This choice cannot be undone, so choose wisely"
+	dialog.ok_button_text = "Accept"
+	dialog.cancel_button_text = "Cancel"
+	dialog.confirmed.connect(func():
+		# Recheck after the modal: playback, navigation, or a prior claim may
+		# have changed eligibility while the confirmation was open.
+		if secondary_block() == "": apply_secondary(choice)
+	)
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible: dialog.queue_free()
+	)
+	add_child(dialog)
+	dialog.popup_compact()
+
+func apply_secondary(choice: SubclassTree) -> void:
+	var ok := false
+	var host := get_parent()
+	while host != null and not host.has_method("choose_secondary_tree_from_talents"):
+		host = host.get_parent()
+	if practice(): ok = state.set_secondary_tree(choice)
+	elif host != null: ok = host.choose_secondary_tree_from_talents(choice)
+	else: ok = state.choose_secondary_tree(choice)
+	feedback = "Secondary selected." if ok else friendly(state.last_build_error)
+	schedule_refresh()
 
 func refresh() -> void:
 	pending = false
@@ -105,15 +162,16 @@ func refresh() -> void:
 	var trees := HBoxContainer.new()
 	trees.name = "TreesSideBySide"
 	trees.add_theme_constant_override("separation", 16)
+	trees.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_child(trees)
 	build_tree(model.primary_tree(), trees, "Primary")
 	build_tree(model.secondary_tree(), trees, "Secondary")
 	var restriction := edit_block()
 	if restriction == "" and not practice() and not state.can_respec():
-		restriction = "Refunds are available during Tavern planning and between contracts. Purchases remain available during planning."
+		restriction = "Confirmed ranks require a full respec at The Dojo after the tutorial. Unspent points remain free to allocate."
 	var reset_notice := label(restriction, self, 16)
 	reset_notice.name = "ResetPointsNotice"
-	reset_notice.visible = restriction != ""
+	reset_notice.visible = not destination_presentation and restriction != ""
 	if actions.has(focus_key):
 		actions[focus_key].grab_focus.call_deferred()
 
@@ -280,7 +338,15 @@ func build_tree(tree: SubclassTree, parent: Container, role: String) -> void:
 	var panel_style := CardStyle.make_stylebox(12)
 	panel_style.bg_color = Color("100d09")
 	panel.add_theme_stylebox_override("panel", panel_style)
-	parent.add_child(panel)
+	if destination_presentation:
+		panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		var half := CenterContainer.new()
+		half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		parent.add_child(half)
+		half.add_child(panel)
+	else:
+		parent.add_child(panel)
 	var column := VBoxContainer.new()
 	column.name = "TreeColumn_" + (tree.id.replace(".", "_") if tree != null else role.to_lower())
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -294,7 +360,7 @@ func build_tree(tree: SubclassTree, parent: Container, role: String) -> void:
 			centered_label("Choose a secondary subclass", column, 16)
 			return
 		centered_label("Second Subclass" if role == "Secondary" else "Primary Subclass", column, 28)
-		centered_label(("Choose one of your earned subclass offers." if practice() or state.needs_secondary_subclass_choice() else "Complete your first contract to unlock a second subclass.") if role == "Secondary" else "Choose a primary tree to begin.", column, 16)
+		centered_label(("Choose one of your earned subclass offers. This choice is permanent for this Adventure." if not practice() and not state.is_test_mode and state.needs_secondary_subclass_choice() else "Choose one of your earned subclass offers." if practice() or state.needs_secondary_subclass_choice() else "Complete your first contract to unlock a second subclass.") if role == "Secondary" else "Choose a primary tree to begin.", column, 16)
 		if role == "Secondary" and state.needs_secondary_subclass_choice() and model.primary_tree() != null:
 			for choice in state.secondary_subclass_choices():
 				if choice == model.primary_tree(): continue
@@ -310,20 +376,21 @@ func build_tree(tree: SubclassTree, parent: Container, role: String) -> void:
 				centered_label(bonus_summary(choice, false), details, 16)
 				var choose := Button.new()
 				choose.text = "Choose"
-				choose.tooltip_text = "Choose " + choice.display_name + " as your secondary tree."
-				choose.disabled = edit_block() != ""
+				choose.tooltip_text = secondary_block() if secondary_block() != "" else "Choose " + choice.display_name + " as your secondary tree."
+				choose.disabled = secondary_block() != ""
 				actions["secondary:" + choice.id] = choose
 				choose.pressed.connect(func():
-					var ok: bool = state.set_secondary_tree(choice) if practice() else state.choose_secondary_tree(choice)
-					feedback = "Secondary selected." if ok else friendly(state.last_build_error)
-					schedule_refresh()
+					request_secondary(choice)
 				)
 				details.add_child(choose)
 		return
 	var backdrop:=preload("res://scripts/ui/talent_tree_backdrop.gd").new()
 	backdrop.tree_id=tree.id
-	panel.add_child(backdrop)
-	panel.move_child(backdrop,0)
+	if not destination_presentation:
+		panel.add_child(backdrop)
+		panel.move_child(backdrop,0)
+	else:
+		backdrop.free()
 	var header := VBoxContainer.new()
 	header.custom_minimum_size.y = 102
 	header.add_theme_constant_override("separation", 2)
@@ -434,11 +501,11 @@ func build_tree(tree: SubclassTree, parent: Container, role: String) -> void:
 	var key := "reset:" + tree.id
 	reset.set_meta("action_key", key)
 	actions[key] = reset
-	reset.disabled = edit_block() != "" or (not practice() and not state.can_respec())
-	reset.tooltip_text = "Reset points in " + tree.display_name + " only."
+	reset.disabled = edit_block() != "" or (draft_host() == null and not practice() and not state.can_respec())
+	reset.tooltip_text = ("Reset only new points in " if draft_host() != null and not draft_host().tutorial_refunds_allowed() else "Reset points in ") + tree.display_name + "."
 	reset.pressed.connect(func():
 		focus_key = key
-		feedback = "Allocation updated." if state.refund_tree_talents(tree.id) else friendly(state.last_build_error)
+		feedback = "Allocation updated." if (draft_host().reset_tree_draft(tree.id) if draft_host() != null else state.refund_tree_talents(tree.id)) else friendly(state.last_build_error)
 		schedule_refresh()
 	)
 	column.add_child(reset)
@@ -525,7 +592,9 @@ func reason(talent: Talent, action: String) -> String:
 			return "No unspent points."
 		ok = candidate.buy(talent.id)
 	else:
-		ok = candidate.refund(talent.id, practice() or state.can_respec())
+		if current.rank_of(talent.id) == 0: return "No rank to refund."
+		if draft_host() != null and current.rank_of(talent.id) <= draft_host().draft_floor(talent.id): return "Confirmed ranks can only be changed at The Dojo."
+		ok = candidate.refund(talent.id, draft_host() != null or practice() or state.can_respec())
 	return "" if ok else friendly(candidate.last_error)
 
 func talent_card(talent: Talent, _tree: SubclassTree) -> Button:
@@ -646,7 +715,7 @@ func transact(action: String, id: String, key: String) -> void:
 	if talent != null and reason(talent, action) != "":
 		feedback = ""
 		return
-	var ok: bool = state.refund_all_talents() if action == "reset" else state.select_talent(talent) if action == "buy" else state.deselect_talent(talent)
+	var ok: bool = draft_host().edit_draft(action,id) if draft_host() != null else (state.refund_all_talents() if action == "reset" else state.select_talent(talent) if action == "buy" else state.deselect_talent(talent))
 	if not ok:
 		feedback = ""
 		return

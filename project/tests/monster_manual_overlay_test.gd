@@ -72,9 +72,9 @@ func _initialize() -> void:
 	_require(defeated_section.find_child("BiomeTitle", true, false).text == "Swamp  1/5", "Expected biome title to show defeated progress.")
 
 	var close_button: Button = manual_overlay.find_child("MonsterManualCloseButton", true, false)
-	_require(close_button != null, "Expected manual close button.")
-	close_button.pressed.emit()
-	await process_frame
+	_require(close_button == null, "Expected the top-bar button to replace the manual close button.")
+	manual_button.pressed.emit()
+	await create_timer(0.35).timeout
 	_require(not manual_overlay.visible, "Expected manual overlay to close.")
 
 	print("")

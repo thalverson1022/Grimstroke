@@ -6,7 +6,6 @@ extends RefCounted
 ## with the scenes or resources that own that context.
 
 const ACTION_CHOOSE := "Choose"
-const ACTION_CLOSE_MAP := "Close Map"
 const ACTION_LEAVE_SHOP := "Leave Shop"
 const ACTION_PROCEED := "Proceed"
 const ACTION_RESUME_ADVENTURE := "Resume Adventure"

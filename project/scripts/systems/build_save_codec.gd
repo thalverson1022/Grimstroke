@@ -20,6 +20,14 @@ static func encode(state, registry: BuildContentRegistry) -> Dictionary:
 	}
 
 static func decode(value: Variant, registry: BuildContentRegistry) -> Dictionary:
+	return _decode(value, registry, false)
+
+## SaveSystem alone owns the fresh packaged registry for a synchronous save.
+## Its factory already validated the complete immutable content graph.
+static func _decode_validated_operation(value: Variant, registry: BuildContentRegistry) -> Dictionary:
+	return _decode(value, registry, true)
+
+static func _decode(value: Variant, registry: BuildContentRegistry, registry_validated: bool) -> Dictionary:
 	var fail := {"error": "Invalid build payload."}
 	if typeof(value) != TYPE_DICTIONARY or registry.error != "":
 		return fail
@@ -57,9 +65,10 @@ static func decode(value: Variant, registry: BuildContentRegistry) -> Dictionary
 	var model: RankedBuild
 	var selected: Array[Talent] = []
 	if registry.mode == "ranked":
-		var problem := registry.validate_ranked()
-		if problem != "":
-			return {"error": problem}
+		if not registry_validated:
+			var problem := registry.validate_ranked()
+			if problem != "":
+				return {"error": problem}
 		model = RankedBuild.new()
 		if not model.configure(roles[0] if roles.size() > 0 else null, roles[1] if roles.size() > 1 else null, budget, value.talent_ranks):
 			return {"error": model.last_error}

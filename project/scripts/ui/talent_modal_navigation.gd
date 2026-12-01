@@ -1,4 +1,6 @@
 extends Node
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## Keyboard containment for the two talent modal implementations.
 var modal: Control
 var previous_focus: Control
@@ -32,6 +34,12 @@ func controls() -> Array[Control]:
 		if node is Control and node.is_visible_in_tree() and node.focus_mode == Control.FOCUS_ALL and not (node is BaseButton and node.disabled):
 			if node is Button and node.flat and node.get_parent() == modal: continue
 			result.append(node)
+	var game = get_tree().root.get_node_or_null("GameRoot")
+	if game != null and game._drawer_layer != null:
+		for control in [game._drawer_layer.stats_button, game._drawer_layer.inventory_button]:
+			if control.is_visible_in_tree() and not control.disabled: result.append(control)
+		for control in game._settings_menu_layer.find_children("*", "Button", true, false):
+			if control.is_visible_in_tree() and not control.disabled: result.append(control)
 	return result
 
 func _focus_first() -> void:
@@ -58,6 +66,17 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not modal.is_visible_in_tree() or details.visible: return
+	var game = get_tree().root.get_node_or_null("GameRoot")
+	if game != null and ((game._settings_menu_layer != null and game._settings_menu_layer._overlay.visible) or game._drawer_layer._native_modal()): return
+	var owner_screen = modal.get_parent()
+	# An inspection opened from the persistent menu owns keyboard input until
+	# dismissed; the mounted talent destination must not trap its Tab key.
+	if owner_screen.get("_dismissal_stack") != null:
+		var stack: Array = owner_screen.get("_dismissal_stack")
+		if not stack.is_empty() and stack.back() != modal and is_instance_valid(stack.back()) and stack.back().visible: return
+	if UI_MOTION.active(modal):
+		if event is InputEventKey or event is InputEventAction: get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		keyboard_active = false
 		mark(null)
@@ -66,7 +85,9 @@ func _input(event: InputEvent) -> void:
 	keyboard_active = true
 	var focus := get_viewport().gui_get_focus_owner()
 	if event.keycode == KEY_ESCAPE:
-		modal.hide()
+		if owner_screen.has_method("dismiss_latest_overlay"): owner_screen.dismiss_latest_overlay()
+		elif modal.has_method("close_overlay"): modal.close_overlay()
+		else: UI_MOTION.hide(modal)
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_TAB:
 		var items := controls()

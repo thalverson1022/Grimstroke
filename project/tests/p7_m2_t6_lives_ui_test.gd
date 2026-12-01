@@ -1,0 +1,152 @@
+extends "res://tests/p7_m2_t5_contracts_ui_test.gd"
+
+func run() -> void:
+	check(SaveSystem.save_path != SaveSystem.SAVE_PATH and Phase7AdventureBoundary.paths_valid(), "T6 rendered isolated paths")
+	var game = load("res://scenes/game_root.tscn").instantiate()
+	root.add_child(game)
+	await screen_settled(game)
+	var state = root.get_node("BuildState")
+	for dimensions in [Vector2i(1280,720),Vector2i(960,540)]:
+		await size_to(dimensions)
+		await contracts(game)
+		var combat = await depart_pointer(game)
+		var map = combat._map_overlay
+		await settle()
+		check(combat._flee_button.is_visible_in_tree() and combat._flee_button.text == "Flee", "entered encounter exposes paid flee")
+		fits(combat._flee_button, "Flee button")
+		combat._playback_active = true
+		combat._update_header_status()
+		combat._on_flee_pressed()
+		check(combat._flee_button.visible and combat._flee_button.disabled and combat.get_node_or_null("FleeConfirmation") == null and state.phase7.lives == 3, "playback cannot open flee or debit life")
+		combat._playback_active = false
+		combat._update_header_status()
+		await point_click(combat._flee_button)
+		var dialog = combat.get_node_or_null("FleeConfirmation")
+		check(dialog != null and dialog.visible and "This will cost you 1 life" in dialog.dialog_text, "actual pointer opens explicit life confirmation")
+		await shot("t6_flee_confirm_" + str(dimensions.x))
+		combat._playback_active = true
+		dialog.confirmed.emit()
+		await settle()
+		check(state.phase7.lives == 3 and state.run_phase == state.RunPhase.PLANNING, "already-open flee confirmation cannot debit during playback")
+		combat._playback_active = false
+		combat._update_header_status()
+		await point_click(combat._flee_button)
+		dialog = combat.get_node("FleeConfirmation")
+		SaveSystem.write_fault = func(stage): return stage == "write"
+		dialog.confirmed.emit()
+		await settle()
+		check(state.phase7.lives == 3 and "Withdrawal was not saved" in combat._status_label.text and combat._flee_button.is_visible_in_tree(), "failed flee shows retry with unchanged life")
+		await shot("t6_flee_failed_" + str(dimensions.x))
+		SaveSystem.write_fault = Callable()
+		await point_click(combat._flee_button)
+		combat.get_node("FleeConfirmation").confirmed.emit()
+		await settle()
+		check(map.visible and state.phase7.lives == 2 and state.phase7.expedition.withdrawal_covered, "retry flee returns paid checkpoint map")
+		await point_click(map._map_abandon_button)
+		dialog = combat.get_node("AbandonContractConfirmation")
+		check("No additional life cost" in dialog.dialog_text, "covered map abandonment explicitly free")
+		await shot("t6_covered_exit_" + str(dimensions.x))
+		dialog.canceled.emit()
+		await settle()
+		# Reenter and spend the final life through the actual confirmation.
+		combat._on_contract_route_node_pressed(state.current_route_node.next_nodes[0])
+		state.phase7.lives = 1
+		check(SaveSystem.save_run(state), "save final-life fixture")
+		await settle()
+		combat._update_header_status()
+		await point_click(combat._flee_button)
+		dialog = combat.get_node("FleeConfirmation")
+		check(dialog.dialog_text == "The coward's way out. This will cost you 1 life. Are you sure you want to runaway?", "final life uses requested concise Flee text while preserving zero-life rules")
+		await shot("t6_final_life_" + str(dimensions.x))
+		dialog.confirmed.emit()
+		await settle()
+		check(state.phase7.status == "failed" and state.phase7.lives == 0 and not map.visible and not combat.navigation_capabilities().map, "zero summary replaces map and blocks navigation")
+		check(combat._outcome_restart_button.visible and combat._outcome_title_button.visible and not combat._retry_button.visible and not combat._restart_adventure_button.visible, "single ended summary offers New Adventure and Return to Title without retry")
+		check(combat._flee_button.visible and combat._flee_button.disabled, "ended combat keeps disabled Flee in its permanent row")
+		await shot("t6_ended_" + str(dimensions.x))
+		# The resolved defeat overlay exposes free retry and paid flee together.
+		await contracts(game)
+		combat = await depart_pointer(game)
+		state.rotation.assign(state.unlocked_skills().slice(0,1))
+		state.set_locked(true)
+		var result := CombatResolver.CombatResult.new()
+		result.is_win = false
+		result.duration_ms = state.current_target_duration_ms()
+		var enemy: Monster = state.current_target_monster()
+		check(state.commit_fight_result(result, enemy), "resolved defeat committed before presentation")
+		check(SaveSystem.load_run_result(state).status == "loaded", "loss save reload")
+		game._show_adventure_destination()
+		await screen_settled(game)
+		combat = game._current_screen
+		check(state.phase7.lives == 2 and combat._retry_button.is_visible_in_tree() and combat._flee_button.is_visible_in_tree(), "resumed loss retains visible free Retry and paid Flee")
+		await point_click(combat._flee_button)
+		dialog = combat.get_node("FleeConfirmation")
+		check(dialog.visible and "This will cost you 1 life" in dialog.dialog_text, "resumed-loss Flee is clickable with life confirmation")
+		await shot("t6_resumed_loss_" + str(dimensions.x))
+		dialog.canceled.emit()
+		await settle()
+		combat._show_defeat_banner(result, state.current_target_monster())
+		await settle()
+		check(combat._flee_button.is_visible_in_tree() and not combat._flee_button.disabled and combat._outcome_retry_button.is_visible_in_tree() and "Lives: 2/3" in combat._victory_recap_label.text, "defeat presents live lives, free retry and paid flee")
+		await shot("t6_defeat_" + str(dimensions.x))
+		await point_click(combat._flee_button)
+		dialog = combat.get_node("FleeConfirmation")
+		SaveSystem.write_fault = func(stage): return stage == "write"
+		dialog.confirmed.emit()
+		await settle()
+		check(state.phase7.lives == 2 and state.run_phase == state.RunPhase.RESULT and not combat._status_label.visible and "Withdrawal was not saved" in combat._victory_recap_label.text and combat._flee_button.is_visible_in_tree(), "failed defeat Flee retains result actions with one visible retry message")
+		await shot("t6_defeat_flee_failed_" + str(dimensions.x))
+		SaveSystem.write_fault = Callable()
+		SaveSystem.write_fault = func(stage): return stage == "write"
+		await point_click(combat._outcome_retry_button)
+		await settle()
+		check(state.phase7.lives == 2 and state.run_phase == state.RunPhase.RESULT and "Could not save retry preparation" in combat._victory_recap_label.text, "failed free retry retains result and exposes retry message")
+		await shot("t6_retry_failed_" + str(dimensions.x))
+		SaveSystem.write_fault = Callable()
+		await point_click(combat._outcome_retry_button)
+		await settle()
+		check(state.phase7.lives == 2 and state.run_phase == state.RunPhase.PLANNING and combat._flee_button.is_visible_in_tree(), "pointer retry prepares same encounter without charge")
+		state.rotation.assign(state.unlocked_skills().slice(0,1))
+		state.set_locked(true)
+		result.is_win = true
+		check(state.commit_fight_result(result, state.current_target_monster()) and state.claim_current_reward(), "post retry win settles before paid map exit")
+		if state.has_pending_reward_choice(): check(state.skip_pending_reward_gear(), "settle paid-exit loot")
+		combat._advance_after_reward_or_shop()
+		await settle()
+		map = combat._map_overlay
+		check(map.visible and not map._map_abandon_button.disabled and state.contract_abandonment_cost() == 1, "multi-offer post-win map enables one-life abandonment")
+		await point_click(map._map_abandon_button)
+		dialog = combat.get_node("AbandonContractConfirmation")
+		check("This will cost you 1 life." in dialog.dialog_text, "paid map exit confirms its life cost")
+		await shot("t6_paid_exit_" + str(dimensions.x))
+		dialog.confirmed.emit()
+		await screen_settled(game)
+		check(state.can_visit_town() and state.phase7.lives == 1 and state.pending_contract_offers.size() == 2, "actual paid map exit debits 2 to 1 once and returns town without healing")
+		await fresh_town(game)
+		check(state.depart_adventure("tutorial", state.phase7.revision, state.next_adventure_action_id()) and state.commit_first_tavern_encounter() and state.flee_encounter(), "first tutorial paid flee fixture")
+		check(SaveSystem.load_run_result(state).status == "loaded", "first tutorial map reload")
+		game._show_adventure_destination()
+		await screen_settled(game)
+		combat = game._current_screen
+		check(not combat._map_overlay.visible and combat._tavern_arrival.visible and state.current_encounter_index == 0 and state.phase7.expedition.withdrawal_covered, "first tutorial withdrawal resumes the saved encounter through its frameless planning story")
+		await shot("t6_tutorial_fled_map_" + str(dimensions.x))
+	game.queue_free()
+	await process_frame
+	print("Phase7 M2 T6 rendered lives: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
+	quit(1 if failed else 0)
+
+## Current Accept flow enters the chosen encounter directly; the historical
+## T5 helper's separate Reserve/Leave controls are no longer mounted.
+func depart_pointer(game):
+	var town = game._current_screen
+	if town.destination != "Tavern":
+		town.show_destination("Tavern")
+		await settle()
+	await point_click(cards(town)[0])
+	var preview = town._contract_map
+	preview._on_contract_route_node_previewed(preview.preview_contract.offer_node.next_nodes[0])
+	await settle()
+	await point_click(preview._map_proceed_button)
+	town.get_node("ContractDepartureConfirmation").confirmed.emit()
+	await screen_settled(game)
+	return game._current_screen

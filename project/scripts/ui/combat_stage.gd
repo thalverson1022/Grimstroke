@@ -121,8 +121,8 @@ class DebugGridOverlay:
 			draw_line(Vector2(x, 0.0), Vector2(x, stage_size.y), axis_color if is_axis else grid_color, 2.0 if is_axis else 1.0)
 			draw_line(Vector2(0.0, y), Vector2(stage_size.x, y), axis_color if is_axis else grid_color, 2.0 if is_axis else 1.0)
 
-		_draw_marker(combat_stage._stage_point_for_grid(combat_stage.PLAYER_STAGE_GRID), Color(0.35, 1.0, 0.45, 0.9), 9.0)
-		_draw_marker(combat_stage._stage_point_for_grid(combat_stage.ENEMY_STAGE_GRID), Color(1.0, 0.35, 0.35, 0.9), 9.0)
+		_draw_marker(combat_stage._stage_point_for_grid(combat_stage.player_stage_grid), Color(0.35, 1.0, 0.45, 0.9), 9.0)
+		_draw_marker(combat_stage._stage_point_for_grid(combat_stage.enemy_stage_grid), Color(1.0, 0.35, 0.35, 0.9), 9.0)
 		_draw_sprite_frame(combat_stage.player_actor_anchor, combat_stage._player_sprite)
 		_draw_sprite_frame(combat_stage.enemy_actor_anchor, combat_stage._enemy_sprite)
 		_draw_marker(combat_stage._sprite_anchor_point(combat_stage.player_actor_anchor, combat_stage._player_sprite, combat_stage._player_current_anchor_point), Color(1.0, 1.0, 0.25, 0.95), 5.0)
@@ -1087,7 +1087,11 @@ const PRACTICE_DUMMY_REACTION_FRAME_PATHS := [
 const PRACTICE_DUMMY_REACTION_FRAME_SEC := 0.075
 
 var safe_top_px := 96.0
+var player_stage_grid := PLAYER_STAGE_GRID
+var enemy_stage_grid := ENEMY_STAGE_GRID
 var safe_bottom_px := 36.0
+var align_dummy_to_stage_floor := false
+var dummy_floor_lift_px := 0.0
 var actor_names_visible := true:
 	set(value):
 		actor_names_visible = value
@@ -1114,6 +1118,12 @@ var _player_contact_shadow: ContactShadow
 var _enemy_contact_shadow: ContactShadow
 var _debug_grid_overlay: DebugGridOverlay
 var _player_animation_cache := {}
+var _preparation_texture_paths := PackedStringArray()
+var _preparation_texture_index := 0
+var _awaiting_first_visual_frame := false
+var _visual_frame_hold := false
+var _visual_frame_generation := 0
+var _stage_texture_cache := {}
 var _player_animation_key := ""
 var _player_animation_frame_index := 0
 var _player_animation_elapsed := 0.0
@@ -1215,7 +1225,33 @@ func _ready() -> void:
 	_layout_stage()
 
 
+func begin_visual_frames() -> void:
+	_awaiting_first_visual_frame = true
+	if DisplayServer.get_name() == "headless": return
+	_visual_frame_generation += 1
+	var generation := _visual_frame_generation
+	_visual_frame_hold = true
+	# Tweens run after node processing, so the sprite guard alone cannot stop
+	# an entrance tween consuming startup debt. The next engine delta may
+	# include this frame's work too; hold through both rendered boundaries.
+	var paused: Array[Tween] = []
+	for animation in [_player_tween, _enemy_tween]:
+		if animation == null or not animation.is_valid() or not animation.is_running(): continue
+		animation.pause()
+		paused.append(animation)
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if generation != _visual_frame_generation: return
+	_visual_frame_hold = false
+	_awaiting_first_visual_frame = false
+	for animation in paused:
+		if animation.is_valid(): animation.play()
+
+
 func _process(delta: float) -> void:
+	if _awaiting_first_visual_frame:
+		if not _visual_frame_hold: _awaiting_first_visual_frame = false
+		return
 	if _category_tail_clock_enabled and _category_tail_tween != null and _category_tail_tween.is_valid():
 		var now := Time.get_ticks_usec()
 		var elapsed := 0.0 if _category_tail_last_usec == 0 else (now-_category_tail_last_usec)/1000000.0
@@ -1289,7 +1325,14 @@ func configure(player_name: String, enemy_name: String, enemy_visual_name: Strin
 		_enemy_name_label.text = enemy_name
 	_apply_actor_name_visibility()
 	_player_visual_key = PLAYER_VISUAL_KEY
-	_enemy_visual_key = enemy_visual_key_for(enemy_visual_name if enemy_visual_name != "" else enemy_name)
+	var visual_key := enemy_visual_key_for(enemy_visual_name if enemy_visual_name != "" else enemy_name)
+	if visual_key != _enemy_visual_key:
+		# Rogue frames are common to every encounter. Release prior target art
+		# when changing enemies, so the stage never retains an entire bestiary.
+		for path in _stage_texture_cache.keys():
+			if not String(path).begins_with("res://assets/placeholder_combat_sprites/rogue_bandit/"):
+				_stage_texture_cache.erase(path)
+	_enemy_visual_key = visual_key
 	_enemy_combat_role = normalized_enemy_combat_role(enemy_combat_role)
 	_set_player_animation("idle", true)
 	_apply_enemy_visual("idle")
@@ -2063,7 +2106,21 @@ func enemy_sprite_available() -> bool:
 func enemy_popup_global_position() -> Vector2:
 	if enemy_actor_anchor == null:
 		return global_position
+	if align_dummy_to_stage_floor and _is_practice_dummy_target() and _enemy_sprite.visible:
+		return get_global_transform() * _enemy_effect_anchor_point()
 	return enemy_actor_anchor.global_position + ACTOR_SIZE * Vector2(0.5, 0.32)
+
+
+func player_potion_global_bounds() -> Rect2:
+	if _player_sprite == null or not _player_sprite.visible:
+		return player_actor_anchor.get_global_rect()
+	var bounds := _player_current_visible_bounds
+	var top_left := player_actor_anchor.position + _sprite_render_top_left(_player_sprite) + bounds.position * _player_sprite.scale
+	return get_global_transform() * Rect2(top_left, bounds.size * _player_sprite.scale)
+
+
+func enemy_potion_impact_global_position() -> Vector2:
+	return get_global_transform() * _enemy_effect_anchor_point()
 
 
 func play_area_global_rect() -> Rect2:
@@ -2078,6 +2135,24 @@ func expected_player_sprite_paths() -> PackedStringArray:
 		for path in _player_animation_frame_paths(animation_key):
 			paths.append(path)
 	return paths
+
+
+## Spread first-use frame uploads across preparation, before the combat clock.
+## Budget is checked between resources: an individual load cannot be preempted.
+func begin_preparation_warmup() -> void:
+	_preparation_texture_paths = expected_player_sprite_paths()
+	for path in _enemy_animation_paths_for(_enemy_visual_key).values():
+		_preparation_texture_paths.append(path)
+	_preparation_texture_index = 0
+
+
+func advance_preparation_warmup(budget_usec: int = 2000) -> bool:
+	var started := Time.get_ticks_usec()
+	while _preparation_texture_index < _preparation_texture_paths.size():
+		_texture_from_path(_preparation_texture_paths[_preparation_texture_index])
+		_preparation_texture_index += 1
+		if Time.get_ticks_usec() - started >= maxi(1, budget_usec): break
+	return _preparation_texture_index >= _preparation_texture_paths.size()
 
 
 func expected_enemy_sprite_paths(enemy_name: String) -> PackedStringArray:
@@ -2368,12 +2443,18 @@ func _frame_texture(path: String, region: Rect2) -> Texture2D:
 func _texture_from_path(path: String) -> Texture2D:
 	if path == "":
 		return null
+	if _stage_texture_cache.has(path):
+		return _stage_texture_cache[path]
+	var texture: Texture2D
 	if ResourceLoader.exists(path):
-		return load(path) as Texture2D
-	var image := Image.load_from_file(ProjectSettings.globalize_path(path))
-	if image == null:
-		return null
-	return ImageTexture.create_from_image(image)
+		texture = load(path) as Texture2D
+	else:
+		var image := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if image != null:
+			texture = ImageTexture.create_from_image(image)
+	if texture != null:
+		_stage_texture_cache[path] = texture
+	return texture
 
 
 func _player_animation_frame_paths(animation_key: String) -> PackedStringArray:
@@ -3021,9 +3102,30 @@ func _layout_stage() -> void:
 	var previous_enemy_position := enemy_actor_anchor.position
 	var practice_dummy := _is_practice_dummy_target()
 	var enemy_offset := PRACTICE_DUMMY_STAGE_OFFSET if practice_dummy else ACTOR_GROUP_STAGE_OFFSET_PX
-	var enemy_grid := PRACTICE_DUMMY_STAGE_GRID if practice_dummy else ENEMY_STAGE_GRID
-	var player_position := _actor_position_for_grid(stage_size, PLAYER_STAGE_GRID, Vector2(ROGUE_FRAME_SIZE), ROGUE_ANCHOR_POINT, ROGUE_SPRITE_SCALE, ACTOR_GROUP_STAGE_OFFSET_PX)
+	var enemy_grid := PRACTICE_DUMMY_STAGE_GRID if practice_dummy and not align_dummy_to_stage_floor else enemy_stage_grid
+	var player_position := _actor_position_for_grid(stage_size, player_stage_grid, Vector2(ROGUE_FRAME_SIZE), ROGUE_ANCHOR_POINT, ROGUE_SPRITE_SCALE, ACTOR_GROUP_STAGE_OFFSET_PX)
 	var enemy_position := _actor_position_for_grid(stage_size, enemy_grid, _enemy_layout_frame_size(), _enemy_anchor_point(), _enemy_sprite_scale(), enemy_offset)
+	if not practice_dummy:
+		# Role size grows upward from the normal enemy's feet, not around its
+		# center. Use the normal layout's clamp too so larger frames do not
+		# push the floor down when they reach the top of the stage.
+		var normal_scale := _enemy_sprite_scale() / enemy_combat_role_scale(_enemy_combat_role) * enemy_combat_role_scale(ENEMY_COMBAT_ROLE_NORMAL)
+		var normal_position := _actor_position_for_grid(stage_size, enemy_grid, _enemy_layout_frame_size(), _enemy_anchor_point(), normal_scale, enemy_offset)
+		var foot_y := _enemy_layout_frame_size().y if _is_static_enemy_visual() else PEASANT_VISIBLE_BOUNDS.end.y
+		enemy_position.y = normal_position.y - (foot_y - _enemy_anchor_point().y) * (_enemy_sprite_scale() - normal_scale)
+	var group_center_x := stage_size.x * 0.5 + ACTOR_GROUP_STAGE_OFFSET_PX.x
+	if practice_dummy and align_dummy_to_stage_floor and _player_contact_shadow.visible and _enemy_contact_shadow.visible:
+		# Contact shadows follow the visible sprite bounds, including frame padding.
+		var player_foot := _player_contact_shadow.get_rect().get_center()
+		var enemy_foot := _enemy_contact_shadow.get_rect().get_center()
+		var foot_midpoint_x := (player_position.x + player_foot.x + enemy_position.x + enemy_foot.x) * 0.5
+		group_center_x = stage_size.x * 0.5
+		var center_shift := group_center_x - foot_midpoint_x
+		var floor_y := stage_size.y - 74.0
+		player_position.x += center_shift
+		enemy_position.x += center_shift
+		player_position.y = floor_y - player_foot.y
+		enemy_position.y = floor_y - dummy_floor_lift_px - enemy_foot.y
 	var actor_y := minf(player_position.y, enemy_position.y)
 
 	player_actor_anchor.position = player_position
@@ -3034,9 +3136,9 @@ func _layout_stage() -> void:
 	if _player_exited_right and player_actor_anchor != null:
 		player_actor_anchor.position = _player_offscreen_right_position()
 		player_actor_anchor.visible = false
-	contact_effect_anchor.position = Vector2(stage_size.x * 0.5 - CONTACT_SIZE.x * 0.5 + ACTOR_GROUP_STAGE_OFFSET_PX.x, actor_y + ACTOR_SIZE.y * 0.35)
-	floating_text_anchor.position = Vector2(stage_size.x * 0.5 - CONTACT_SIZE.x * 0.5 + ACTOR_GROUP_STAGE_OFFSET_PX.x, maxf(safe_top_px, actor_y - CONTACT_SIZE.y * 0.75))
-	var stun_star_anchor_point := Vector2(player_position.x + ACTOR_SIZE.x * 0.5, _stage_point_for_grid(Vector2(PLAYER_STAGE_GRID.x, STUN_STAR_STAGE_GRID_Y)).y)
+	contact_effect_anchor.position = Vector2(group_center_x - CONTACT_SIZE.x * 0.5, actor_y + ACTOR_SIZE.y * 0.35)
+	floating_text_anchor.position = Vector2(group_center_x - CONTACT_SIZE.x * 0.5, maxf(safe_top_px, actor_y - CONTACT_SIZE.y * 0.75))
+	var stun_star_anchor_point := Vector2(player_position.x + ACTOR_SIZE.x * 0.5, _stage_point_for_grid(Vector2(player_stage_grid.x, STUN_STAR_STAGE_GRID_Y + player_stage_grid.y - PLAYER_STAGE_GRID.y)).y)
 	player_status_anchor.position = stun_star_anchor_point - StunStarsEffect.ORBIT_CENTER
 	enemy_status_anchor.position = Vector2(enemy_position.x + ACTOR_SIZE.x * 0.5 - STATUS_SIZE.x * 0.5, maxf(safe_top_px, enemy_position.y - STATUS_SIZE.y - 8.0))
 	if _slow_aura_effect != null and is_instance_valid(_slow_aura_effect):
@@ -3064,7 +3166,7 @@ func _slow_aura_position() -> Vector2:
 	if player_actor_anchor == null:
 		return Vector2(SLOW_AURA_OFFSET_X, 0.0)
 	var snow_center_local := _slow_snow_center_local()
-	var target_y := _stage_point_for_grid(Vector2(PLAYER_STAGE_GRID.x, SLOW_SNOW_STAGE_GRID_Y)).y
+	var target_y := _stage_point_for_grid(Vector2(player_stage_grid.x, SLOW_SNOW_STAGE_GRID_Y + player_stage_grid.y - PLAYER_STAGE_GRID.y)).y
 	return Vector2(SLOW_AURA_OFFSET_X, target_y - player_actor_anchor.position.y - snow_center_local.y)
 
 

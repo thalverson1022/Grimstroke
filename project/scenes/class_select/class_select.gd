@@ -59,7 +59,7 @@ func _ready() -> void:
 	vbox.add_child(_card_box)
 
 	var back_button := Button.new()
-	back_button.text = "Go Back"
+	back_button.text = "Leave"
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back_button.pressed.connect(func(): back_pressed.emit())
 	vbox.add_child(back_button)

@@ -1,5 +1,7 @@
 class_name CardStyle
 extends RefCounted
+
+const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## Shared "card" look used across the title/class_select/subclass_select/
 ## combat screens -- a bordered, dark panel. Centralized so the eventual
 ## full theming pass has one place to change, rather than each screen
@@ -132,6 +134,9 @@ static func make_action_button_stylebox(bg: Color, border: Color, state_name: St
 		style.border_color = UIColors.BUTTON_EDGE_LIGHT
 		style.shadow_color = UIColors.BUTTON_INNER_GLOW
 		style.shadow_size = 7
+		# Godot draws focus over the active normal/hover/pressed style.
+		# Keep the keyboard outline without masking that state's background.
+		if state_name == "focus": style.draw_center = false
 	elif state_name == "disabled":
 		style.border_width_top = 1
 		style.border_width_left = 1
@@ -403,7 +408,7 @@ static func build_modal_panel(root: Control, dismissable: bool, dimmed: bool = f
 		var backdrop := Button.new()
 		backdrop.flat = not dimmed
 		backdrop.focus_mode = Control.FOCUS_NONE
-		backdrop.z_index = 100
+		backdrop.z_index = 0
 		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var backdrop_style := StyleBoxFlat.new()
 		backdrop_style.bg_color = UIColors.OVERLAY_BACKDROP
@@ -412,24 +417,27 @@ static func build_modal_panel(root: Control, dismissable: bool, dimmed: bool = f
 		# Godot draws focus over the normal style; an opaque focus fill
 		# would double the dimming until a talent takes keyboard focus.
 		backdrop.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-		backdrop.pressed.connect(func(): root.visible = false)
+		backdrop.pressed.connect(func():
+			if root.has_method("close_overlay"): root.close_overlay()
+			elif root.has_method("close"): root.close()
+			else: UI_MOTION.hide(root))
 		root.add_child(backdrop)
 	else:
 		var backdrop := ColorRect.new()
-		backdrop.z_index = 100
+		backdrop.z_index = 0
 		backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		backdrop.color = UIColors.OVERLAY_BACKDROP
 		backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 		root.add_child(backdrop)
 
 	var center := CenterContainer.new()
-	center.z_index = 101
+	center.z_index = 1
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.z_index = 102
+	panel.z_index = 1
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(panel)
 	return panel
@@ -801,6 +809,40 @@ static func style_shop_item_box(button: Button, offer: GearItem) -> void:
 		button.add_theme_stylebox_override(state, make_gear_item_stylebox(offer, false, state))
 
 
+static func add_shop_price_badge(item_box: Button, price: int) -> void:
+	var badge := PanelContainer.new()
+	badge.name = "PriceBadge"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item_box.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	badge.offset_left = -84
+	badge.offset_top = -34
+	badge.offset_right = -4
+	badge.offset_bottom = -4
+	var style := StyleBoxFlat.new()
+	style.bg_color = UIColors.BADGE_BACKDROP
+	style.border_color = UIColors.TEXT_GOLD
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(4)
+	style.set_content_margin_all(3)
+	badge.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 4)
+	badge.add_child(row)
+	var icon := make_pixel_icon(preload("res://assets/ui/icons/gold.png"), Vector2(18, 18))
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.name = "GoldIcon"
+	row.add_child(icon)
+	var label := Label.new()
+	label.name = "PriceLabel"
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.text = "%dg" % price
+	label.add_theme_color_override("font_color", UIColors.TEXT_GOLD)
+	label.add_theme_font_size_override("font_size", 18)
+	row.add_child(label)
+
 static func make_pixel_icon(texture: Texture2D, icon_size: Vector2 = SUBCLASS_ICON_SIZE) -> TextureRect:
 	var icon := TextureRect.new()
 	icon.name = "Icon"
@@ -892,3 +934,34 @@ static func make_selection_card(title_text: String, body_text: String, action_bu
 
 	card_vbox.add_child(action_button)
 	return card
+
+
+## Shop cells share equipment's raised inset appearance, including a plain
+## gray surface when a purchased offer has left its slot.
+const SHOP_EMPTY_FILL := Color("55544D")
+
+class ShopSlotBevel extends Control:
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var edge := 4.0
+		var inset := 6.0
+		# Distinct light and shadow faces keep the bevel readable at 960x540.
+		draw_colored_polygon(PackedVector2Array([Vector2(4, 1), Vector2(w - 4, 1), Vector2(w - edge, edge), Vector2(edge, edge), Vector2(edge, h - edge), Vector2(1, h - 4), Vector2(1, 4)]), Color(0.88, 0.85, 0.74, 0.7))
+		draw_colored_polygon(PackedVector2Array([Vector2(w - 1, 4), Vector2(w - 1, h - 4), Vector2(w - 4, h - 1), Vector2(4, h - 1), Vector2(edge, h - edge), Vector2(w - edge, h - edge), Vector2(w - edge, edge)]), Color(0.06, 0.055, 0.045, 0.85))
+		draw_rect(Rect2(Vector2(inset, inset), size - Vector2.ONE * inset * 2), Color(0.08, 0.07, 0.055, 0.7), false, 1.0)
+
+static func add_shop_slot_bevel(button: Button) -> void:
+	var bevel := ShopSlotBevel.new()
+	bevel.name = "SlotBevel"
+	bevel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(bevel)
+	bevel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bevel.resized.connect(bevel.queue_redraw)
+
+static func style_empty_shop_slot(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var style := make_gear_item_stylebox(null)
+		style.bg_color = SHOP_EMPTY_FILL
+		button.add_theme_stylebox_override(state, style)
+	add_shop_slot_bevel(button)

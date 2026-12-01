@@ -44,6 +44,7 @@ extends Control
 
 signal back_pressed
 
+const TARGET_RULES := preload("res://scripts/systems/training_target_rules.gd")
 const HEADING_FONT_SIZE := 32
 const CARD_TITLE_FONT_SIZE := 20
 const SIDE_COLUMN_WIDTH := 300
@@ -188,12 +189,12 @@ func _ready() -> void:
 	header.add_child(heading)
 
 	var back_button := Button.new()
-	_configure_top_icon_button(back_button, "BackButton", _texture_from_path(UI_BACK_ICON_PATH), "Back to Title")
+	_configure_top_icon_button(back_button, "BackButton", _texture_from_path(UI_BACK_ICON_PATH), "Leave")
 	back_button.pressed.connect(func(): back_pressed.emit())
 	header.add_child(back_button)
 
 	var settings_reserved_space := Control.new()
-	settings_reserved_space.custom_minimum_size = Vector2(SETTINGS_BUTTON_RESERVED_WIDTH, 0)
+	settings_reserved_space.custom_minimum_size = Vector2(384, 56)
 
 	var subtitle := Label.new()
 	subtitle.text = "Where questionable builds go to become slightly less questionable."
@@ -1070,8 +1071,8 @@ func _build_fight_setup_controls(parent: VBoxContainer) -> void:
 	timing_row.add_child(duration_label)
 
 	_duration_spin = SpinBox.new()
-	_duration_spin.min_value = 1
-	_duration_spin.max_value = 120
+	_duration_spin.min_value = TARGET_RULES.MIN_SECONDS
+	_duration_spin.max_value = TARGET_RULES.MAX_SECONDS
 	_duration_spin.step = 1
 	_duration_spin.value = _state.duration_ms / 1000.0
 	_duration_spin.custom_minimum_size = Vector2(72, 0)
@@ -1113,7 +1114,7 @@ func _build_fight_setup_controls(parent: VBoxContainer) -> void:
 	_gold_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_gold_spin.value_changed.connect(_on_practice_gold_changed)
 	gold_row.add_child(_gold_spin)
-	var attempts_row := _build_labeled_row(parent, "Missing attempts")
+	var attempts_row := _build_labeled_row(parent, "Missing lives (simulation)")
 	_missing_attempts_spin = SpinBox.new()
 	_missing_attempts_spin.name = "MissingAttemptsSpin"
 	_missing_attempts_spin.min_value = 0
@@ -1337,3 +1338,12 @@ func _refresh_legendary_details(item: GearItem, showing: bool) -> void:
 	if lines.size() > 2: lines = lines.slice(2)
 	text.text = "\n".join(lines)
 	_legendary_details.add_child(text)
+
+
+func navigation_capabilities() -> Dictionary:
+	return {"save": true}
+
+func activate_navigation(action: String, _opener: Control) -> void:
+	if action != "save": return
+	_commit_setup_save()
+	if _setup_autosave: back_pressed.emit()
