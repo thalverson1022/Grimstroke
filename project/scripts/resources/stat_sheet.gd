@@ -450,8 +450,7 @@ func _is_legacy_poison_damage_multiplier(modifier: StatModifier) -> bool:
 
 func _is_legacy_poison_tick_interval_multiplier(modifier: StatModifier) -> bool:
 	return (
-		modifier.stat_id.strip_edges() == ""
-		and modifier.stat == StatModifier.StatType.POISON_TICK_INTERVAL
+		StatCatalog.canonical_id_for_modifier(modifier) == StatCatalog.LEGACY_POISON_TICK_INTERVAL
 		and modifier.operation == StatModifier.OperationType.MULTIPLY
 	)
 

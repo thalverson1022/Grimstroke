@@ -193,7 +193,7 @@ func check_town(game, town, state) -> void:
 		check(is_equal_approx(lives_badge.get_global_rect().end.x, contract.get_global_rect().end.x), "lives and contract pills align at right")
 		fits(lives_badge, "town lives pill")
 		var lives_icon := town._stats_drawer.find_child("AdventureLivesIcon", true, false) as TextureRect
-		check(lives_icon.texture == load("res://assets/ui/icons/fight.png"), "town lives reuses crossed swords asset")
+		check(lives_icon.texture == load("res://assets/ui/icons/rogue_lives.tres"), "town lives uses the rogue head crop")
 
 		await shot("t3b_town_drawers_" + str(dimensions.x))
 		await key("ui_cancel")

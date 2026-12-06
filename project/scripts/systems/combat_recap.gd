@@ -87,8 +87,9 @@ static func summarize(result: CombatResolver.CombatResult, monster: Monster = nu
 	var damage_delta := result.total_health_loss() - float(damage_required)
 	var overkill := result.overkill_damage if result.is_win else 0.0
 	var required_dps := 0.0
-	if monster != null and result.duration_ms > 0:
-		required_dps = float(monster.hp) / (float(result.duration_ms) / 1000.0)
+	var effective_window_ms := maxi(result.duration_ms, result.effective_window_ms)
+	if monster != null and effective_window_ms > 0:
+		required_dps = float(monster.hp) / (float(effective_window_ms) / 1000.0)
 
 	return {
 		"duration_ms": result.duration_ms,
@@ -96,6 +97,7 @@ static func summarize(result: CombatResolver.CombatResult, monster: Monster = nu
 		"countdown_rate": result.countdown_rate,
 		"total_damage": result.total_damage,
 		"health_removed": result.total_health_removed,
+		"enemy_healing": result.enemy_healing,
 		"total_health_loss": result.total_health_loss(),
 		"actual_dps": result.dps,
 		"dps": result.dps,

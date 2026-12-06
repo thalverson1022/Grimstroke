@@ -3,11 +3,16 @@ const SELF_REPORT := "res://reports/m9_self_buff_feedback/"
 const Style = preload("res://scripts/ui/skill_category_preview_style.gd")
 
 func _initialize() -> void:
-	SaveSystem.save_path = SELF_REPORT + "adventure.json"
-	PracticeSaveSystem.save_path = SELF_REPORT + "practice.json"
-	PracticeSaveSystem.core_save_path = SELF_REPORT + "core.json"
-	SevenSlotSaveBoundary.legacy_path = SELF_REPORT + "legacy.json"
-	SevenSlotSaveBoundary.marker_path = SELF_REPORT + "marker.json"
+	DirAccess.make_dir_recursive_absolute(SELF_REPORT)
+	SaveSystem.save_path = "user://self_buff_adventure.json"
+	PracticeSaveSystem.save_path = "user://self_buff_practice.json"
+	PracticeSaveSystem.core_save_path = "user://self_buff_core.json"
+	Phase7AdventureBoundary.old_adventure_path = "user://self_buff_old_adventure.json"
+	Phase7AdventureBoundary.legacy_path = "user://self_buff_legacy.json"
+	Phase7AdventureBoundary.marker_path = "user://self_buff_adventure_epoch.json"
+	SevenSlotSaveBoundary.legacy_path = Phase7AdventureBoundary.legacy_path
+	SevenSlotSaveBoundary.marker_path = "user://self_buff_epoch.json"
+	assert(Phase7AdventureBoundary.paths_valid())
 	call_deferred("run")
 
 func verify_buff(screen: Node, mode: String, kind: String) -> void:
@@ -43,6 +48,8 @@ func verify_buff(screen: Node, mode: String, kind: String) -> void:
 	if kind == "dance_of_death": assert(Style.outcome(cast) == "Guaranteed Retriggers")
 	var owner: Node = screen._playback_presenter if mode == "adventure" else screen
 	if owner._playback == null: owner._playback = CombatPlayback.new()
+	if mode == "adventure": owner._result = result
+	else: owner._current_result = result
 	for old in screen._popup_layer.get_children(): old.hide()
 	var event := CombatPlayback.PlaybackEvent.new()
 	event.cast = cast
@@ -51,7 +58,7 @@ func verify_buff(screen: Node, mode: String, kind: String) -> void:
 	var labels := visible_popups(screen._popup_layer)
 	assert(labels.size() == 1)
 	var label := labels[0]
-	assert(label.text.begins_with(skill.display_name + "\n") and not label.text.to_lower().ends_with(" damage"))
+	assert(label.text == skill.display_name)
 	assert(label.get_theme_color("font_color") == Style.COLORS[Skill.Category.SELF_BUFF])
 	await settle()
 	await RenderingServer.frame_post_draw
@@ -62,7 +69,7 @@ func verify_buff(screen: Node, mode: String, kind: String) -> void:
 	else:
 		event.chain_index = 2
 		echo = screen._spawn_retrigger_popup(event)
-	assert(echo.text == skill.display_name + "\n" + Style.outcome(cast))
+	assert(echo.text == skill.display_name)
 	assert(echo.get_theme_color("font_color") == Style.COLORS[Skill.Category.SELF_BUFF])
 	cast.was_interrupted = true
 	assert(Style.outcome(cast) == "Interrupted - no effect")

@@ -791,7 +791,11 @@ static func _materialize_nodes(seed: int, template: Dictionary, contract: Contra
 		node.branch_intent = String(spec.get("intent", ""))
 		node.branch_intent_tags = _packed_string_array(spec.get("intent_tags", []))
 		node.biome = _node_biome(seed, contract, generated_id)
-		node.monster_presentation_type = _presentation_type(seed, node, used_presentation_names)
+		var roster_boss: String = contract.route_settings.get("roster_boss_name", "")
+		if node.node_type == ContractRouteNode.NodeType.BOSS and roster_boss in _presentation_for_biome(node.biome).get("boss", []):
+			node.monster_presentation_type = roster_boss
+		else:
+			node.monster_presentation_type = _presentation_type(seed, node, used_presentation_names)
 		node.display_name = node.monster_presentation_type
 		node.route_preview = _route_preview(seed, node)
 		node.generation_notices = PackedStringArray(["template:%s" % template["id"]])

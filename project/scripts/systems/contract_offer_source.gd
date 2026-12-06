@@ -58,6 +58,27 @@ static func contract_offers(context: Dictionary = {}) -> Array[ContractDef]:
 	return offers
 
 
+static func offers_for_roster_board(context: Dictionary, board: Array) -> Array[ContractDef]:
+	var offers: Array[ContractDef] = []
+	var catalog := generated_boss_catalog()
+	for id: String in board:
+		var target := {}
+		for boss: Dictionary in catalog:
+			if boss.id == id:
+				target = boss
+				break
+		if target.is_empty(): return []
+		var routed := context.duplicate(true)
+		var settings: Dictionary = routed.get("settings", {})
+		settings["allowed_biomes"] = [target.biome]
+		settings["roster_boss_name"] = target.boss_name
+		routed["settings"] = settings
+		var offer := generated_contract_offer(routed, offers.size())
+		if offer == null or boss_id_for_contract(offer) != id: return []
+		offers.append(offer)
+	return offers
+
+
 static func first_contract_offer(context: Dictionary = {}) -> ContractDef:
 	var offers: Array[ContractDef] = contract_offers(context)
 	return offers[0] if not offers.is_empty() else null

@@ -98,6 +98,11 @@ func _arrow(button_name: String, left: bool) -> Button:
 
 func bind_screen(screen: Control) -> void:
 	_screen = screen
+	if not screen.has_method("inventory_service_select"):
+		gear_panel.set_service_item("")
+		gear_panel.service_selection_label = ""
+		gear_panel.service_selection_available = Callable()
+		gear_panel.service_select = Callable()
 	gear_panel.sale_available = screen.inventory_sale_available if screen.has_method("inventory_sale_available") else Callable()
 	gear_panel.sale_commit = screen.inventory_sale_commit if screen.has_method("inventory_sale_commit") else Callable()
 	gear_panel.potion_sale_available = screen.potion_sale_available if screen.has_method("potion_sale_available") else Callable()

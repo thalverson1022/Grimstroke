@@ -107,6 +107,8 @@ func run() -> void:
 	state.introduction_pending = false
 	state.set_class(registry.classes["class.rogue"])
 	state.select_tree(registry.trees["tree.thief"])
+	# This tutorial fixture needs empty equipment slots for its earned gear.
+	game._road_playtest_loadout_pending = false
 	game._on_subclass_select_advanced()
 	await screen_settled(game)
 	var screen = await enter_training(game)

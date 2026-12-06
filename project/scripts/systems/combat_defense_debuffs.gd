@@ -8,8 +8,8 @@ var starting_block := 0.0
 var starting_absorb := 0.0
 var initialization_error := ""
 
-func _init(player: PlayerStats, block: float, absorb: float, trace = null) -> void:
-	state = Effects.new(null, trace)
+func _init(player: PlayerStats, block: float, absorb: float, trace = null, halve_stacks: bool = false) -> void:
+	state = Effects.new(null, trace, halve_stacks)
 	if player.finders_keepers_rank < 0 or player.finders_keepers_rank > 2 or player.death_pact_rank < 0 or player.death_pact_rank > 3:
 		initialization_error = "Invalid Finders Keepers or Death Pact rank."
 		return

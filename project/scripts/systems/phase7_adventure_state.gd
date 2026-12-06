@@ -2,14 +2,28 @@ class_name Phase7AdventureState
 extends RefCounted
 ## Versioned foundation only. Service catalogs, withdrawal rules and presenters
 ## are added by their owning milestones, without inventing placeholder rewards.
-const SCHEMA := 2
+const ItemState = preload("res://scripts/systems/item_modification_state.gd")
+const MOUNTAIN = preload("res://scripts/systems/mountain_adventure_state.gd")
+const ROSTER = preload("res://scripts/systems/contract_roster_state.gd")
+const SCHEMA := 3
+const M5_SCHEMA := 2
 const PRE_RESPEC_SCHEMA := 1
 const EQUIPMENT := ["equipped_weapon", "equipped_helm", "equipped_armor", "equipped_trinket", "equipped_charm", "equipped_legs", "equipped_hands"]
+const M6_FIELDS := {"next_ascent": 1, "mountain": {}, "roster_cycle": {}, "first_conquest": {}, "latest_conquest": {}, "c30_completion": {}}
 
 static func fresh() -> Dictionary:
-	return {"schema": SCHEMA, "run_id": "run-" + Crypto.new().generate_random_bytes(16).hex_encode(), "revision": 0, "next_instance": 1, "next_action": 1, "next_expedition": 1,
+	var record := {"schema": SCHEMA, "run_id": "run-" + Crypto.new().generate_random_bytes(16).hex_encode(), "revision": 0, "next_instance": 1, "next_action": 1, "next_expedition": 1,
 		"location": "town", "status": "alive", "cause": "", "lives": 3, "max_lives": 3, "tutorial_completed": false,
 		"offer_set_id": "", "reserved_offer_id": "", "expedition": {}, "result": {}, "actions": [], "paid_respec_count": 0}
+	record.merge(M6_FIELDS.duplicate(true))
+	return record
+
+static func from_m5(value: Dictionary, roster_cycle: Dictionary) -> Dictionary:
+	var upgraded := value.duplicate(true)
+	upgraded.schema = SCHEMA
+	upgraded.merge(M6_FIELDS.duplicate(true))
+	upgraded.roster_cycle = roster_cycle
+	return upgraded
 
 static func allocate(record: Dictionary, kind: String) -> String:
 	var field := "next_" + kind
@@ -17,12 +31,14 @@ static func allocate(record: Dictionary, kind: String) -> String:
 	record[field] += 1
 	return id
 
-static func error(value: Variant, allow_pre_respec: bool = false) -> String:
+static func error(value: Variant, allow_pre_respec: bool = false, expected_schema: int = SCHEMA, adventure_seed: int = 1) -> String:
 	if typeof(value) != TYPE_DICTIONARY: return "Missing Phase 7 state."
 	if typeof(value.get("schema")) != TYPE_INT: return "Invalid Phase 7 state schema."
 	var pre_respec: bool = allow_pre_respec and value.schema == PRE_RESPEC_SCHEMA
-	if value.schema != SCHEMA and not pre_respec: return "Unsupported Phase 7 state schema."
+	if value.schema != expected_schema and not pre_respec: return "Unsupported Phase 7 state schema."
 	var expected := fresh()
+	if value.schema != SCHEMA:
+		for key in M6_FIELDS: expected.erase(key)
 	if pre_respec: expected.erase("paid_respec_count")
 	if value.size() != expected.size(): return "Unknown Phase 7 state schema."
 	for key in expected:
@@ -60,10 +76,30 @@ static func error(value: Variant, allow_pre_respec: bool = false) -> String:
 	if value.location == "town" and not value.expedition.is_empty(): return "Town cannot own an active expedition."
 	if value.location == "result" and value.result.is_empty(): return "Missing result record."
 	if value.location == "expedition" and value.expedition.is_empty(): return "Missing active expedition."
-	if not value.result.is_empty():
+	if not value.result.is_empty() and (value.schema != SCHEMA or value.mountain.is_empty()):
 		var result: Dictionary = value.result
 		if result.size() != 4 or typeof(result.get("schema")) != TYPE_INT or result.schema != 1 or typeof(result.get("attempt_id")) != TYPE_STRING or typeof(result.get("outcome")) != TYPE_STRING or typeof(result.get("summary")) != TYPE_STRING: return "Unknown result schema."
 		if not result.attempt_id.begins_with(value.run_id + "/") or result.outcome not in ["win", "loss"]: return "Invalid result identity."
+	if value.schema != SCHEMA:
+		return "Unsupported pre-M6 Mountain expedition." if value.expedition.get("kind", "") == "mountain" else ""
+	if value.next_ascent < 1 or value.next_ascent > 2147483647: return "Invalid ascent counter."
+	var mountain_error := MOUNTAIN.conquest_error(value)
+	if mountain_error != "": return mountain_error
+	mountain_error = MOUNTAIN.checkpoint_error(value, adventure_seed)
+	if mountain_error != "": return mountain_error
+	var ending_error := _c30_error(value)
+	if ending_error != "": return ending_error
+	return ROSTER.error(value.roster_cycle)
+
+static func _c30_error(phase: Dictionary) -> String:
+	var ending: Dictionary = phase.c30_completion
+	if ending.is_empty(): return ""
+	if ending.size() != 4 or typeof(ending.get("schema")) != TYPE_INT or ending.schema != 1 or typeof(ending.get("attempt_id")) != TYPE_STRING or ending.attempt_id != phase.result.get("attempt_id", ""):
+		return "Invalid C30 completion identity."
+	if typeof(ending.get("stage")) != TYPE_STRING or ending.stage not in ["rewards", "summary"] or not ending.get("final_build") is Dictionary:
+		return "Invalid C30 completion stage."
+	if phase.status != "completed" or phase.result.get("outcome") != "win" or not phase.mountain.is_empty() or ending.final_build.is_empty() != (ending.stage == "rewards"):
+		return "Invalid C30 completion checkpoint."
 	return ""
 
 static func expedition_record(id: String, kind: String, offer_id: String) -> Dictionary:
@@ -73,7 +109,7 @@ static func expedition_record(id: String, kind: String, offer_id: String) -> Dic
 static func prepare_items(state) -> void:
 	for field in EQUIPMENT:
 		state.set(field, _identify(state.get(field), state.phase7))
-	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+	for field in ["inventory", "shop_offers", "pending_reward_choices", "cathedral_pending_gear"]:
 		var identified: Array[GearItem] = []
 		for item in state.get(field): identified.append(_identify(item, state.phase7))
 		state.set(field, identified)
@@ -85,8 +121,9 @@ static func _identify(item: GearItem, record: Dictionary) -> GearItem:
 	for i in detached.affixes.size():
 		var modifier := detached.affixes[i]
 		if modifier.slot_token == "":
-			modifier.slot_token = detached.instance_id + "/affix/" + str(i)
+			modifier.slot_token = ItemState.allocate_slot(detached)
 			modifier.original_roll = modifier.value - modifier.forge_component
+			ItemState.Catalog.initialize_original_range(detached, modifier)
 	return detached
 
 static func item_error(data: Dictionary) -> String:
@@ -97,32 +134,14 @@ static func item_error(data: Dictionary) -> String:
 	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
 		if typeof(data.get(field)) != TYPE_ARRAY: return "Invalid item ownership list."
 		entries.append_array(data[field])
+	var cathedral_gear: Variant = data.get("cathedral_pending_gear", [])
+	if typeof(cathedral_gear) != TYPE_ARRAY or cathedral_gear.size() > 1: return "Invalid Cathedral gear rewards."
+	entries.append_array(cathedral_gear)
 	for entry in entries:
 		if typeof(entry) != TYPE_DICTIONARY or typeof(entry.get("instance_id")) != TYPE_STRING or not entry.instance_id.begins_with(data.phase7.run_id + "/instance/") or seen.has(entry.instance_id): return "Invalid or duplicate item ownership."
 		var suffix: String = entry.instance_id.trim_prefix(data.phase7.run_id + "/instance/")
 		if not suffix.is_valid_int() or suffix != str(int(suffix)) or int(suffix) < 1 or int(suffix) >= data.phase7.next_instance: return "Invalid item counter reference."
 		seen[entry.instance_id] = true
-		if entry.get("item_schema") != 1 or typeof(entry.get("definition_revision")) != TYPE_INT or entry.definition_revision != 1: return "Unsupported item schema."
-		if typeof(entry.get("item_history")) != TYPE_DICTIONARY: return "Invalid item history."
-		var history: Dictionary = entry.item_history
-		if history.size() != 4 or typeof(history.get("selected_slot")) != TYPE_STRING or typeof(history.get("reroll_count")) != TYPE_INT or history.reroll_count < 0 or typeof(history.get("forged_slot")) != TYPE_STRING or typeof(history.get("forge_locked")) != TYPE_BOOL: return "Unknown item history schema."
-		for field in ["selected_slot", "forged_slot"]:
-			# A removed slot remains an identity tombstone on this same item.
-			if history[field] != "" and not _valid_slot_token(history[field], entry.instance_id): return "Invalid item slot history ownership."
-		var tokens := {}
-		if typeof(entry.get("affixes")) != TYPE_ARRAY: return "Invalid affix list."
-		for affix in entry.affixes:
-			if typeof(affix) != TYPE_DICTIONARY: return "Invalid affix record."
-			if typeof(affix.get("slot_token")) != TYPE_STRING or affix.slot_token == "" or tokens.has(affix.slot_token): return "Invalid affix slot identity."
-			tokens[affix.slot_token] = true
-			for component in ["original_roll", "forge_component"]:
-				if typeof(affix.get(component)) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(affix[component])): return "Invalid affix component."
-			if not _valid_slot_token(affix.slot_token, entry.instance_id): return "Invalid affix ownership."
-			if typeof(affix.get("range_revision")) != TYPE_INT or affix.range_revision != 1 or typeof(affix.get("range_id")) != TYPE_STRING or typeof(affix.get("forge_range_id")) != TYPE_STRING: return "Unsupported affix range schema."
+		var item_error := ItemState.entry_error(entry)
+		if item_error != "": return item_error
 	return ""
-
-
-static func _valid_slot_token(token: String, instance: String) -> bool:
-	if not token.begins_with(instance + "/affix/"): return false
-	var suffix := token.trim_prefix(instance + "/affix/")
-	return suffix.is_valid_int() and suffix == str(int(suffix)) and int(suffix) >= 0

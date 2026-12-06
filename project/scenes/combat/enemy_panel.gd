@@ -99,6 +99,8 @@ func _update_fight_button() -> void:
 		_fight_button.tooltip_text = "Choose the next route step"
 	elif BuildState.run_phase != BuildState.RunPhase.PLANNING:
 		_fight_button.tooltip_text = "Continue from the current fight result"
+	elif BuildState.is_mountain_ascent() and BuildState.phase7.mountain.active_encounter == "finale" and not BuildState._mountain_round_ready():
+		_fight_button.tooltip_text = "Choose an offering before fighting"
 	else:
 		_fight_button.tooltip_text = "Lock your build to fight"
 

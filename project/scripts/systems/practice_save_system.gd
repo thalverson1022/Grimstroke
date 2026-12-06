@@ -48,8 +48,8 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 		last_error = "Practice requires zero to three carried items."
 		return false
 	var data := {"practice_version": SAVE_VERSION, "build": build, "gold": state.configured_gold,
-		"carried_items": SaveSystem._gear_list_to_data(state.carried_items),
-		"target": {}, "items": {}, "equipment": {}, "setup": {},
+		"carried_items": SaveSystem._gear_list_to_data(state.carried_items, 1),
+		"target": {}, "items": {}, "equipment": {}, "setup": {"mountain_selection": state.mountain_selection},
 		"generated_target": state.generated_monster_draft.to_dictionary() if state.generated_monster_draft != null else null}
 	for field in SETUP_FIELDS:
 		data.setup[field] = state.get(field)
@@ -58,9 +58,9 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 			data.target[property.name] = state.selected_target.get(property.name)
 	for slot in ITEMS:
 		var custom: GearItem = state.get("practice_" + slot)
-		data.items[slot] = SaveSystem._gear_entry_to_data(custom)
+		data.items[slot] = SaveSystem._gear_entry_to_data(custom, 1)
 		var equipped: GearItem = state.get("equipped_" + slot)
-		data.equipment[slot] = {"custom": slot} if equipped == custom else SaveSystem._gear_entry_to_data(equipped)
+		data.equipment[slot] = {"custom": slot} if equipped == custom else SaveSystem._gear_entry_to_data(equipped, 1)
 	if not _valid_owned_entries(data):
 		last_error = "Invalid owned Practice gear shape."
 		return false
@@ -177,6 +177,9 @@ static func load_setup(state: TrainingRoomState) -> Dictionary:
 	if decoded.error != "":
 		return _failed(decoded.error)
 	BuildSaveCodec.apply(decoded, candidate)
+	var selection: Variant = data.setup.get("mountain_selection", "")
+	if not selection is String or not candidate.select_mountain_encounter(selection):
+		return _failed("Invalid Mountain Road Practice selection.")
 	var stats := candidate.current_player_stats()
 	if stats.derivation_error != "":
 		return _failed(stats.derivation_error)

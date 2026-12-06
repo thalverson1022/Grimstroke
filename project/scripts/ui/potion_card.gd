@@ -29,11 +29,7 @@ static func make_card(id: String, rarity: String) -> Button:
 	card.custom_minimum_size = Vector2(112, 112)
 	card.tooltip_text = ENTRIES[id].name + " — " + rarity
 	card.tooltip_text += "\n" + CATALOG.description(id, rarity)
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		# Availability is conveyed by the tooltip; keep the catalog rarity visible.
-		var style := CardStyle.make_slot_stylebox(RARITY_COLORS[rarity], UIColors.SLOT_BORDER, 2, "normal" if state == "disabled" else state)
-		style.bg_color = RARITY_COLORS[rarity]
-		card.add_theme_stylebox_override(state, style)
+	style_card_rarity(card, rarity)
 	CardStyle.add_shop_slot_bevel(card)
 	var icon := TextureRect.new()
 	icon.name = "PotionIcon"
@@ -49,3 +45,12 @@ static func make_card(id: String, rarity: String) -> Button:
 	icon.offset_right = -8
 	icon.offset_bottom = -8
 	return card
+
+
+static func style_card_rarity(card: Button, rarity: String) -> void:
+	var fill: Color = RARITY_COLORS.get(rarity, UIColors.PANEL_DEEP)
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		# Availability is conveyed by the tooltip; keep the catalog rarity visible.
+		var style := CardStyle.make_slot_stylebox(fill, UIColors.SLOT_BORDER, 2, "normal" if state == "disabled" else state)
+		style.bg_color = fill
+		card.add_theme_stylebox_override(state, style)

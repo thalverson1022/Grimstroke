@@ -33,6 +33,20 @@ const MAGIC_FIND_SFX_VOLUME_VARIATION := 0.04
 const MAGIC_FIND_SFX_PITCH_VARIATION := 0.04
 const FOOTSTEPS_SFX_PATH := "res://assets/audio/fx/footsteps.mp3"
 const DODGE_SFX_PATH := "res://assets/audio/fx/sword/sword_swing.mp3"
+const ROAD_WAV_CUE_PATHS := {
+	"boarceratops": "res://assets/audio/fx/boarceratops_battle_cry.wav",
+	"gormac": "res://assets/audio/fx/ogre_smash.wav",
+	"yeti_chieftain": "res://assets/audio/fx/yeti_entrance_roar.wav",
+	"mysterious_hermit": "res://assets/audio/fx/hermit_mumble.wav",
+	"hermit_reveal": "res://assets/audio/fx/hermit_demonic_laugh.wav",
+	"pumacorn": "res://assets/audio/fx/pumacorn_growl.wav",
+	"pumacorn_reveal": "res://assets/audio/fx/pumacorn_lion_roar.wav",
+	"banshee_harpee": "res://assets/audio/fx/harpee_eagle_cry.wav",
+	"harpee_song": "res://assets/audio/fx/harpee_siren_song.wav",
+	"harpee_reveal": "res://assets/audio/fx/harpee_scream.wav",
+}
+const PIXIE_LAUGH_PATH := "res://assets/audio/fx/pixie_laugh.mp3"
+const PIXIE_LAUGH_START := 0.65
 const CATEGORY_SFX_PATHS := {
 	Skill.Category.SELF_BUFF: "res://assets/audio/fx/skills/self_buff.mp3",
 	Skill.Category.DEBUFF: "res://assets/audio/fx/skills/debuff.mp3",
@@ -73,6 +87,17 @@ const CONTRACT_NIGHT_MIX_VOLUME := 0.30
 const CONTRACT_SERPENT_THEME_MIX_VOLUME := 0.15
 const BIOME_MOOD_MIX_VOLUME := 0.30
 const BIOME_MUSIC_MIX_VOLUME := 0.34
+const ROAD_MUSIC_MIX_VOLUME := 0.34
+const ROAD_MUSIC_FADE := 1.4
+const HARPEE_MUSIC_DUCK_DB := -4.5
+const HARPEE_SONG_FADE_IN := 0.55
+const HARPEE_SONG_OVERLAP := 0.75
+const HARPEE_MUSIC_RELEASE := 1.0
+const ROAD_MUSIC_PATHS := [
+	"res://assets/audio/music/road_fight_song_1.mp3",
+	"res://assets/audio/music/road_fight_song_2.mp3",
+	"res://assets/audio/music/road_fight_song_3.mp3",
+]
 const BIOME_MOOD_FADE_SECONDS := 0.65
 const BIOME_MUSIC_LEAD_SECONDS := 1.0
 const CONTRACT_ENTRY_FADE_SECONDS := 2.4
@@ -96,8 +121,10 @@ const FOOTSTEPS_SFX_PITCH_SCALE := 1.0
 const BUTTON_PRESS_SFX_META := "audio_manager_button_press_sfx_connected"
 const AUDIO_SCENE_NONE := "none"
 const AUDIO_SCENE_MENU := "menu"
+const AUDIO_SCENE_TOWN := "town"
 const AUDIO_SCENE_TAVERN := "tavern"
 const AUDIO_SCENE_CONTRACT := "contract"
+const AUDIO_SCENE_ROAD := "road"
 
 var master_volume := DEFAULT_MASTER_VOLUME
 var music_volume := DEFAULT_MUSIC_VOLUME
@@ -112,6 +139,19 @@ var _night_player: AudioStreamPlayer
 var _serpent_theme_player: AudioStreamPlayer
 var _biome_mood_player: AudioStreamPlayer
 var _biome_music_player: AudioStreamPlayer
+var _road_music_player: AudioStreamPlayer
+var _road_music_tween: Tween
+var _road_music_mix_db := -60.0:
+	set(value):
+		_road_music_mix_db = value
+		_road_music_player.volume_db = value + _harpee_music_duck_db
+var _harpee_music_duck_db := 0.0:
+	set(value):
+		_harpee_music_duck_db = value
+		_road_music_player.volume_db = _road_music_mix_db + value
+var _harpee_music_duck_tween: Tween
+var _road_track_order: Array = []
+var _last_road_track := ""
 var _button_press_stream: AudioStreamMP3
 var _shop_change_stream: AudioStreamMP3
 var _magic_find_stream: AudioStreamMP3
@@ -136,6 +176,10 @@ var gold_steal_sfx_play_count := 0
 var exsanguinate_sfx_play_count := 0
 var last_exsanguinate_sfx_pitch_scale := 0.0
 var _attack_sfx_players: Array[AudioStreamPlayer] = []
+var _road_encounter_cue_player: AudioStreamPlayer
+var _road_encounter_cues: Dictionary = {}
+var _harpee_song_player: AudioStreamPlayer
+var _harpee_song_tween: Tween
 var _attack_sfx_player_index := 0
 var _rain_tween: Tween
 var _theme_tween: Tween
@@ -188,6 +232,7 @@ func _ready() -> void:
 	_build_music_players()
 	_build_attack_sfx_pool()
 	_build_ui_sfx_players()
+	BuildState.gold_spent.connect(play_shop_change_sfx)
 	_connect_existing_button_sfx()
 	if not get_tree().node_added.is_connected(_on_tree_node_added):
 		get_tree().node_added.connect(_on_tree_node_added)
@@ -209,6 +254,14 @@ func play_menu_intro_audio() -> void:
 
 func play_tavern_map_rain() -> void:
 	transition_to_tavern_ambience()
+
+
+func transition_to_town_ambience() -> void:
+	_pending_audio_scene = AUDIO_SCENE_TOWN
+	_pending_contract_biome = ""
+	if _should_wait_for_web_audio_unlock():
+		return
+	_apply_audio_scene(AUDIO_SCENE_TOWN)
 
 
 func transition_to_tavern_intro_ambience() -> void:
@@ -233,6 +286,13 @@ func transition_to_contract_ambience(fade_seconds: float = CONTRACT_ENTRY_FADE_S
 	if _should_wait_for_web_audio_unlock():
 		return
 	_apply_audio_scene(AUDIO_SCENE_CONTRACT, fade_seconds)
+
+
+func transition_to_road_music() -> void:
+	if _pending_audio_scene == AUDIO_SCENE_ROAD and _road_music_player.playing: return
+	_pending_audio_scene = AUDIO_SCENE_ROAD
+	_pending_contract_biome = ""
+	if not _should_wait_for_web_audio_unlock(): _apply_audio_scene(AUDIO_SCENE_ROAD)
 
 
 func transition_to_contract_biome_ambience(biome: String, fade_seconds: float = CONTRACT_ENTRY_FADE_SECONDS) -> void:
@@ -280,8 +340,20 @@ func fade_out_contract_ambience(fade_seconds: float = DEFAULT_FADE_SECONDS, incl
 
 
 func _apply_audio_scene(audio_scene: String, fade_seconds: float = DEFAULT_FADE_SECONDS) -> void:
+	if audio_scene != AUDIO_SCENE_ROAD and _last_road_track != "":
+		_stop_player_tween(_road_music_player)
+		_road_music_tween = create_tween()
+		_road_music_tween.tween_property(self, "_road_music_mix_db", -60.0, maxf(fade_seconds, 0.01))
+		_road_music_tween.tween_callback(_road_music_player.stop)
+		_road_track_order.clear()
+		_last_road_track = ""
 	if audio_scene == AUDIO_SCENE_MENU:
 		_play_menu_intro_audio_now()
+	elif audio_scene == AUDIO_SCENE_TOWN:
+		fade_out_menu_theme(fade_seconds)
+		fade_out_tavern_ambience(fade_seconds)
+		fade_out_contract_ambience(fade_seconds, false)
+		_fade_in_player(_rain_player, "_rain_tween", RAIN_MIX_VOLUME, fade_seconds)
 	elif audio_scene == AUDIO_SCENE_TAVERN:
 		_transition_to_tavern_ambience_now(fade_seconds)
 	elif audio_scene == AUDIO_SCENE_CONTRACT:
@@ -289,10 +361,40 @@ func _apply_audio_scene(audio_scene: String, fade_seconds: float = DEFAULT_FADE_
 			_transition_to_contract_biome_ambience_now(_pending_contract_biome, fade_seconds)
 		else:
 			_transition_to_contract_ambience_now(fade_seconds)
+	elif audio_scene == AUDIO_SCENE_ROAD:
+		fade_out_menu_theme(fade_seconds)
+		fade_out_tavern_ambience(fade_seconds)
+		fade_out_contract_ambience(fade_seconds)
+		_play_next_road_track()
 	else:
 		fade_out_menu_theme(fade_seconds)
 		fade_out_tavern_ambience(fade_seconds)
 		fade_out_contract_ambience(fade_seconds)
+
+
+func _play_next_road_track() -> void:
+	if _pending_audio_scene != AUDIO_SCENE_ROAD: return
+	if _road_track_order.is_empty():
+		_road_track_order = ROAD_MUSIC_PATHS.duplicate()
+		_road_track_order.shuffle()
+		if _road_track_order.front() == _last_road_track:
+			_road_track_order.reverse()
+	while not _road_track_order.is_empty():
+		var path: String = _road_track_order.pop_front()
+		var stream := _load_mp3_stream(path)
+		if stream == null: continue
+		_last_road_track = path
+		_stop_player_tween(_road_music_player)
+		_road_music_player.stream = stream
+		_road_music_mix_db = -60.0
+		_road_music_player.play()
+		var length := stream.get_length()
+		var fade := minf(ROAD_MUSIC_FADE, length * 0.5)
+		_road_music_tween = create_tween().set_trans(Tween.TRANS_SINE)
+		_road_music_tween.tween_property(self, "_road_music_mix_db", linear_to_db(ROAD_MUSIC_MIX_VOLUME), fade)
+		_road_music_tween.tween_interval(maxf(0.0, length - 2.0 * fade))
+		_road_music_tween.tween_property(self, "_road_music_mix_db", -60.0, fade)
+		return
 
 
 func _play_menu_intro_audio_now() -> void:
@@ -374,6 +476,54 @@ func play_dodge_sfx(playback_speed: float, cast_duration_ms: int, suppress: bool
 		return false
 	dodge_sfx_play_count += 1
 	return true
+
+
+func play_road_encounter_cue(encounter_id: String) -> void:
+	var stream: AudioStream = _road_encounter_cues.get(encounter_id)
+	if stream == null: return
+	_road_encounter_cue_player.volume_db = 0.0
+	_road_encounter_cue_player.stream = stream
+	_road_encounter_cue_player.play(PIXIE_LAUGH_START if encounter_id == "ezmerelda" else 0.0)
+
+
+func play_harpee_song() -> void:
+	if _harpee_song_player.stream == null: return
+	_stop_harpee_song()
+	_harpee_song_player.volume_linear = 0.001
+	_harpee_song_player.play()
+	_harpee_song_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	_harpee_song_tween.tween_property(_harpee_song_player, "volume_linear", 1.0, HARPEE_SONG_FADE_IN)
+	_fade_harpee_music_duck(HARPEE_MUSIC_DUCK_DB, HARPEE_SONG_FADE_IN)
+
+
+func play_harpee_scream() -> void:
+	play_road_encounter_cue("harpee_reveal")
+	if not _harpee_song_player.playing: return
+	_harpee_song_tween.kill()
+	_harpee_song_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_harpee_song_tween.tween_property(_harpee_song_player, "volume_linear", 0.001, HARPEE_SONG_OVERLAP)
+	_harpee_song_tween.tween_callback(_harpee_song_player.stop)
+	_harpee_song_tween.tween_callback(_fade_harpee_music_duck.bind(0.0, HARPEE_MUSIC_RELEASE))
+
+
+func _stop_harpee_song() -> void:
+	if _harpee_song_tween != null:
+		_harpee_song_tween.kill()
+		_harpee_song_tween = null
+	_harpee_song_player.stop()
+
+
+func _fade_harpee_music_duck(target_db: float, duration: float) -> void:
+	if _harpee_music_duck_tween != null:
+		_harpee_music_duck_tween.kill()
+	_harpee_music_duck_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	_harpee_music_duck_tween.tween_property(self, "_harpee_music_duck_db", target_db, duration)
+
+
+func road_encounter_cue_duration(encounter_id: String) -> float:
+	var stream: AudioStream = _road_encounter_cues.get(encounter_id)
+	if stream == null: return 0.0
+	return stream.get_length() - (PIXIE_LAUGH_START if encounter_id == "ezmerelda" else 0.0)
 
 
 func _play_combat_sfx(stream: AudioStreamMP3, playback_speed: float, cast_duration_ms: int) -> bool:
@@ -612,9 +762,35 @@ func _build_music_players() -> void:
 	_serpent_theme_player = _build_music_player("ContractSerpentThemePlayer", CONTRACT_SERPENT_THEME_PATH)
 	_biome_mood_player = _build_music_player("ContractBiomeMoodPlayer", "")
 	_biome_music_player = _build_music_player("ContractBiomeMusicPlayer", "")
+	_road_music_player = _build_music_player("RoadMusicPlayer", "")
+	_road_music_player.finished.connect(_play_next_road_track)
 
 
 func _build_attack_sfx_pool() -> void:
+	_road_encounter_cue_player = AudioStreamPlayer.new()
+	_road_encounter_cue_player.name = "RoadEncounterCue"
+	_road_encounter_cue_player.bus = EFFECTS_BUS
+	# A source checkout can have the WAV and its import sidecar before Godot
+	# has built the sample cache. Packaged builds use the imported stream.
+	for encounter_id: String in ROAD_WAV_CUE_PATHS:
+		var path: String = ROAD_WAV_CUE_PATHS[encounter_id]
+		var source := ProjectSettings.globalize_path(path)
+		var cue: AudioStreamWAV
+		if FileAccess.file_exists(source): cue = AudioStreamWAV.load_from_file(source)
+		if cue == null and ResourceLoader.exists(path): cue = load(path) as AudioStreamWAV
+		if encounter_id == "harpee_song" and cue != null:
+			cue.loop_end = roundi(cue.get_length() * cue.mix_rate)
+			cue.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_road_encounter_cues[encounter_id] = cue
+	var laugh_source := ProjectSettings.globalize_path(PIXIE_LAUGH_PATH)
+	var laugh := AudioStreamMP3.load_from_file(laugh_source) if FileAccess.file_exists(laugh_source) else _load_mp3_stream(PIXIE_LAUGH_PATH)
+	_road_encounter_cues["ezmerelda"] = laugh
+	add_child(_road_encounter_cue_player)
+	_harpee_song_player = AudioStreamPlayer.new()
+	_harpee_song_player.name = "HarpeeSong"
+	_harpee_song_player.bus = EFFECTS_BUS
+	_harpee_song_player.stream = _road_encounter_cues.get("harpee_song")
+	add_child(_harpee_song_player)
 	_exsanguinate_sfx_stream = _load_mp3_stream(EXSANGUINATE_SFX_PATH)
 	for id in SKILL_SFX_PATHS:
 		_skill_sfx_streams[id] = _load_mp3_stream(SKILL_SFX_PATHS[id])
@@ -747,6 +923,10 @@ func _play_delayed_attack_sfx(playback_speed: float, cast_duration_ms: int, gene
 func cancel_combat_sfx(stop_active: bool = true) -> void:
 	_combat_sfx_generation += 1
 	if stop_active:
+		_road_encounter_cue_player.stop()
+		if _harpee_song_player.playing or _harpee_music_duck_db != 0.0:
+			_stop_harpee_song()
+			_fade_harpee_music_duck(0.0, HARPEE_MUSIC_RELEASE)
 		for player in _attack_sfx_players:
 			player.stop()
 
@@ -922,6 +1102,9 @@ func _stop_player_tween(player: AudioStreamPlayer) -> void:
 	elif player == _biome_music_player and _biome_music_tween != null:
 		_biome_music_tween.kill()
 		_biome_music_tween = null
+	elif player == _road_music_player and _road_music_tween != null:
+		_road_music_tween.kill()
+		_road_music_tween = null
 
 
 func _ensure_audio_buses() -> void:

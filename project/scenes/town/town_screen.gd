@@ -1,8 +1,22 @@
 extends Control
 
 const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
+const LIGHTNING_OVERLAY = preload("res://scripts/ui/title_lightning_flash_overlay.gd")
+const TOWN_THUNDER_SOUND := "res://assets/audio/fx/thunder.mp3"
+const LOCATION_AUDIO_FADE := 0.6
+const LOCATION_AUDIO := {
+	"ShopBell": ["res://assets/audio/fx/bell_enter.mp3", AudioManager.EFFECTS_BUS, -12.0, false],
+	"AlchemistMusic": ["res://assets/audio/music/alchemist.mp3", AudioManager.MUSIC_BUS, -8.0, true],
+	"PotionBubbles": ["res://assets/audio/fx/potion_bubble.mp3", AudioManager.EFFECTS_BUS, -24.0, true],
+	"CathedralMusic": ["res://assets/audio/music/church.mp3", AudioManager.MUSIC_BUS, -11.0, true],
+	"RitualBurn": ["res://assets/audio/fx/burn.mp3", AudioManager.EFFECTS_BUS, -12.0, false],
+}
 const SAVE_QUEUE = preload("res://scripts/systems/town_build_save_queue.gd")
 const FORGE_PANEL = preload("res://scripts/ui/forge_panel.gd")
+const MOUNTAIN_ROAD_MAP = preload("res://scripts/ui/mountain_road_preview.gd")
+var _road_preview: MOUNTAIN_ROAD_MAP
+var _confirmed_road_anchor: Variant = null
+var _road_zoom := 0.0
 ## Full-screen town activities. Gameplay changes use existing state/persistence APIs.
 signal dojo_training_pressed
 signal depart_pressed
@@ -24,7 +38,7 @@ const DESTINATION_NAMES := {
 	"Alchemist": "Potions & Curios",
 	"Cathedral": "St. Critopher's Cathedral",
 	"Weapon Master": "The Dojo",
-	"Road": "Road",
+	"Road": "Ascend the Peak",
 }
 const DESTINATION_ART := {
 	"Shop": "res://assets/backgrounds/Shop_Background.jpg",
@@ -41,7 +55,7 @@ const DESCRIPTIONS := {
 	"Alchemist": "Buy and sell potions. Life restoration and relic upgrades are not yet available.",
 	"Cathedral": "Offer tribute and seek a blessing.\nService not yet available.",
 	"Weapon Master": "Refund allocated talent points after the tutorial.",
-	"Road": "Look toward the Mountain Road."
+	"Road": "Inspect the Mountain Road."
 }
 var shared_drawers
 var _fixed_inventory_space: Control
@@ -78,10 +92,19 @@ var _ghit_tween: Tween
 const GHIT_BACKGROUND := preload("res://assets/backgrounds/Ghit_Gud_Background.jpg")
 var _tavern_story: Control
 var _background: TextureRect
+var _town_lightning: LIGHTNING_OVERLAY
+var _town_thunder: AudioStreamPlayer
+var _location_audio_players: Dictionary[String, AudioStreamPlayer] = {}
+var _location_ambience: Array[AudioStreamPlayer] = []
+var _location_audio_fade: Tween
 var _main_panel: PanelContainer
 var _main_scroll: ScrollContainer
 var _shop_reveal
 var _shop_reveal_key := ""
+var _potion_reveal_pending := false
+var _potion_reveal_cards: Array = []
+const POTION_REVEAL_TIERS: Array[int] = [GearItem.Tier.BASIC, GearItem.Tier.MASTER, GearItem.Tier.EPIC, GearItem.Tier.LEGENDARY]
+const POTION_CARD := preload("res://scripts/ui/potion_card.gd")
 var _shop_cards: Array = []
 var _shop_skip: Button
 var _shop_stage: Control
@@ -89,6 +112,16 @@ const ALCHEMIST_STORIES := ["The acrid smell hits your senses almost knocking yo
 const BLACKSMITH_STORIES := ["The ringing of the dwarf's hammer deafening. Sparks and magical energies dance across the room with each strike.", "The dwarf after noticing your presence plunges the blade into a bucket of oil. The glowing blade sings and hisses. He tosses his hammer to the side, wipes his hands, and looks at you. From your vantage you can make out three letters craved into the head of the massive forging hammer… B.A.N.", "Greetings boy, I am Min Max. What brings you into my shop in the dark of night?"]
 var _blacksmith_story: Control
 var _blacksmith_story_transitioning := false
+var _forge_panel: FORGE_PANEL
+const GEAR_DRAG = preload("res://scripts/ui/gear_drag.gd")
+const CATHEDRAL_OFFERING = preload("res://scripts/ui/cathedral_offering_panel.gd")
+const CATHEDRAL_STORIES := [
+	"The small church has familiar imagery. It seems like a perfect place for quiet reflection.",
+	"On the altar you see the traditional effects. The candles lit around the brazier welcome weary pilgrims to pray to Arengesus for fortune, but you know that the gods are fickle and everything comes at a price.",
+]
+var _cathedral_panel: CATHEDRAL_OFFERING
+var _cathedral_story: Control
+var _cathedral_story_transitioning := false
 var _alchemist_story: Control
 var _alchemist_story_transitioning := false
 var _alchemist_visit_opened := false
@@ -100,6 +133,8 @@ const SHOP_STORIES := [
 	"Welcome my friend. Please tell me what McSwindle can help you with. We have all manner of items for any adventurer… on any budget."
 ]
 var _shop_reroll: Button
+var _potion_reroll: Button
+var _shop_sell: VBoxContainer
 var _shop_potions: PanelContainer
 var _shop_gap: Control
 var _gear_scroll: ScrollContainer
@@ -136,6 +171,13 @@ var _stats_open := false:
 var _drawer_tween: Tween
 var _layout_row: HBoxContainer
 var _content_margin: MarginContainer
+const FORGE_ANVIL_SOUND := "res://assets/audio/fx/forge_magic_anvil_hit.wav"
+const FORGE_ANVIL_FIRST_DELAY := 3.0
+const FORGE_ANVIL_PERIOD := 12.0
+const FORGE_ANVIL_HIT_SPACING := 0.26
+var _forge_anvil_players: Array[AudioStreamPlayer] = []
+var _forge_anvil_cadence: Tween
+var _forge_imbue_player: AudioStreamPlayer
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -147,6 +189,25 @@ func _ready() -> void:
 	_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_background)
+	_town_lightning = LIGHTNING_OVERLAY.new()
+	_town_lightning.name = "TownLightningFlashOverlay"
+	_town_lightning.localized_flash_uv = Vector2(0.667, 0.132)
+	_town_lightning.bind_background(_background)
+	_town_lightning.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_town_thunder = AudioStreamPlayer.new()
+	_town_thunder.name = "TownThunder"
+	_town_thunder.bus = AudioManager.EFFECTS_BUS
+	_town_thunder.volume_db = -14.0
+	var thunder_source := ProjectSettings.globalize_path(TOWN_THUNDER_SOUND)
+	if FileAccess.file_exists(thunder_source):
+		_town_thunder.stream = AudioStreamMP3.load_from_file(thunder_source)
+	if _town_thunder.stream == null and ResourceLoader.exists(TOWN_THUNDER_SOUND):
+		_town_thunder.stream = load(TOWN_THUNDER_SOUND) as AudioStream
+	if _town_thunder.stream != null:
+		_town_lightning.minimum_burst_interval = _town_thunder.stream.get_length()
+		_town_lightning.burst_started.connect(_town_thunder.play)
+	_town_lightning.add_child(_town_thunder)
+	add_child(_town_lightning)
 	_background_blend = TextureRect.new()
 	_background_blend.name = "DestinationBackgroundBlend"
 	_background_blend.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -201,6 +262,7 @@ func _ready() -> void:
 	_main_scroll.add_child(_body)
 	_body.minimum_size_changed.connect(_fit_shop_panel)
 	_body.minimum_size_changed.connect(_fit_dojo_panel)
+	_body.minimum_size_changed.connect(_fit_forge_panel)
 	_shop_stage = Control.new()
 	_shop_stage.name = "ShopStage"
 	_shop_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -277,6 +339,7 @@ func _ready() -> void:
 	_build_shop_story()
 	_build_alchemist_story()
 	_build_blacksmith_story()
+	_build_cathedral_story()
 	show_destination("Tavern" if BuildState.ghit_introduction_pending else initial_destination)
 	_build_introduction()
 
@@ -307,7 +370,7 @@ func _layout_activity() -> void:
 			if _inventory_tween == null or not _inventory_tween.is_running():
 				_inventory_drawer.position = Vector2(size.x - _inventory_drawer.size.x - 32, 88)
 	var compact_contract: bool = destination == "Tavern" and BuildState.phase7.tutorial_completed
-	var compact: bool = destination == "" or compact_contract or destination in ["Blacksmith", "Shop", "Alchemist", "Weapon Master"]
+	var compact: bool = destination == "" or compact_contract or destination in ["Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master"]
 	_layout_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_main_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if compact else Control.SIZE_EXPAND_FILL
 	_main_panel.custom_minimum_size.x = minf(420, size.x - 40) if compact else 0
@@ -315,8 +378,8 @@ func _layout_activity() -> void:
 		_main_panel.custom_minimum_size.x = _body.get_combined_minimum_size().x + _main_panel.get_theme_stylebox("panel").get_minimum_size().x
 	if destination in ["Shop", "Alchemist"]: _main_panel.custom_minimum_size.x = 3 * 112 + 2 * 14 + _main_panel.get_theme_stylebox("panel").get_minimum_size().x
 	_main_panel.size_flags_vertical = Control.SIZE_SHRINK_END if destination in ["Weapon Master", "Shop"] else (Control.SIZE_SHRINK_CENTER if compact else Control.SIZE_FILL)
-	if destination == "Blacksmith":
-		_main_panel.custom_minimum_size.y = 438
+	if destination in ["Blacksmith", "Cathedral"]:
+		_fit_forge_panel()
 	elif destination in ["Shop", "Alchemist"]:
 		_fit_shop_panel.call_deferred()
 	elif destination == "Weapon Master":
@@ -338,9 +401,16 @@ func _fit_shop_panel() -> void:
 		if is_instance_valid(_shop_reroll):
 			_shop_reroll.size = Vector2(88, 66)
 			_shop_reroll.position = Vector2(_main_panel.position.x - 108, bottom - 66)
+		if is_instance_valid(_potion_reroll) and is_instance_valid(_shop_potions):
+			var potion_width := _shop_potions.get_combined_minimum_size().x
+			_potion_reroll.size = Vector2(88, 66)
+			_potion_reroll.position = Vector2((size.x - potion_width) * 0.5 - 108, bottom - 66)
 		if is_instance_valid(_shop_skip):
 			_shop_skip.size = _shop_skip.get_combined_minimum_size()
 			_shop_skip.position = Vector2((size.x - _shop_skip.size.x) * 0.5, bottom + 8)
+		if is_instance_valid(_shop_sell):
+			_shop_sell.size = _shop_sell.get_combined_minimum_size()
+			_shop_sell.position = Vector2(_main_panel.position.x + _main_panel.size.x + 20, bottom - _shop_sell.size.y)
 
 
 func _toggle_stats() -> void:
@@ -367,6 +437,7 @@ func _toggle_stats() -> void:
 
 func _show_talents() -> void:
 	if not navigation_capabilities().get("talents", false): return
+	_close_forge_overlays()
 	move_child(_talents, get_child_count() - 1)
 	_talents.show_overlay("Ponesville" if destination == "" else destination, _talents_button)
 
@@ -391,6 +462,7 @@ func dismiss_latest_overlay() -> bool:
 		if UI_MOTION.active(_contract_map): return true
 		_contract_map.close_offer_preview()
 		return true
+	if is_instance_valid(_forge_panel) and _forge_panel.dismiss_picker(): return true
 	if shared_drawers != null: return shared_drawers.dismiss_latest_drawer()
 	if not _drawer_order.is_empty():
 		if _drawer_order.back() == _stats_drawer: _toggle_stats()
@@ -473,12 +545,14 @@ func _set_exit_input_blocked(blocked: bool) -> void:
 
 func _save_and_title() -> void:
 	if _exit_busy or _leaving: return
+	_close_forge_overlays()
 	_exit_busy = true
 	_set_exit_input_blocked(true)
 	var saved: bool = SaveSystem.suspend_run(BuildState)
 	if saved:
 		_title_save_committed = true
 		_leaving = true
+		_stop_forge_anvil()
 		title_pressed.emit()
 	else:
 		_exit_busy = false
@@ -529,38 +603,57 @@ func show_destination(value: String, focus_content: bool = true) -> void:
 	_apply_destination(value, focus_content)
 
 func _apply_destination(value: String, focus_content: bool = true) -> void:
+	GEAR_DRAG.cancel_in(get_viewport())
 	if BuildState.introduction_pending and value != "": return
 	if BuildState.ghit_introduction_pending and value != "Tavern": return
 	if not _ensure_saved(): return
 	if not BuildState.can_visit_town():
 		_status.text = "Finish your expedition and its rewards before visiting town."
 		return
-	if _shop_reveal != null: _shop_reveal.cancel()
+	if value == "Blacksmith":
+		_start_forge_anvil()
+	else:
+		_stop_forge_anvil()
+	if _shop_reveal != null: _shop_reveal.cancel(value != destination or _shop_reveal.active)
 	_shop_cards = []
-	if BuildState.phase7.tutorial_completed and value != destination:
-		if value == "Tavern":
-			AudioManager.transition_to_tavern_ambience()
-		elif destination == "Tavern":
-			AudioManager.play_menu_intro_audio()
+	_potion_reveal_cards = []
+	if value != destination: _change_location_audio(value)
 	_close_dojo_confirmation()
+	_close_forge_overlays()
+	_gear_panel.set_service_item("")
+	_forge_panel = null
+	_cathedral_panel = null
+	_gear_panel.service_selection_label = "Use at Forge" if value == "Blacksmith" else "Choose offering" if value == "Cathedral" else ""
+	_gear_panel.service_selection_available = inventory_service_available
+	_gear_panel.service_select = inventory_service_select
 	if value != "Shop": _shop_visit_opened = false
 	if value != "Alchemist": _alchemist_visit_opened = false
 	_alchemist_story_transitioning = false
 	UI_MOTION.settle_visibility(_alchemist_story, false)
 	_blacksmith_story_transitioning = false
 	UI_MOTION.settle_visibility(_blacksmith_story, false)
+	_cathedral_story_transitioning = false
+	UI_MOTION.settle_visibility(_cathedral_story, false)
 	_shop_story_transitioning = false
 	UI_MOTION.settle_visibility(_shop_story, false)
 	if is_instance_valid(_shop_skip):
 		_shop_skip.get_parent().remove_child(_shop_skip)
 		_shop_skip.queue_free()
 		_shop_skip = null
+	if is_instance_valid(_road_preview):
+		remove_child(_road_preview)
+		_road_preview.queue_free()
+		_road_preview = null
+	_background.scale = Vector2.ONE
+	_background.position = Vector2.ZERO
+	_road_zoom = 0.0
+	_content_margin.visible = value != "Road"
 	destination = value
-	var panel_parent: Node = _shop_stage if value in ["Shop", "Alchemist"] else _layout_row
+	var panel_parent: Node = _shop_stage if value in ["Shop", "Alchemist", "Blacksmith", "Cathedral"] else _layout_row
 	if _main_panel.get_parent() != panel_parent:
 		_main_panel.reparent(panel_parent)
 		if panel_parent == _layout_row: _layout_row.move_child(_main_panel, 0)
-	_shop_stage.visible = value in ["Shop", "Alchemist"]
+	_shop_stage.visible = panel_parent == _shop_stage
 	_shop_stage.modulate.a = 1.0
 	if is_instance_valid(_shop_gap):
 		_shop_gap.get_parent().remove_child(_shop_gap)
@@ -570,10 +663,18 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 		_shop_potions.get_parent().remove_child(_shop_potions)
 		_shop_potions.queue_free()
 		_shop_potions = null
+	if is_instance_valid(_potion_reroll):
+		_potion_reroll.get_parent().remove_child(_potion_reroll)
+		_potion_reroll.queue_free()
+		_potion_reroll = null
 	if is_instance_valid(_shop_reroll):
 		_shop_reroll.get_parent().remove_child(_shop_reroll)
 		_shop_reroll.queue_free()
 		_shop_reroll = null
+	if is_instance_valid(_shop_sell):
+		_shop_sell.get_parent().remove_child(_shop_sell)
+		_shop_sell.queue_free()
+		_shop_sell = null
 	_body.add_theme_constant_override("separation", 24 if value == "Alchemist" else 10)
 	if value in ["Weapon Master", "Alchemist"]:
 		_main_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -587,13 +688,19 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 		var activity_style := CardStyle.make_stylebox(10 if value == "" else 14)
 		if value == "": activity_style.bg_color.a = 0.85
 		if value == "Shop": activity_style.bg_color.a = 0.82
+		if value in ["Blacksmith", "Cathedral"]:
+			activity_style.content_margin_left = 2
+			activity_style.content_margin_right = 2
+			activity_style.content_margin_top = 2
 		_main_panel.add_theme_stylebox_override("panel", activity_style)
 	_gear_panel.refresh_potion_belt.call_deferred()
-	_set_inventory_location(value == "Cathedral" or (value == "Blacksmith" and BuildState.blacksmith_intro_beat == 3))
+	_set_inventory_location(_destination_locks_inventory(value))
 	if value == "" and shared_drawers != null: shared_drawers.return_to_town()
 	if value != "Tavern" and _contract_map != null: _contract_map.hide()
 	_background.texture = _destination_background(value)
 	_background.flip_h = value in ["Blacksmith", "Alchemist"]
+	_town_lightning.visible = value in ["", "Road"]
+	if not _town_lightning.visible: _town_thunder.stop()
 	_layout_activity()
 	for child in _body.get_children():
 		_body.remove_child(child)
@@ -607,7 +714,7 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 	_main_panel.show()
 	_secondary_notice.visible = value == "" and BuildState.needs_secondary_subclass_choice()
 	var showing_tavern_story: bool = value == "Tavern" and (not BuildState.phase7.tutorial_completed or BuildState.ghit_introduction_pending)
-	_title.text = "" if value in ["Shop", "Alchemist", "Weapon Master"] or showing_tavern_story else DESTINATION_NAMES.get(value, value)
+	_title.text = "" if value in ["Shop", "Alchemist", "Weapon Master", "Blacksmith"] or showing_tavern_story else "Mountain Road" if value == "Road" else DESTINATION_NAMES.get(value, value)
 	_back.visible = value != ""
 	_back.text = "Return to title" if value == "" else "Leave"
 	_back.tooltip_text = ""
@@ -626,9 +733,9 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 			button.clip_text = false
 			button.name = place.replace(" ", "") + "Destination"
 			button.custom_minimum_size.y = 44
-			button.tooltip_text = DESCRIPTIONS[place]
+			button.tooltip_text = ""
 	else:
-		if value not in ["Tavern", "Blacksmith", "Shop", "Alchemist", "Weapon Master"]:
+		if value not in ["Tavern", "Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master", "Road"]:
 			_label(DESCRIPTIONS.get(value, "Service not yet available."))
 		match value:
 			"Tavern": _tavern()
@@ -637,12 +744,16 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 			"Alchemist": _alchemist()
 			"Weapon Master": _dojo()
 			"Blacksmith": _blacksmith()
+			"Cathedral": _cathedral()
 	var available := _body.find_children("*", "Button", true, false).filter(func(node): return not node.disabled)
 	var focus := _destination_focus(available)
-	if focus_content and not (value == "Tavern" and BuildState.phase7.tutorial_completed and not BuildState.ghit_introduction_pending): focus.grab_focus.call_deferred()
+	if value != "Road" and focus_content and not _destination_uses_unfocused_selection(): focus.grab_focus.call_deferred()
+
+func _destination_uses_unfocused_selection() -> bool:
+	return (destination == "Tavern" and BuildState.phase7.tutorial_completed and not BuildState.ghit_introduction_pending) or (destination == "Blacksmith" and BuildState.blacksmith_intro_beat == 3)
 
 func _destination_focus(available: Array) -> Button:
-	for story in [_ghit_story, _tavern_story, _dojo_story, _shop_story, _alchemist_story, _blacksmith_story]:
+	for story in [_ghit_story, _tavern_story, _dojo_story, _shop_story, _alchemist_story, _blacksmith_story, _cathedral_story]:
 		if story.visible and story._proceed_button.visible: return story._proceed_button
 	return available.front() if not available.is_empty() else _back
 
@@ -814,6 +925,39 @@ func _on_blacksmith_story_proceed() -> void:
 			_blacksmith_story_transitioning = true
 			UI_MOTION.show(_main_panel, func(): _blacksmith_story_transitioning = false))
 
+func _build_cathedral_story() -> void:
+	_cathedral_story = STORY_SCENE.instantiate()
+	_cathedral_story.name = "CathedralIntroduction"
+	_cathedral_story.use_parent_background = true
+	_cathedral_story.action_text = "Proceed"
+	add_child(_cathedral_story)
+	_cathedral_story.proceed_pressed.connect(_on_cathedral_story_proceed)
+
+func _on_cathedral_story_proceed() -> void:
+	if destination != "Cathedral" or _navigation_busy or _leaving or _exit_busy or _cathedral_story_transitioning or not _cathedral_story.visible: return
+	var beat: int = BuildState.cathedral_intro_beat
+	if beat >= CATHEDRAL_STORIES.size(): return
+	_transaction_busy = true
+	var advanced: bool = BuildState.advance_cathedral_introduction(beat)
+	_transaction_busy = false
+	if not advanced:
+		_cathedral_story.show_save_error("Could not continue the introduction. " + SaveSystem.last_error)
+		return
+	_cathedral_story.clear_save_error()
+	_cathedral_story_transitioning = true
+	UI_MOTION.hide(_cathedral_story, func():
+		if destination != "Cathedral" or _leaving: return
+		if BuildState.cathedral_intro_beat < CATHEDRAL_STORIES.size():
+			_cathedral_story._story_label.text = CATHEDRAL_STORIES[BuildState.cathedral_intro_beat]
+			UI_MOTION.show(_cathedral_story, func():
+				_cathedral_story_transitioning = false
+				_cathedral_story._proceed_button.grab_focus())
+		else:
+			_apply_destination("Cathedral", false)
+			UI_MOTION.settle_visibility(_main_panel, false)
+			_cathedral_story_transitioning = true
+			UI_MOTION.show(_main_panel, func(): _cathedral_story_transitioning = false))
+
 func _build_dojo_story() -> void:
 	_dojo_story = STORY_SCENE.instantiate()
 	_dojo_story.name = "DojoStory"
@@ -957,7 +1101,79 @@ func _can_confirm_dojo_respec() -> bool:
 
 
 func _road() -> void:
-	_label("Mountain Road\nThe road is open. Something up there disagrees. Mountain travel is not yet available.")
+	_road_preview = MOUNTAIN_ROAD_MAP.new()
+	add_child(_road_preview)
+	_road_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_road_preview.show_route({}, [], true, BuildState.can_begin_mountain_ascent())
+	_road_preview.depart_requested.connect(_on_mountain_departure_requested)
+	_road_preview.close_requested.connect(_go_back)
+	_road_preview.resized.connect(func(): _set_road_zoom(_road_zoom))
+	_set_road_zoom(0.0 if _navigation_busy else 1.0)
+	_set_road_reveal(0.0 if _navigation_busy else 1.0)
+
+func _set_road_zoom(value: float) -> void:
+	_road_zoom = value
+	_background.scale = Vector2.ONE * lerpf(1.0, MOUNTAIN_ROAD_MAP.ZOOM, value)
+	_background.position = MOUNTAIN_ROAD_MAP.camera_offset(size, value)
+	_town_lightning.queue_redraw()
+	if is_instance_valid(_road_preview): _road_preview.set_frame(value)
+
+func _set_road_reveal(value: float) -> void:
+	if is_instance_valid(_road_preview): _road_preview.set_reveal(value)
+
+func mountain_departure_anchor() -> Variant:
+	if _confirmed_road_anchor is Vector2: return _confirmed_road_anchor
+	if not is_instance_valid(_road_preview) or not _road_preview.eligible(_road_preview.selected_id): return null
+	return _road_preview.get_transform() * _road_preview.departure_marker_position()
+
+func _animate_road_transition(value: String) -> void:
+	_activity_tween = UI_MOTION.tween(self)
+	if value == "Road":
+		_activity_tween.tween_method(_set_activity_opacity, 1.0, 0.0, 0.25)
+		_activity_tween.tween_callback(_commit_activity_transition)
+		_activity_tween.tween_method(_set_road_zoom, 0.0, 1.0, 0.8)
+		_activity_tween.tween_method(_set_road_reveal, 0.0, 1.0, 0.25)
+	else:
+		_activity_tween.tween_method(_set_road_reveal, 1.0, 0.0, 0.18)
+		_activity_tween.tween_method(_set_road_zoom, _road_zoom, 0.0, 0.65)
+		_activity_tween.tween_callback(_commit_activity_transition)
+		_activity_tween.tween_method(_set_activity_opacity, 0.0, 1.0, 0.25)
+	_activity_tween.tween_callback(_complete_activity_transition)
+
+func _on_mountain_departure_requested() -> void:
+	if destination != "Road" or _leaving or _navigation_busy or _transaction_busy or not _ensure_saved(): return
+	if not is_instance_valid(_road_preview) or _road_preview.selected_id != "boarceratops": return
+	if not BuildState.can_begin_mountain_ascent() or get_node_or_null("MountainDepartureConfirmation") != null: return
+	var revision: int = BuildState.phase7.revision
+	var action_id: String = BuildState.next_adventure_action_id()
+	var anchor: Variant = mountain_departure_anchor()
+	var dialog := preload("res://scripts/ui/compact_confirmation.gd").new()
+	dialog.name = "MountainDepartureConfirmation"
+	dialog.title = "Ascend the Mountain"
+	dialog.dialog_text = "CAUTION:\nThe path up to the peak is filled with danger. Once you begin it will cost you 1 life to return. Are you sure you are ready for what lies before you?"
+	dialog.ok_button_text = "Accept"
+	dialog.cancel_button_text = "Cancel"
+	dialog.confirmed.connect(func():
+		dialog.queue_free()
+		_confirm_mountain_departure.call_deferred(revision, action_id, anchor)
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_compact()
+
+
+func _confirm_mountain_departure(revision: int, action_id: String, anchor: Variant) -> void:
+	if destination != "Road" or _leaving or _navigation_busy or _transaction_busy: return
+	_transaction_busy = true
+	var departed := BuildState.begin_mountain_ascent(revision, action_id, true)
+	_transaction_busy = false
+	if departed:
+		_confirmed_road_anchor = anchor
+		_leaving = true
+		depart_pressed.emit()
+	else:
+		_status.text = "Could not leave for the Mountain Road. Try again."
+		if is_instance_valid(_road_preview): _road_preview.report_error(_status.text)
 
 func _depart(kind: String) -> bool:
 	if _leaving or _transaction_busy or _navigation_busy or _required_story_pending() or _introduction_fading: return false
@@ -1006,10 +1222,32 @@ func _shop() -> void:
 		_status.text = "Could not load Shop stock. " + SaveSystem.last_error
 		return
 	var view_revision: int = BuildState.phase7.revision
+	_shop_sell = VBoxContainer.new()
+	_shop_sell.name = "ShopSellArea"
+	_shop_sell.add_theme_constant_override("separation", 6)
+	_shop_stage.add_child(_shop_sell)
+	var sell_target := Button.new()
+	sell_target.name = "ShopSellTarget"
+	sell_target.text = "+"
+	sell_target.tooltip_text = "Drop an equipped or carried item to review its sale price."
+	sell_target.add_theme_font_override("font", preload("res://assets/fonts/VT323-Regular.ttf"))
+	sell_target.add_theme_font_size_override("font_size", 22)
+	sell_target.custom_minimum_size = Vector2(72, 72)
+	sell_target.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_shop_sell.add_child(sell_target)
+	CardStyle.style_empty_shop_slot(sell_target)
+	var sell_label := Label.new()
+	sell_label.name = "ShopSellLabel"
+	sell_label.text = "drag to sell"
+	sell_label.add_theme_font_size_override("font_size", 18)
+	sell_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shop_sell.add_child(sell_label)
+	GEAR_DRAG.bind(sell_target, Callable(), _accept_sale_drop, _drop_sale)
 	var shop_row := HBoxContainer.new()
 	shop_row.add_theme_constant_override("separation", 20)
 	_body.add_child(shop_row)
 	var grid := GridContainer.new()
+	grid.name = "ShopStockGrid"
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
@@ -1052,34 +1290,28 @@ func _shop() -> void:
 			grid.add_child(card)
 			_shop_cards.append({"card": card, "offer": offer, "tooltip": card.tooltip_text, "tooltip_builder": card.tooltip_builder})
 			CardStyle.add_shop_price_badge(card, BuildState.shop_purchase_price_for(offer))
-	_shop_reroll = _button("", func(): _transact("reroll", "", view_revision), _shop_stage)
-	_shop_reroll.name = "ShopRerollButton"
-	_shop_reroll.custom_minimum_size = Vector2(88, 66)
-	_shop_reroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_shop_reroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_shop_reroll.tooltip_text = "Reroll shop stock — %d gold" % BuildState.shop_reroll_cost
-	_shop_reroll.disabled = BuildState.gold < BuildState.shop_reroll_cost
-	var dice := TextureRect.new()
-	dice.texture = _load_town_art("res://assets/ui/icons/shop_reroll_dice.png")
-	dice.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	dice.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	dice.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_shop_reroll.add_child(dice)
-	dice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	dice.name = "RerollDice"
-	dice.offset_left = -52
-	dice.offset_right = 52
-	dice.offset_top = -60
-	dice.offset_bottom = 44
-	CardStyle.add_shop_price_badge(_shop_reroll, BuildState.shop_reroll_cost)
+	_shop_reroll = _make_store_reroll("ShopRerollButton", "Reroll shop stock", BuildState.shop_reroll_cost,
+		BuildState.gold < BuildState.shop_reroll_cost, func(): _transact("reroll", "", view_revision))
+	_build_store_skip("ShopSkipAnimations")
+	_fit_shop_panel.call_deferred()
+	var key := "%s:%d:%d" % [BuildState.phase7.run_id, BuildState.shop_round_index, BuildState.shop_reroll_count]
+	if key != _shop_reveal_key:
+		_shop_reveal_key = key
+		_shop_reveal.begin(_shop_cards.duplicate())
+	_refresh_shop_actions()
+	if BuildState.inventory.size() >= BuildState.backpack_capacity():
+		_status.text = "Backpack is full. Sell or equip gear to make room."
+	elif BuildState.shop_offers.any(func(offer): return BuildState.gold < BuildState.shop_purchase_price_for(offer)):
+		_status.text = "Some gear costs more gold than you have."
+
+func _build_store_skip(node_name: String) -> void:
 	if _shop_reveal == null:
 		_shop_reveal = preload("res://scripts/ui/town_shop_reveal.gd").new()
 		add_child(_shop_reveal)
 		_shop_reveal.finished.connect(_refresh_shop_actions)
 	_shop_skip = Button.new()
-	_shop_skip.name = "ShopSkipAnimations"
-	_shop_skip.accessibility_name = "Skip shop animations"
+	_shop_skip.name = node_name
+	_shop_skip.accessibility_name = "Skip stock reveal animations"
 	_shop_skip.toggle_mode = true
 	for style_name in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		_shop_skip.add_theme_stylebox_override(style_name, StyleBoxEmpty.new())
@@ -1109,16 +1341,30 @@ func _shop() -> void:
 		switch.texture = enabled_icon if enabled else disabled_icon
 		preload("res://scripts/ui/shop_reveal_preferences.gd").save_skip_animations(enabled)
 		if enabled and _shop_reveal.active: _shop_reveal.settle())
-	_fit_shop_panel.call_deferred()
-	var key := "%s:%d:%d" % [BuildState.phase7.run_id, BuildState.shop_round_index, BuildState.shop_reroll_count]
-	if key != _shop_reveal_key:
-		_shop_reveal_key = key
-		_shop_reveal.begin(_shop_cards.duplicate())
-	_refresh_shop_actions()
-	if BuildState.inventory.size() >= BuildState.backpack_capacity():
-		_status.text = "Backpack is full. Sell or equip gear to make room."
-	elif BuildState.shop_offers.any(func(offer): return BuildState.gold < BuildState.shop_purchase_price_for(offer)):
-		_status.text = "Some gear costs more gold than you have."
+
+func _make_store_reroll(node_name: String, description: String, price: int, disabled: bool, callback: Callable) -> Button:
+	var button := _button("", callback, _shop_stage)
+	button.name = node_name
+	button.custom_minimum_size = Vector2(88, 66)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = "%s — %d gold" % [description, price]
+	button.disabled = disabled
+	var dice := TextureRect.new()
+	dice.texture = _load_town_art("res://assets/ui/icons/shop_reroll_dice.png")
+	dice.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dice.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dice.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	dice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(dice)
+	dice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	dice.name = "RerollDice"
+	dice.offset_left = -52
+	dice.offset_right = 52
+	dice.offset_top = -60
+	dice.offset_bottom = 44
+	CardStyle.add_shop_price_badge(button, price)
+	return button
 
 func _store_window(window_name: String) -> PanelContainer:
 	var panel := PanelContainer.new()
@@ -1197,7 +1443,13 @@ func _alchemist() -> void:
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
-	_store_window("PotionWindow").add_child(grid)
+	_shop_potions = _store_window("PotionWindow")
+	_shop_potions.add_child(grid)
+	var reroll_reason: String = BuildState.potion_reroll_error()
+	_potion_reroll = _make_store_reroll("PotionRerollButton", "Reroll potion stock", BuildState.potion_reroll_price(),
+		reroll_reason != "", func(): _potion_transact("reroll", "", revision))
+	if reroll_reason != "": _potion_reroll.tooltip_text += "\n" + reroll_reason
+	_build_store_skip("PotionSkipAnimations")
 	for offer in BuildState.town_potion_offers:
 		var card: Button
 		if offer.sold:
@@ -1216,28 +1468,53 @@ func _alchemist() -> void:
 		card.name = "PotionOffer%d" % grid.get_child_count()
 		card.custom_minimum_size = Vector2(88, 88)
 		grid.add_child(card)
+		if _potion_reveal_pending and not offer.sold:
+			var steps: Array[int] = POTION_REVEAL_TIERS.slice(0, BuildState.POTION_CATALOG.RARITIES.find(offer.rarity) + 1)
+			_potion_reveal_cards.append({"card": card, "offer": offer, "steps": steps,
+				"render": _render_potion_reveal.bind(card, card.tooltip_text)})
+	if _potion_reveal_pending:
+		_potion_reveal_pending = false
+		_potion_reroll.disabled = true
+		_shop_reveal.begin(_potion_reveal_cards.duplicate())
 	var capacity: int = BuildState.potion_capacity()
 	if BuildState.carried_potions.size() >= capacity:
 		_status.text = "Potion Belt is full. Sell a potion to make room."
 	elif BuildState.town_potion_offers.any(func(offer): return not offer.sold and BuildState.gold < BuildState.potion_purchase_price(offer)):
 		_status.text = "Some potions cost more gold than you have."
 
+func _render_potion_reveal(tier: int, active: bool, card: Button, final_tooltip: String) -> void:
+	var index := POTION_REVEAL_TIERS.find(tier)
+	var rarity: String = "" if index < 0 else BuildState.POTION_CATALOG.RARITIES[index]
+	POTION_CARD.style_card_rarity(card, rarity)
+	card.get_node("PotionIcon").visible = tier >= 0
+	card.get_node("PriceBadge").visible = not active
+	card.tooltip_text = "" if active else final_tooltip
+
+
 func _potion_transact(operation: String, id: String, revision: int) -> bool:
 	if not potion_sale_available() or _transaction_busy or not _ensure_saved(): return false
 	_transaction_busy = true
 	var success: bool = BuildState.town_potion_transaction(operation, id, revision)
 	_transaction_busy = false
-	if success: show_destination("Alchemist", false)
+	if success:
+		_potion_reveal_pending = operation == "reroll"
+		show_destination("Alchemist", false)
+		_potion_reveal_pending = false
 	else: _status.text = SaveSystem.last_error
 	return success
 
 func potion_sale_available() -> bool:
-	return destination == "Alchemist" and BuildState.alchemist_intro_beat == 3 and not _alchemist_story_transitioning and not _leaving and not _navigation_busy and not _talents.visible and not drawer_editing_locked() and not _save_dirty
+	return destination == "Alchemist" and (_shop_reveal == null or not _shop_reveal.active) and BuildState.alchemist_intro_beat == 3 and not _alchemist_story_transitioning and not _leaving and not _navigation_busy and not _talents.visible and not drawer_editing_locked() and not _save_dirty
 
 func potion_sale_commit(id: String, revision: int) -> bool:
 	return _potion_transact("sell", id, revision)
 
 func _refresh_shop_actions() -> void:
+	if destination == "Alchemist":
+		if is_instance_valid(_potion_reroll): _potion_reroll.disabled = BuildState.potion_reroll_error() != ""
+		for entry in _potion_reveal_cards:
+			if is_instance_valid(entry.card): entry.card.disabled = BuildState.potion_purchase_error(entry.offer) != ""
+		return
 	if destination != "Shop": return
 	var busy: bool = _shop_reveal != null and _shop_reveal.active
 	if is_instance_valid(_shop_reroll): _shop_reroll.disabled = busy or BuildState.gold < BuildState.shop_reroll_cost
@@ -1261,6 +1538,23 @@ func inventory_sale_available() -> bool:
 func inventory_sale_commit(item: GearItem) -> bool:
 	if not inventory_sale_available() or item == null: return false
 	return _transact("sell", item.instance_id, BuildState.phase7.revision)
+
+func _accept_sale_drop(data: Dictionary) -> bool:
+	return inventory_sale_available() and not _transaction_busy and (_shop_reveal == null or not _shop_reveal.active) and BuildState.blacksmith_owned_item(data.item_id) != null
+
+func _drop_sale(data: Dictionary) -> void:
+	if _accept_sale_drop(data): _gear_panel.request_sale(data.item_id)
+
+func inventory_service_available(item_id: String) -> bool:
+	if not is_inside_tree() or _leaving or _navigation_busy or _exit_busy or _talents.visible or drawer_editing_locked(): return false
+	if BuildState.blacksmith_owned_item(item_id) == null: return false
+	if destination == "Blacksmith": return is_instance_valid(_forge_panel) and _can_confirm_blacksmith() and not is_instance_valid(_forge_panel._confirmation)
+	return destination == "Cathedral" and not _cathedral_story_transitioning and is_instance_valid(_cathedral_panel) and BuildState.can_visit_town() and not BuildState.has_pending_cathedral_rewards()
+
+func inventory_service_select(item_id: String) -> void:
+	if not inventory_service_available(item_id): return
+	if destination == "Blacksmith": _forge_panel._select_item(item_id)
+	elif destination == "Cathedral": _cathedral_panel.select_item(item_id)
 
 
 func _build_edge_toggles() -> void:
@@ -1349,6 +1643,7 @@ func _build_abandon_dialog() -> void:
 
 func _confirm_abandon() -> void:
 	if _exit_busy or _leaving: return
+	_close_forge_overlays()
 	_exit_busy = true
 	_set_exit_input_blocked(true)
 	await _save_queue.discard_and_wait()
@@ -1361,6 +1656,7 @@ func _confirm_abandon() -> void:
 		_abandon_dialog.popup_compact.call_deferred()
 		return
 	_leaving = true
+	_stop_forge_anvil()
 	abandon_pressed.emit()
 
 func navigation_capabilities() -> Dictionary:
@@ -1377,7 +1673,9 @@ func activate_navigation(action: String, opener: Control) -> void:
 			else: _show_talents()
 		"save":
 			_save_and_title()
-		"abandon": _abandon_dialog.popup_compact()
+		"abandon":
+			_close_forge_overlays()
+			_abandon_dialog.popup_compact()
 
 
 ## Only player destination navigation animates. All chrome/drawers stay mounted.
@@ -1386,10 +1684,16 @@ func navigate_destination(value: String) -> void:
 	if _required_story_pending() or _introduction_fading: return
 	if _navigation_busy or _dojo_story_transitioning or value == destination or (value != "" and value not in DESTINATIONS): return
 	if not _ensure_saved() or not BuildState.can_visit_town(): return
+	if destination == "Blacksmith": _stop_forge_anvil()
+	GEAR_DRAG.cancel_in(get_viewport())
+	_close_forge_overlays()
 	_navigation_busy = true
 	_transition_target = value
 	_transition_committed = false
 	_body.process_mode = Node.PROCESS_MODE_DISABLED
+	if value == "Road" or destination == "Road":
+		_animate_road_transition(value)
+		return
 	_background_blend.texture = _destination_background(value)
 	_background_blend.flip_h = value in ["Blacksmith", "Alchemist"]
 	_background_blend.modulate.a = 0.0
@@ -1413,13 +1717,17 @@ func _complete_activity_transition() -> void:
 	if is_instance_valid(_gear_panel): _gear_panel.refresh_potion_belt.call_deferred()
 	_body.process_mode = Node.PROCESS_MODE_INHERIT
 	_set_activity_opacity(1.0)
+	if destination == "Road":
+		_set_road_zoom(1.0)
+		_set_road_reveal(1.0)
+		return
 	var opener := find_child(_return_destination_focus.replace(" ", "") + "Destination", true, false) as Button if destination == "" and _return_destination_focus != "" else null
 	_return_destination_focus = ""
 	if opener != null: opener.grab_focus.call_deferred()
 	else:
 		var available := _body.find_children("*", "Button", true, false).filter(func(node): return not node.disabled)
 		var focus := _destination_focus(available)
-		if not (destination == "Tavern" and BuildState.phase7.tutorial_completed and not BuildState.ghit_introduction_pending): focus.grab_focus.call_deferred()
+		if not _destination_uses_unfocused_selection(): focus.grab_focus.call_deferred()
 
 func _cancel_activity_transition() -> void:
 	if not _navigation_busy: return
@@ -1430,6 +1738,9 @@ func _cancel_activity_transition() -> void:
 	_return_destination_focus = ""
 	_background_blend.hide()
 	_set_activity_opacity(1.0)
+	if destination == "Road":
+		_set_road_zoom(1.0)
+		_set_road_reveal(1.0)
 	_body.process_mode = Node.PROCESS_MODE_INHERIT
 
 func _finish_activity_transition() -> void:
@@ -1505,12 +1816,16 @@ func _load_town_art(path: String) -> Texture2D:
 
 func _set_activity_opacity(value: float) -> void:
 	_main_panel.modulate.a = value
+	if is_instance_valid(_forge_panel) and is_instance_valid(_forge_panel.drawer):
+		_forge_panel.drawer.modulate.a = value
 	if is_instance_valid(_shop_reroll): _shop_reroll.modulate.a = value
+	if is_instance_valid(_potion_reroll): _potion_reroll.modulate.a = value
 	if is_instance_valid(_shop_skip): _shop_skip.modulate.a = value
+	if is_instance_valid(_shop_sell): _shop_sell.modulate.a = value
 	if _shop_story != null: _shop_story.modulate.a = value
 	if _alchemist_story != null: _alchemist_story.modulate.a = value
 	if _blacksmith_story != null: _blacksmith_story.modulate.a = value
-	if is_instance_valid(_shop_potions): _shop_potions.modulate.a = value
+	if _cathedral_story != null: _cathedral_story.modulate.a = value
 	if _tavern_story != null: _tavern_story.modulate.a = value
 	if _dojo_story != null: _dojo_story.modulate.a = value
 
@@ -1535,7 +1850,10 @@ func uses_adventure_drawers() -> bool:
 	return BuildState.selected_class != null and not BuildState.selected_trees.is_empty()
 
 func fixed_inventory_required() -> bool:
-	return (destination == "Cathedral" or (destination == "Blacksmith" and BuildState.blacksmith_intro_beat == 3)) and (_talents == null or not _talents.visible)
+	return _destination_locks_inventory(destination) and (_talents == null or not _talents.visible)
+
+func _destination_locks_inventory(value: String) -> bool:
+	return (value == "Cathedral" and BuildState.cathedral_intro_beat == CATHEDRAL_STORIES.size()) or (value == "Blacksmith" and BuildState.blacksmith_intro_beat == 3)
 
 func drawer_editing_locked() -> bool:
 	return BuildState.introduction_pending or _introduction_fading or _ghit_fading or _exit_busy
@@ -1597,6 +1915,110 @@ func _on_contract_preview_visibility_changed() -> void:
 				button.release_focus.call_deferred()
 				break
 
+func _change_location_audio(value: String) -> void:
+	if value in ["", "Road"]:
+		AudioManager.transition_to_town_ambience()
+	elif value == "Tavern" and BuildState.phase7.tutorial_completed:
+		AudioManager.transition_to_tavern_ambience(LOCATION_AUDIO_FADE)
+	else:
+		AudioManager.fade_out_all_menu_audio(LOCATION_AUDIO_FADE)
+	for cue in ["ShopBell", "RitualBurn"]:
+		if _location_audio_players.has(cue): _location_audio_players[cue].stop()
+	if _location_audio_fade != null: _location_audio_fade.kill()
+	_location_audio_fade = create_tween().set_parallel()
+	_location_audio_fade.tween_interval(LOCATION_AUDIO_FADE)
+	for player in _location_ambience:
+		if player.playing: _location_audio_fade.tween_property(player, "volume_db", -60.0, LOCATION_AUDIO_FADE)
+	_location_audio_fade.chain().tween_callback(_start_location_audio.bind(value))
+	if value == "Shop": _play_location_sound("ShopBell")
+
+
+func _start_location_audio(value: String) -> void:
+	for player in _location_ambience: player.stop()
+	_location_ambience.clear()
+	var tracks: Array[String] = []
+	match value:
+		"Alchemist": tracks = ["AlchemistMusic", "PotionBubbles"]
+		"Cathedral": tracks = ["CathedralMusic"]
+	if tracks.is_empty(): return
+	_location_audio_fade = create_tween().set_parallel()
+	for cue in tracks:
+		var player := _get_location_audio_player(cue)
+		if player.stream == null: continue
+		player.volume_db = -60.0
+		player.play()
+		_location_ambience.append(player)
+		_location_audio_fade.tween_property(player, "volume_db", LOCATION_AUDIO[cue][2], LOCATION_AUDIO_FADE)
+
+
+func _play_location_sound(cue: String) -> void:
+	var player := _get_location_audio_player(cue)
+	if player.stream != null: player.play()
+
+
+func _get_location_audio_player(cue: String) -> AudioStreamPlayer:
+	if not _location_audio_players.has(cue):
+		var settings: Array = LOCATION_AUDIO[cue]
+		var path: String = settings[0]
+		var stream: AudioStreamMP3
+		if ResourceLoader.exists(path): stream = load(path) as AudioStreamMP3
+		if stream == null: stream = AudioStreamMP3.load_from_file(ProjectSettings.globalize_path(path))
+		if stream != null and settings[3]:
+			stream = stream.duplicate()
+			stream.loop = true
+		var player := AudioStreamPlayer.new()
+		player.name = cue
+		player.bus = settings[1]
+		player.volume_db = settings[2]
+		player.stream = stream
+		add_child(player)
+		_location_audio_players[cue] = player
+	return _location_audio_players[cue]
+
+
+func _start_forge_anvil() -> void:
+	if _forge_anvil_cadence != null: return
+	if _forge_anvil_players.is_empty():
+		var stream: AudioStream
+		if ResourceLoader.exists(FORGE_ANVIL_SOUND):
+			stream = load(FORGE_ANVIL_SOUND) as AudioStream
+		if stream == null:
+			stream = AudioStreamWAV.load_from_file(ProjectSettings.globalize_path(FORGE_ANVIL_SOUND))
+		if stream == null: return
+		for level in [-22.0, -25.0]:
+			var player := AudioStreamPlayer.new()
+			player.bus = AudioManager.EFFECTS_BUS
+			player.volume_db = level
+			player.stream = stream
+			add_child(player)
+			_forge_anvil_players.append(player)
+		_forge_imbue_player = AudioStreamPlayer.new()
+		_forge_imbue_player.name = "ForgeImbue"
+		_forge_imbue_player.bus = AudioManager.EFFECTS_BUS
+		_forge_imbue_player.volume_db = -12.0
+		_forge_imbue_player.stream = stream
+		add_child(_forge_imbue_player)
+	_schedule_forge_anvil(FORGE_ANVIL_FIRST_DELAY)
+
+
+func _schedule_forge_anvil(delay: float) -> void:
+	_forge_anvil_cadence = create_tween().set_ignore_time_scale(true)
+	_forge_anvil_cadence.tween_interval(delay)
+	_forge_anvil_cadence.tween_callback(_forge_anvil_players[0].play)
+	_forge_anvil_cadence.tween_interval(FORGE_ANVIL_HIT_SPACING)
+	_forge_anvil_cadence.tween_callback(_forge_anvil_players[1].play)
+	_forge_anvil_cadence.tween_callback(_schedule_forge_anvil.bind(FORGE_ANVIL_PERIOD - FORGE_ANVIL_HIT_SPACING))
+
+
+func _stop_forge_anvil() -> void:
+	if _forge_anvil_cadence != null:
+		_forge_anvil_cadence.kill()
+		_forge_anvil_cadence = null
+	for player in _forge_anvil_players:
+		player.stop()
+	if _forge_imbue_player != null: _forge_imbue_player.stop()
+
+
 func _blacksmith() -> void:
 	if BuildState.blacksmith_intro_beat < 3:
 		_main_panel.hide()
@@ -1607,7 +2029,80 @@ func _blacksmith() -> void:
 		_blacksmith_story.show()
 		if shared_drawers != null: shared_drawers.inventory.close_drawer(true)
 		return
-	var forge = FORGE_PANEL.new()
-	forge.name = "ForgeInterface"
-	forge.artwork = _load_town_art("res://assets/backgrounds/forge_interface.png")
-	_body.add_child(forge)
+	_forge_panel = FORGE_PANEL.new()
+	_forge_panel.name = "ForgeInterface"
+	_forge_panel.drawer_host = _shop_stage
+	_forge_panel.selection_changed.connect(_gear_panel.set_service_item)
+	_forge_panel.artwork = _load_town_art("res://assets/backgrounds/forge_interface.png")
+	_forge_panel.can_transact = _can_confirm_blacksmith
+	_forge_panel.commit_transaction = _commit_blacksmith
+	_body.add_child(_forge_panel)
+	_fit_forge_panel.call_deferred()
+
+func _fit_forge_panel() -> void:
+	if destination not in ["Blacksmith", "Cathedral"]: return
+	var padding := _main_panel.get_theme_stylebox("panel").get_minimum_size()
+	_main_panel.custom_minimum_size.x = CardStyle.SERVICE_ART_WIDTH + padding.x
+	_main_panel.custom_minimum_size.y = minf(_body.get_combined_minimum_size().y + padding.y, _layout_row.size.y)
+	_main_panel.size = _main_panel.custom_minimum_size
+	var service_width := _main_panel.size.x
+	if destination == "Blacksmith":
+		service_width += FORGE_PANEL.DRAWER_GAP + FORGE_PANEL.DRAWER_WIDTH
+	_main_panel.position = Vector2((size.x - service_width) * 0.5, (size.y - _main_panel.size.y) * 0.5)
+	if destination == "Blacksmith" and is_instance_valid(_forge_panel):
+		_forge_panel.position_drawer(Rect2(_main_panel.position, _main_panel.size))
+
+func _cathedral() -> void:
+	if BuildState.cathedral_intro_beat < CATHEDRAL_STORIES.size():
+		_main_panel.hide()
+		_title.text = ""
+		_cathedral_story._story_label.text = CATHEDRAL_STORIES[BuildState.cathedral_intro_beat]
+		_cathedral_story.clear_save_error()
+		_cathedral_story.modulate.a = 0.0 if _navigation_busy else 1.0
+		_cathedral_story.show()
+		if shared_drawers != null: shared_drawers.inventory.close_drawer(true)
+		return
+	_cathedral_panel = CATHEDRAL_OFFERING.new()
+	_cathedral_panel.name = "CathedralOffering"
+	_cathedral_panel.artwork = _load_town_art("res://assets/backgrounds/church_interface.png")
+	_cathedral_panel.hud_host = _shop_stage
+	_cathedral_panel.can_select = inventory_service_available
+	_cathedral_panel.can_transact = _can_confirm_cathedral
+	_cathedral_panel.commit_ritual = _commit_cathedral
+	_cathedral_panel.commit_reward = _commit_cathedral_reward
+	_cathedral_panel.selection_changed.connect(_gear_panel.set_service_item)
+	_body.add_child(_cathedral_panel)
+	_fit_forge_panel.call_deferred()
+
+func _close_forge_overlays() -> void:
+	GEAR_DRAG.cancel_in(get_viewport())
+	if is_instance_valid(_cathedral_panel): _cathedral_panel.close_confirmation()
+	if not is_instance_valid(_forge_panel): return
+	_forge_panel.dismiss_picker()
+	_forge_panel.close_confirmation()
+
+func _can_confirm_blacksmith() -> bool:
+	return destination == "Blacksmith" and BuildState.blacksmith_intro_beat == 3 and not _blacksmith_story_transitioning and not _leaving and not _navigation_busy and not _transaction_busy and not _exit_busy and not _talents.visible and _ensure_saved()
+
+func _commit_blacksmith(action: String, item_id: String, token: String, fee: int, revision: int, action_id: String) -> bool:
+	_transaction_busy = true
+	var committed: bool = BuildState.commit_blacksmith(action, item_id, token, fee, revision, action_id, destination)
+	_transaction_busy = false
+	if committed and action == "forge" and _forge_imbue_player != null: _forge_imbue_player.play()
+	return committed
+
+func _can_confirm_cathedral() -> bool:
+	return destination == "Cathedral" and is_instance_valid(_cathedral_panel) and not _cathedral_story_transitioning and not _leaving and not _navigation_busy and not _transaction_busy and not _exit_busy and not _talents.visible and _ensure_saved()
+
+func _commit_cathedral(item_id: String, level: int, fee: int, revision: int, action_id: String) -> bool:
+	_transaction_busy = true
+	var committed: bool = BuildState.commit_cathedral(item_id, level, fee, revision, action_id, destination)
+	_transaction_busy = false
+	if committed: _play_location_sound("RitualBurn")
+	return committed
+
+func _commit_cathedral_reward(item_id: String, claim: bool, revision: int, action_id: String) -> bool:
+	_transaction_busy = true
+	var committed: bool = BuildState.resolve_cathedral_reward(item_id, claim, revision, action_id)
+	_transaction_busy = false
+	return committed

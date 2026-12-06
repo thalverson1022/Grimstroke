@@ -63,8 +63,16 @@ func _set_summary(inspector: Dictionary, practice_mode: bool) -> void:
 		_summary_row.add_child(_summary_chip("Result", "Invalid simulation"))
 		_summary_row.add_child(_summary_chip("Partial damage", "%.1f" % summary["total_damage"]))
 		return
-	_summary_row.add_child(_summary_chip("Damage", "%.1f" % summary["total_damage"]))
-	_summary_row.add_child(_summary_chip("DPS", "%.1f" % summary["actual_dps"]))
+	var healing := float(summary.get("enemy_healing", 0.0))
+	if healing > 0.0:
+		var net_health_lost := clampf(float(summary["total_health_loss"]), 0.0, float(summary["damage_required"]))
+		var net_rate := net_health_lost * 1000.0 / float(summary["duration_ms"]) if summary["duration_ms"] > 0 else 0.0
+		_summary_row.add_child(_summary_chip("Net health lost", "%.1f" % net_health_lost))
+		_summary_row.add_child(_summary_chip("Net HP/s", "%.1f" % net_rate))
+		_summary_row.add_child(_summary_chip("Regenerated", "%.1f" % healing))
+	else:
+		_summary_row.add_child(_summary_chip("Damage", "%.1f" % summary["total_damage"]))
+		_summary_row.add_child(_summary_chip("DPS", "%.1f" % summary["actual_dps"]))
 	var duration_chip := _summary_chip("Elapsed", "%ss" % LegendaryCatalog.number_text(float(summary["duration_ms"]) / 1000.0))
 	duration_chip.tooltip_text = "Actual combat duration; countdown budget %ss at %.0f%% speed." % [LegendaryCatalog.number_text(float(summary["nominal_duration_ms"]) / 1000.0), float(summary["countdown_rate"]) * 100.0]
 	_summary_row.add_child(duration_chip)

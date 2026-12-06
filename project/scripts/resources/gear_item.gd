@@ -36,11 +36,16 @@ enum SourceKind {
 }
 
 @export var instance_id: String = ""
+## Adventure backpack placement. -1 means the item has no reserved position.
+@export_storage var backpack_position: int = -1
 @export var definition_revision: int = 1
 @export var selected_affix_slot: String = ""
 @export var successful_rerolls: int = 0
 @export var forged_affix_slot: String = ""
 @export var forge_locked: bool = false
+## Monotonic affix identity allocation; removed tokens can never be reused.
+@export var next_affix_slot: int = 0
+@export var retired_affix_slots: Array[String] = []
 @export var id: String = ""
 @export var display_name: String = ""
 ## Stable signature identity, separate from ordinary numeric affixes.

@@ -3,6 +3,21 @@ extends "res://tests/p7_explicit_suspend_test.gd"
 func erase_fixture(path: String) -> void:
 	if FileAccess.file_exists(path): check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path)) == OK, "remove synthetic fixture")
 
+func restore_schema_one_items(data: Dictionary) -> void:
+	var entries: Array = []
+	for field in Phase7AdventureState.EQUIPMENT:
+		if data.get(field) != null: entries.append(data[field])
+	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+		entries.append_array(data[field])
+	for entry in entries:
+		entry.item_schema = 1
+		entry.item_history.erase("next_slot")
+		entry.item_history.erase("retired_slots")
+		for affix in entry.affixes:
+			affix.range_revision = 1
+			affix.range_id = "baseline"
+			affix.forge_range_id = ""
+
 func run() -> void:
 	check(SaveSystem.save_path != SaveSystem.SAVE_PATH and Phase7AdventureBoundary.paths_valid(), "isolated release paths")
 	var state = root.get_node("BuildState")
@@ -14,6 +29,7 @@ func run() -> void:
 	var old := SaveSystem._serialize(state)
 	old.save_version = 6
 	old.ruleset = "grimstroke.phase7.1"
+	restore_schema_one_items(old)
 	old.erase("town_services")
 	old.erase("town_upgrade_offers")
 	for slot in old.town_shop_slots: slot.erase("offer_id")
@@ -35,17 +51,17 @@ func run() -> void:
 	check(not Phase7AdventureBoundary.initialize() and no_generations() and not Phase7AdventureBoundary.is_ready(), "marker failure remains retryable after cleanup")
 	check(not SaveSystem.suspend_run(state), "unfinished boundary blocks new suspension")
 	Phase7AdventureBoundary.marker_write_override = Callable()
-	check(Phase7AdventureBoundary.initialize() and Phase7AdventureBoundary.is_ready(), "retry completes M4 boundary")
-	check(SaveSystem.suspend_run(state), "new M4 suspension")
+	check(Phase7AdventureBoundary.initialize() and Phase7AdventureBoundary.is_ready(), "retry completes release boundary")
+	check(SaveSystem.suspend_run(state), "new current suspension")
 	var current := FileAccess.get_file_as_string(SaveSystem.save_path)
 	for suffix in [".tmp", ".bak", ".recovery", ".recovery.failed"]: put(SaveSystem.save_path + suffix, current)
 	for marker_text in ["broken", JSON.stringify({"phase7_adventure_epoch": 1})]:
 		put(marker, marker_text)
 		check(Phase7AdventureBoundary.initialize(), "repair release marker")
-		for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]: check(FileAccess.get_file_as_string(SaveSystem.save_path + suffix) == current, "M4 generation protected during marker repair")
+		for suffix in ["", ".tmp", ".bak", ".recovery", ".recovery.failed"]: check(FileAccess.get_file_as_string(SaveSystem.save_path + suffix) == current, "current generation protected during marker repair")
 	erase_fixture(marker)
-	check(Phase7AdventureBoundary.initialize() and FileAccess.get_file_as_string(SaveSystem.save_path) == current, "missing marker preserves M4")
-	check(SaveSystem.resume_run_result(state).status == "loaded" and no_generations(), "M4 still resumes and consumes all copies")
+	check(Phase7AdventureBoundary.initialize() and FileAccess.get_file_as_string(SaveSystem.save_path) == current, "missing marker preserves current suspension")
+	check(SaveSystem.resume_run_result(state).status == "loaded" and no_generations(), "current suspension resumes and consumes all copies")
 	# Retire old ended and unclaimed-result shapes as well as active saves.
 	for status in ["failed", "alive"]:
 		erase_fixture(marker)

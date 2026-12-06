@@ -42,8 +42,32 @@ func run() -> void:
 	audio.set_effects_volume(0.8, false)
 	check(audio.play_magic_find_sfx(), "A new reveal can play after cancellation")
 	audio.cancel_magic_find_sfx()
+	await _check_town_reveal_tail(audio)
 	if failures.is_empty():
 		print("PASS: Magic Find decoded stream, per-beat playback, variation, bounded overlap, Effects mute and cancellation")
 	else:
 		print("FAILED: ", failures)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_town_reveal_tail(audio) -> void:
+	var card := Button.new()
+	card.size = Vector2(88, 88)
+	root.add_child(card)
+	var reveal = load("res://scripts/ui/town_shop_reveal.gd").new()
+	root.add_child(reveal)
+	var steps: Array[int] = [GearItem.Tier.BASIC, GearItem.Tier.MASTER]
+	var entries := [{"card": card, "steps": steps, "render": func(_tier, _active): pass}]
+	var count_before: int = audio.magic_find_sfx_play_count
+	reveal.begin(entries)
+	await reveal.finished
+	check(audio.magic_find_sfx_play_count == count_before + 1, "Town reveal plays one upgrade cue")
+	var player: AudioStreamPlayer = audio._magic_find_sfx_players[posmod(audio._magic_find_sfx_player_index - 1, audio.MAGIC_FIND_SFX_POOL_SIZE)]
+	check(not reveal.active and player.playing, "Last cue keeps playing after the stock settles")
+	reveal.cancel(false)
+	reveal.begin(entries)
+	check(player.playing, "Same-store refresh and a new reveal leave the previous tail intact")
+	reveal.settle()
+	check(not player.playing, "Explicit Skip still cuts off the cue")
+	reveal.queue_free()
+	card.queue_free()

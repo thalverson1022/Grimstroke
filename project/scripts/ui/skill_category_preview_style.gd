@@ -15,6 +15,13 @@ static func enabled(state) -> bool:
 	return state != null and (state.get("is_test_mode") != true or bool(state.get_meta("category_preview", true)))
 static func badge(skill: Skill) -> String:
 	return "%s %s" % [SYMBOLS[skill.category], NAMES[skill.category]]
+
+static func popup_text(cast: CombatResolver.CastEvent, compact: bool = false) -> String:
+	if cast.skill.category == Skill.Category.SELF_BUFF: return cast.skill.display_name
+	var detail := outcome(cast)
+	if compact and cast.skill.id == "skill.virulent_poison" and detail.begins_with("+5"): detail = "+5 stacks"
+	return cast.skill.display_name + "\n" + detail
+
 static func outcome(cast: CombatResolver.CastEvent) -> String:
 	if cast.cooldown_blocked: return "On cooldown - no effect"
 	if cast.resource_unavailable: return "Missing resource - no effect"
@@ -67,7 +74,9 @@ static func log_text(result: CombatResolver.CombatResult) -> String:
 	for record in result.trace.presentation_records:
 		observations[int(record.get("sequence", 0))] = record
 	for entry in CombatPlayback._merge_events(result):
-		if entry.is_tick:
+		if not entry.healing.is_empty():
+			lines.append(CombatResultFormatter._healing_line(entry.healing))
+		elif entry.is_tick:
 			if entry.tick.had_active_stack:
 				var record: Dictionary = observations.get(entry.sequence, {})
 				lines.append(CombatResultFormatter._tick_hierarchy_line(CombatResultFormatter._tick_line(entry.tick, record.get("payload", {})), entry.tick, record, casts))

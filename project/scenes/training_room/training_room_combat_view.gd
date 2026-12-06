@@ -23,6 +23,7 @@ const PopupLayout = preload("res://scripts/ui/combat_popup_layout.gd")
 ## "killed", so a running Damage Dealt readout replaces it.
 
 signal finished
+signal mountain_event_played(event: CombatPlayback.PlaybackEvent)
 
 ## Tall enough to match Adventure's M5 combat-window treatment: the fight/log
 ## action row now lives inside this panel, with the animation stage reserved
@@ -114,6 +115,10 @@ var _playback_intro_duration_sec := 0.0
 ## Running damage total for the current fight (post-R10 UI-feedback pass:
 ## Practice Room only measures damage dealt in a fixed window, it never
 ## tracks the target's remaining HP -- there's no "killing" it here at all).
+var _road_backgrounds := {}
+var _stage_background: TextureRect
+var _damage_icon: TextureRect
+var _enemy_healing := 0.0
 var _damage_dealt := 0.0
 var _health_removed := 0.0
 var _health_removed_label: Label
@@ -194,6 +199,7 @@ func _ready() -> void:
 
 	var background := TextureRect.new()
 	background.name = "Background"
+	_stage_background = background
 	background.texture = preload("res://assets/backgrounds/weapon_master_background.jpg") if dojo_presentation else BACKGROUND_TEXTURE
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -289,6 +295,7 @@ func _ready() -> void:
 	_damage_label.add_theme_font_size_override("font_size", COMBAT_STATUS_FONT_SIZE)
 	var damage_icon := TextureRect.new()
 	damage_icon.name = "DamageIcon"
+	_damage_icon = damage_icon
 	damage_icon.texture = _damage_icon_texture()
 	damage_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
 	damage_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -519,7 +526,16 @@ func set_target_preview(monster: Monster) -> void:
 		return
 	if _playback != null:
 		return
+	var road_changed := not dojo_presentation and (TrainingRoomState.ROAD.is_playable(monster.id) or
+		(_monster != null and TrainingRoomState.ROAD.is_playable(_monster.id)))
 	_monster = monster
+	if road_changed:
+		_damage_dealt = 0.0
+		_health_removed = 0.0
+		_enemy_healing = 0.0
+		_configure_practice_scene(monster)
+		_name_label.text = monster.display_name
+		_update_damage_label()
 	_refresh_dojo_health(monster)
 	_armor = monster.armor
 	_armor_reduced = 0
@@ -530,6 +546,37 @@ func set_target_preview(monster: Monster) -> void:
 	_interrupt_repeat_count = 0
 	_cleanse_counter = 0
 	_update_status_readout()
+
+
+func _configure_practice_scene(monster: Monster) -> void:
+	var road := TrainingRoomState.ROAD.is_playable(monster.id)
+	_combat_stage.road_actor_band = Vector2.ZERO
+	if road:
+		var inverse: Transform2D = _combat_stage.get_global_transform().affine_inverse()
+		var hud_end := maxf(_status_row.get_global_rect().end.y, _mechanic_row.get_global_rect().end.y)
+		var footer: Control = _popup_layer.get_meta("footer_row", null)
+		if is_instance_valid(footer):
+			var ceiling: float = (inverse * Vector2(0.0, hud_end)).y + 10.0
+			var floor_y: float = (inverse * Vector2(0.0, footer.get_global_rect().position.y)).y - 10.0
+			_combat_stage.road_actor_band = Vector2(ceiling, floor_y)
+	_damage_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png") if road else _damage_icon_texture()
+	_combat_stage.configure("Rogue", monster.display_name, "" if road else PRACTICE_TARGET_VISUAL_NAME, monster.combat_role)
+	_combat_stage.reset_state()
+	_stage_background.flip_h = monster.id == "mysterious_hermit"
+	if not road:
+		_stage_background.texture = BACKGROUND_TEXTURE
+		return
+	if not _road_backgrounds.has(monster.id):
+		var path := "res://assets/backgrounds/road/" + String(TrainingRoomState.ROAD.BACKGROUNDS[monster.id])
+		var texture: Texture2D
+		var config := ConfigFile.new()
+		if config.load(path + ".import") != OK or FileAccess.file_exists(config.get_value("remap", "path", "")):
+			texture = load(path) as Texture2D
+		if texture == null and FileAccess.file_exists(path):
+			var source := Image.load_from_file(path)
+			if source != null and not source.is_empty(): texture = ImageTexture.create_from_image(source)
+		_road_backgrounds[monster.id] = texture if texture != null else BACKGROUND_TEXTURE
+	_stage_background.texture = _road_backgrounds[monster.id]
 
 
 func _build_fight_timer_badge() -> PanelContainer:
@@ -617,6 +664,7 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 	var slow := monster.slow if effective_slow < 0.0 else effective_slow
 	_damage_dealt = 0.0
 	_health_removed = 0.0
+	_enemy_healing = 0.0
 	_refresh_dojo_health(monster)
 	_popup_generation += 1
 	_playback_skipping = false
@@ -634,7 +682,10 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 	_wyvern_kriss_effect_active = _gear_has_id(equipped_gear, "gear.legendary.wyvern_kriss")
 	_update_status_readout()
 	_category_preview.clear()
-	_combat_stage.configure("Rogue", monster.display_name, PRACTICE_TARGET_VISUAL_NAME, monster.combat_role)
+	if dojo_presentation:
+		_combat_stage.configure("Rogue", monster.display_name, PRACTICE_TARGET_VISUAL_NAME, monster.combat_role)
+	else:
+		_configure_practice_scene(monster)
 	_combat_stage.set_bandit_blade_effect_active(_gear_has_id(equipped_gear, _combat_stage.BANDIT_BLADE_ID))
 	_combat_stage.reset_state()
 	_combat_stage.configure_legendary_effects(result.presentation_initial.get("legendary_visuals", {}))
@@ -677,6 +728,9 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 	set_process(true)
 	if _skip_playback_on_fight:
 		_skip()
+	elif result.mountain_encounter == "boarceratops":
+		var audio := get_node_or_null("/root/AudioManager")
+		if audio != null: audio.play_road_encounter_cue(result.mountain_encounter)
 
 
 func _process(delta: float) -> void:
@@ -707,6 +761,13 @@ func _process(delta: float) -> void:
 
 
 func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
+	if not event.healing.is_empty():
+		_enemy_healing += float(event.healing.amount)
+		_update_damage_label()
+		mountain_event_played.emit(event)
+		return
+	if not dojo_presentation and _current_result != null and _current_result.mountain_round > 0:
+		mountain_event_played.emit(event)
 	_effect_icons.advance_to(event.time_ms, event.sequence if event.sequence > 0 else 9223372036854775807)
 	_damage_dealt += event.damage
 	_health_removed += event.health_removed
@@ -845,7 +906,9 @@ func _on_playback_finished() -> void:
 		skill_build_panel.clear_presentation()
 	set_process(false)
 	var was_skipping := _playback_skipping
-	if _combat_stage != null and _combat_stage.has_method("restore_practice_idle_pose"):
+	if _combat_stage != null and _current_result != null and _current_result.mountain_round > 0:
+		_combat_stage.play_outcome_pose(_current_result.is_win, false)
+	elif _combat_stage != null and _combat_stage.has_method("restore_practice_idle_pose"):
 		_combat_stage.restore_practice_idle_pose()
 	_playback = null
 	_current_result = null
@@ -1053,6 +1116,10 @@ func _schedule_cast_popup(event: CombatPlayback.PlaybackEvent, delay_sec: float)
 func _update_damage_label() -> void:
 	_damage_label.text = "%.1f" % _damage_dealt
 	_damage_label.tooltip_text = "Damage dealt (excludes direct health removal)"
+	if not dojo_presentation and _monster != null and TrainingRoomState.ROAD.is_playable(_monster.id):
+		var hp := clampf(float(_monster.hp) - _damage_dealt - _health_removed + _enemy_healing, 0.0, float(_monster.hp))
+		_damage_label.text = "%d / %d HP" % [ceili(hp), _monster.hp]
+		_damage_label.tooltip_text = "Remaining health after damage and regeneration."
 	if _health_removed_label != null:
 		_health_removed_label.text = "Health removed: %.1f" % _health_removed
 		_health_removed_label.visible = _health_removed > 0 or (_current_result != null and _current_result.cast_events.any(func(cast): return preload("res://scripts/ui/combat_effect_text.gd").is_health_removal(cast)))
@@ -1163,7 +1230,7 @@ func _spawn_retrigger_popup(event: CombatPlayback.PlaybackEvent) -> Label:
 	if color_override.a > 0 and cast.crit_negation_damage_prevented <= 0 and cast.gold_stolen <= 0:
 		color = color_override
 	if cast.skill != null and cast.skill.category in [Skill.Category.DEBUFF, Skill.Category.SELF_BUFF]:
-		text = skill_name + "\n" + category_style.outcome(cast)
+		text = category_style.popup_text(cast)
 		color = category_style.COLORS[cast.skill.category]
 	var label := _make_popup_label(text, color, roundi(font_size * 0.75))
 	label.name = "RetriggerHitText"
@@ -1356,6 +1423,7 @@ func _popup_text(event: CombatPlayback.PlaybackEvent) -> String:
 		return "Poison %.1f%s" % [event.damage, "!" if event.tick != null and event.tick.is_crit else ""]
 	var cast := event.cast
 	var skill_name := cast.skill.display_name if cast.skill != null else "Attack"
+	if cast.skill != null and cast.skill.category == Skill.Category.SELF_BUFF: return skill_name
 	if cast.was_interrupted:
 		var interrupt_text := "skipped" if cast.interrupt_skipped else "interrupted"
 		return "%s %s" % [skill_name, interrupt_text]

@@ -35,6 +35,11 @@ var category_preview
 
 signal finished(result: CombatResolver.CombatResult, monster: Monster, was_skipped: bool)
 signal gold_stolen_played(amount: int)
+signal cast_played(cast: CombatResolver.CastEvent)
+signal finale_damage_played(signature: Dictionary, defenses: Dictionary)
+signal finale_healing_played(healed: float, regenerating: bool)
+
+const FINALE_OFFERINGS = preload("res://scripts/systems/finale_offering_catalog.gd")
 
 const PLAYBACK_HP_TWEEN_SEC := 0.15
 const PLAYBACK_TICK_HP_TWEEN_SEC := 0.3
@@ -255,6 +260,11 @@ func advance(delta: float) -> void:
 	if _playback != null and effect_icons != null:
 		effect_icons.advance_to(int(_playback.elapsed_ms()), _playback.record_frontier())
 		_sync_presentation()
+	if _playback != null and FINALE_OFFERINGS.KISS in _result.finale_offerings:
+		var pending_healing := _playback.partial_healing()
+		if pending_healing > 0.0:
+			_apply_hp(0.0, pending_healing)
+		finale_healing_played.emit(_playback.healing_received(), _playback.is_regenerating())
 	_update_macro_progress()
 
 
@@ -301,6 +311,10 @@ func _update_macro_progress() -> void:
 func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 	if effect_icons != null:
 		effect_icons.advance_to(event.time_ms, event.sequence if event.sequence > 0 else 9223372036854775807)
+	if not event.healing.is_empty():
+		_hp = minf(float(_monster.hp), _hp + float(event.healing.amount))
+		_apply_hp(0.0)
+		return
 	if event.is_tick:
 		_stacks = event.tick.stacks_remaining
 		if _combat_stage != null:
@@ -316,9 +330,13 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 			# Critical Poison keeps its green/tick lane and gains the same
 			# size emphasis, punctuation and punch used for critical attacks.
 			if _popup_layer != null and (event.chain_count <= 1 or event.tick.stacks_preserved) and not CombatEffectIcons.reduced_motion:
-				_popup_layer.spawn_poison_tick(event.tick.damage, event.tick.is_crit, event.tick.stacks_preserved)
+				if event.tick.was_dodged:
+					_popup_layer.spawn("Poison dodged", CombatPopupLayer.Kind.POISON_TICK)
+				else:
+					_popup_layer.spawn_poison_tick(event.tick.damage, event.tick.is_crit, event.tick.stacks_preserved)
 	else:
 		var cast := event.cast
+		cast_played.emit(cast)
 		if cast.cleanse_triggered or cast.cleanse_counter > 0: cleanse_progress_changed.emit(cast.cleanse_counter,_monster.cleanse_threshold)
 		if event.chain_count <= 1 and category_preview != null and category_preview.handles(cast):
 			category_preview.activate(cast,_playback.speed,not skipping)
@@ -374,6 +392,11 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 			if category_preview != null and category_preview.enabled and category_preview.Style.popup_selected(cast.skill):
 				echo_color = category_preview.Style.COLORS[cast.skill.category]
 			_popup_layer.spawn_retrigger(cast, event.chain_index, echo_color)
+	if not _result.finale_offerings.is_empty():
+		if event.is_tick and not event.tick.finale_signature.is_empty():
+			finale_damage_played.emit(event.tick.finale_signature, event.tick.defenses)
+		elif event.cast != null and not event.cast.finale_signature.is_empty():
+			finale_damage_played.emit(event.cast.finale_signature, event.cast.status_snapshot.get("finale_impact_defenses", {}))
 	if effect_icons != null: _sync_presentation()
 	else: _update_hud_readout()
 
@@ -440,6 +463,9 @@ func _spawn_cast_popups(cast: CombatResolver.CastEvent) -> void:
 	if _popup_layer == null:
 		return
 	var skill_name := cast.skill.display_name if cast.skill != null else "Attack"
+	if cast.skill != null and cast.skill.category == Skill.Category.SELF_BUFF:
+		_popup_layer.spawn(skill_name, CombatPopupLayer.Kind.NORMAL)
+		return
 	if cast.was_interrupted:
 		var interrupt_text := "skipped" if cast.interrupt_skipped else "interrupted"
 		_popup_layer.spawn("%s %s" % [skill_name, interrupt_text], CombatPopupLayer.Kind.NORMAL)
@@ -482,18 +508,19 @@ func _is_hold_cast(cast: CombatResolver.CastEvent) -> bool:
 ## Updates the HP text immediately and tweens the bar to the new value --
 ## discrete per-hit chunks rather than one smooth constant drain. Skipping
 ## sets the value directly (no tween churn for dozens of events at once).
-func _apply_hp(tween_sec: float) -> void:
+func _apply_hp(tween_sec: float, partial_heal: float = 0.0) -> void:
+	var shown_hp := minf(float(_monster.hp), _hp + partial_heal)
 	if _hud_hp_text_label != null:
-		_hud_hp_text_label.text = "%d/%d" % [ceili(_hp), _monster.hp]
+		_hud_hp_text_label.text = "%d/%d" % [ceili(shown_hp), _monster.hp]
 	if _hp_bar_tween != null and _hp_bar_tween.is_valid():
 		_hp_bar_tween.kill()
 	if _hud_health_bar == null:
 		return
-	if skipping or CombatEffectIcons.reduced_motion:
-		_hud_health_bar.value = _hp
+	if skipping or CombatEffectIcons.reduced_motion or tween_sec <= 0.0:
+		_hud_health_bar.value = shown_hp
 		return
 	_hp_bar_tween = create_tween()
-	_hp_bar_tween.tween_property(_hud_health_bar, "value", _hp, tween_sec)
+	_hp_bar_tween.tween_property(_hud_health_bar, "value", shown_hp, tween_sec)
 
 
 ## Refreshes the HUD info line and status chips from the live playback
@@ -503,7 +530,7 @@ func _update_hud_readout() -> void:
 	if _hud_info_label != null:
 		_hud_info_label.text = "%d" % _armor
 	if _hud_resist_label != null:
-		_hud_resist_label.text = "%.0f%%" % (_resist * 100.0)
+		_hud_resist_label.text = ("%.1f%%" if _monster != null and _monster.id == "finale" else "%.0f%%") % (_resist * 100.0)
 	if _clear_status_chips.is_valid():
 		_clear_status_chips.call()
 	if _add_status_chip.is_valid():
@@ -539,6 +566,8 @@ func _on_finished() -> void:
 		_hp_bar_tween.kill()
 	var result := _result
 	var monster := _monster
+	if FINALE_OFFERINGS.KISS in result.finale_offerings:
+		finale_healing_played.emit(result.enemy_healing, false)
 	# The last hit/tick can land on the timeline's final frame, before its
 	# bar tween advances. Settle both widgets before notifying the screen,
 	# whose playback guard still owns the HUD during the finished signal.

@@ -259,7 +259,7 @@ func spawn_retrigger(cast: CombatResolver.CastEvent, chain_index: int, color_ove
 		color = color_override
 	if cast.skill != null and cast.skill.category in [Skill.Category.DEBUFF, Skill.Category.SELF_BUFF]:
 		var category_style = preload("res://scripts/ui/skill_category_preview_style.gd")
-		text = skill_name + "\n" + category_style.outcome(cast)
+		text = category_style.popup_text(cast)
 		color = category_style.COLORS[cast.skill.category]
 	var label := _make_popup_label(text, roundi(font_size * 0.75), color)
 	label.name = "RetriggerHitText"

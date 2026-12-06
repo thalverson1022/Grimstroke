@@ -2,7 +2,7 @@ class_name CombatResultFormatter
 extends RefCounted
 ## Renders a CombatResolver.CombatResult as a human-readable fight
 ## narrative: a header describing the matchup, a single chronological
-## timeline (casts and poison ticks merged, in seconds), and a summary
+## timeline (casts, Poison ticks and regeneration), and a summary
 ## verdict. Zero-damage poison ticks (cadence beats with no stacks active)
 ## are noise and get skipped.
 
@@ -30,9 +30,14 @@ static func format(result: CombatResolver.CombatResult, monster: Monster) -> Str
 
 	lines.append("")
 	lines.append("Summary:")
-	lines.append("  Damage: %.1f in %ss -- %.1f DPS." % [
-		result.total_health_loss(), LegendaryCatalog.number_text(result.duration_ms / 1000.0), _display_dps(result)
-	])
+	if result.enemy_healing > 0.0:
+		lines.append("  Damage: %.1f. Regenerated: %.1f. Net health lost: %.1f." % [
+			result.total_damage, result.enemy_healing, result.total_health_loss()
+		])
+	else:
+		lines.append("  Damage: %.1f in %ss -- %.1f DPS." % [
+			result.total_health_loss(), LegendaryCatalog.number_text(result.duration_ms / 1000.0), _display_dps(result)
+		])
 	if result.gold_stolen > 0:
 		lines.append("  Gold stolen: %dg." % result.gold_stolen)
 	if result.is_win and result.overkill_damage > 0.0:
@@ -102,7 +107,7 @@ static func invalid_simulation_message(result: CombatResolver.CombatResult) -> S
 		int(result.failure.get("root_cast_id", 0)), int(result.failure.get("limit", 0))]
 
 
-## Merges cast and tick events into one time-ordered list of prose lines.
+## Merges combat events into one time-ordered list of prose lines.
 ## Playback supplies authoritative milliseconds and trace sequence, including
 ## tied recursive triggers and forced ticks. Legacy ties remain tick-first.
 static func _timeline(result: CombatResolver.CombatResult) -> PackedStringArray:
@@ -112,13 +117,22 @@ static func _timeline(result: CombatResolver.CombatResult) -> PackedStringArray:
 	for record in result.trace.presentation_records:
 		observations[int(record.get("sequence", 0))] = record
 	for entry in CombatPlayback._merge_events(result):
-		if entry.is_tick:
+		if not entry.healing.is_empty():
+			lines.append(_healing_line(entry.healing))
+		elif entry.is_tick:
 			if entry.tick.had_active_stack:
 				var record: Dictionary = observations.get(entry.sequence, {})
 				lines.append(_tick_hierarchy_line(_tick_line(entry.tick, record.get("payload", {})), entry.tick, record, casts))
 		else:
 			lines.append(_hierarchy_line(_cast_line(entry.cast), entry.cast, casts))
 	return lines
+
+
+static func _healing_line(heal: Dictionary) -> String:
+	return "[%.3fs] Chilling Kiss restored %.1f HP (%.3fs–%.3fs)" % [
+		float(heal.time_ms) / 1000.0, float(heal.amount),
+		float(heal.start_ms) / 1000.0, float(heal.end_ms) / 1000.0
+	]
 
 
 ## Group by authoritative milliseconds, never by rounded display strings.
@@ -190,6 +204,8 @@ static func _indent_line(text: String, depth: int) -> String:
 
 static func _cast_line(event: CombatResolver.CastEvent) -> String:
 	if event.cooldown_blocked:
+		if event.song_locked:
+			return "[%.1fs] %s skipped · Haunting Song locked this skill for the round" % [event.time_ms / 1000.0, event.skill.display_name]
 		return "[%.1fs] %s on cooldown; spent 0.1s with no effect" % [event.time_ms / 1000.0, event.skill.display_name]
 	if event.resource_unavailable:
 		return "[%.1fs] %s had no Readiness at cast start; no effect" % [event.time_ms / 1000.0, event.skill.display_name]

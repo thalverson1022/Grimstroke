@@ -20,8 +20,21 @@ func run() -> void:
 	var game = load("res://scenes/game_root.tscn").instantiate()
 	root.add_child(game)
 	await screen_settled(game)
+	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
+		await size_to(dimensions)
+		var start := game.find_child("AdventureButton", true, false) as Button
+		var resume := game.find_child("ResumeAdventureButton", true, false) as Button
+		check(start != null and start.is_visible_in_tree() and not start.disabled and resume != null and resume.is_visible_in_tree(), "main menu renders Adventure and Resume at %sx%s" % [dimensions.x, dimensions.y])
+		await shot("main_menu_" + str(dimensions.x))
+	if failed:
+		quit(1)
+		return
+	await size_to(Vector2i(1280, 720))
 	for index in 4:
-		game._on_new_game_pressed(45678 + index)
+		if index == 0:
+			await pointer(game.find_child("AdventureButton", true, false))
+		else:
+			game._on_new_game_pressed(45678 + index)
 		await screen_settled(game)
 		var buttons = game._current_screen.find_children("*", "Button", true, false).filter(func(button): return button.text == "Select")
 		check(not buttons.is_empty(), "class select button exists")

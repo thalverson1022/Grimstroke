@@ -18,8 +18,7 @@ extends RefCounted
 ## headless tests rely on.
 
 
-## One merged timeline entry: either a cast (with its CastEvent) or a poison
-## tick (with its TickEvent), at its recorded resolver timestamp.
+## A cast, Poison tick or heal at its recorded resolver timestamp.
 class PlaybackEvent:
 	extends RefCounted
 	var time_ms: int = 0
@@ -34,6 +33,7 @@ class PlaybackEvent:
 	var is_tick: bool = false
 	var cast: CombatResolver.CastEvent = null
 	var tick: CombatResolver.TickEvent = null
+	var healing: Dictionary = {}
 	## Damage this single event contributed (cast physical damage or tick
 	## poison damage) -- what the HP bar should drain when it fires.
 	var damage: float = 0.0
@@ -82,14 +82,13 @@ var _started: bool = false
 var _finished: bool = false
 var _damage_dealt: float = 0.0
 var _health_removed: float = 0.0
+var _healing_events: Array[Dictionary] = []
+var _next_heal_index := 0
+var _healing_received := 0.0
 
 
-## Builds the merged, time-ordered timeline from the result's cast and tick
-## events. Always plays the FULL authored window on both a win and a loss
-## (combat-playback adjustment round 1, 2026-07-19 -- previously a win
-## truncated the timeline at the recorded kill moment; the user wants the
-## full window to keep playing after the kill for an "overkill" feel, with
-## the HUD's HP bar clamping at 0 rather than the timeline stopping early).
+## Builds a time-ordered timeline and keeps the original countdown window
+## when the resolver ends an authored round early.
 func start(result: CombatResolver.CombatResult) -> void:
 	_events = _merge_events(result)
 	_build_flurries()
@@ -107,7 +106,7 @@ func start(result: CombatResolver.CombatResult) -> void:
 		var id := int(record.get("cast_id", 0))
 		if id > 0 and not _cast_start_frontiers.has(id):
 			_cast_start_frontiers[id] = int(record.sequence) - 1
-	_window_ms = result.duration_ms
+	_window_ms = maxi(result.duration_ms, result.effective_window_ms)
 	_nominal_window_ms = result.nominal_duration_ms if result.nominal_duration_ms > 0 else result.duration_ms
 	_countdown_rate = result.countdown_rate
 	_timeline_end_ms = result.duration_ms
@@ -116,6 +115,9 @@ func start(result: CombatResolver.CombatResult) -> void:
 	_elapsed_ms = 0.0
 	_damage_dealt = 0.0
 	_health_removed = float(result.presentation_initial.get("opening_health_removed", 0.0))
+	_healing_events = result.enemy_healing_events
+	_next_heal_index = 0
+	_healing_received = 0.0
 	_started = true
 	_finished = false
 
@@ -173,10 +175,7 @@ func elapsed_ms() -> float:
 	return _elapsed_ms
 
 
-## Where playback ends -- always the full authored DPS window on both a win
-## and a loss (no more win truncation, adjustment round 1). Kept as its own
-## accessor alongside window_ms() since callers historically read either
-## name for the same "how long does this readout run" question.
+## The resolver time when combat stopped.
 func timeline_end_ms() -> int:
 	return _timeline_end_ms
 
@@ -216,6 +215,32 @@ func health_removed() -> float:
 	return _health_removed
 
 
+func healing_received() -> float:
+	return _healing_received + partial_healing()
+
+
+## Interpolate the recorded heal along the combat clock, which stays
+## frozen through presentation-only retrigger pauses.
+func partial_healing() -> float:
+	if _next_heal_index >= _healing_events.size():
+		return 0.0
+	var heal: Dictionary = _healing_events[_next_heal_index]
+	var start_ms := float(heal.start_ms)
+	var end_ms := float(heal.end_ms)
+	if _elapsed_ms >= end_ms:
+		return float(heal.amount)
+	if _elapsed_ms <= start_ms:
+		return 0.0
+	return float(heal.amount) * inverse_lerp(start_ms, end_ms, _elapsed_ms)
+
+
+func is_regenerating() -> bool:
+	if _next_heal_index >= _healing_events.size():
+		return false
+	var heal: Dictionary = _healing_events[_next_heal_index]
+	return _elapsed_ms >= float(heal.start_ms) and _elapsed_ms < float(heal.end_ms)
+
+
 func is_finished() -> bool:
 	return _finished
 
@@ -253,6 +278,9 @@ func _fire_due_events() -> void:
 		_next_index += 1
 		_damage_dealt += next_event.damage
 		_health_removed += next_event.health_removed
+		if not next_event.healing.is_empty():
+			_healing_received += float(next_event.healing.amount)
+			_next_heal_index += 1
 		if event_callback.is_valid():
 			event_callback.call(next_event)
 
@@ -296,12 +324,18 @@ static func _merge_events(result: CombatResolver.CombatResult) -> Array:
 			var cast := result.cast_events[cast_index]
 			cast_index += 1
 			event.time_ms = cast.time_ms
-			event.sequence = cast.sequence
+			event.sequence = cast.impact_sequence if cast.impact_sequence > 0 else cast.sequence
 			event.is_tick = false
 			event.cast = cast
 			event.damage = cast.physical_damage
 			event.health_removed = cast.health_removed
 		event.root_id = int(roots.get(event.sequence, event.cast.root_cast_id if not event.is_tick else 0))
+		merged.append(event)
+	for heal: Dictionary in result.enemy_healing_events:
+		var event := PlaybackEvent.new()
+		event.time_ms = int(heal.time_ms)
+		event.sequence = int(heal.sequence)
+		event.healing = heal
 		merged.append(event)
 	# Recorded sequence disambiguates recursive trigger subtrees at tied time.
 	# Legacy fixtures have sequence zero and retain the original tick-first merge.
@@ -358,6 +392,10 @@ func _build_flurries() -> void:
 	var index := 0
 	while index < _events.size():
 		var first: PlaybackEvent = _events[index]
+		if not first.healing.is_empty():
+			first.presentation_ms = first.time_ms + offset
+			index += 1
+			continue
 		var end := index + 1
 		if first.root_id > 0:
 			while end < _events.size():

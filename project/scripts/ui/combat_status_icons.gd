@@ -14,8 +14,14 @@ static var INACTIVE_MATERIAL: ShaderMaterial
 static var DECAY_ICON: Texture2D = GameIcons.icon_for("status.decay")
 
 
+class IconOnlyChip extends HBoxContainer:
+	func _make_custom_tooltip(for_text: String) -> Object:
+		var lines := for_text.split("\n", true, 1)
+		return CardStyle.build_text_tooltip(self, lines[1] if lines.size() > 1 else "", lines[0])
+
+
 static func add_icon_label(parent: Container, icon: Texture2D, text: String, color: Color, node_name: String = "", countdown: float = -1.0) -> HBoxContainer:
-	var row := HBoxContainer.new()
+	var row: HBoxContainer = IconOnlyChip.new() if text.is_empty() else HBoxContainer.new()
 	if node_name != "":
 		row.name = node_name
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -30,6 +36,9 @@ static func add_icon_label(parent: Container, icon: Texture2D, text: String, col
 	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon_rect)
+	if text.is_empty():
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		return row
 	var timed_defense := icon == GameIcons.icon_for("status.potency") or icon == GameIcons.icon_for("status.penetration")
 	if timed_defense and text == "x0":
 		if INACTIVE_MATERIAL == null:
