@@ -19,8 +19,12 @@ const ASSASSIN_TREE_PATH := "res://data/subclass_trees/assassin.tres"
 const BLADEDANCER_TREE_PATH := "res://data/subclass_trees/bladedancer.tres"
 const BANDIT_BLADE_PATH := "res://data/gear/bandit_blade.tres"
 const SCREEN_TRANSITION_DURATION_SEC := UI_MOTION.SCREEN
+const MOUNTAIN_ROAD_MAP = preload("res://scripts/ui/mountain_road_preview.gd")
 # Temporary purchase playtest allowance.
 const ADVENTURE_PLAYTEST_STARTING_GOLD := 1000
+# Temporary Road testing preset; applies only to explicitly new Adventures.
+const ROAD_PLAYTEST_LOADOUT_ENABLED := true
+var _road_playtest_loadout_pending := false
 
 var _current_screen: Node = null
 var _test_mode_points := BuildProgression.TAVERN_TOTAL
@@ -30,6 +34,7 @@ var _settings_menu_layer: Control = null
 var _drawer_layer: Control
 var _screen_transition_generation := 0
 var _screen_tween: Tween
+var _encounter_interface_tween: Tween
 var _transition_input_blocker: Control = null
 var _close_requested := false
 var _save_failure_notice: Control
@@ -113,12 +118,14 @@ func _on_new_game_pressed(seed: int = BuildState.DEFAULT_ADVENTURE_SEED) -> void
 		return
 	BuildState.reset()
 	BuildState.gold = ADVENTURE_PLAYTEST_STARTING_GOLD
+	_road_playtest_loadout_pending = ROAD_PLAYTEST_LOADOUT_ENABLED
 	BuildState.introduction_pending = true
 	BuildState.set_adventure_seed(seed)
 	_show_class_select()
 
 
 func _on_continue_pressed() -> void:
+	_road_playtest_loadout_pending = false
 	if is_instance_valid(_save_failure_notice): return
 	if SaveSystem.town_save_status().pending: return
 	if not BuildContentRegistry.ADVENTURE_ENABLED: return
@@ -143,6 +150,7 @@ func _on_continue_pressed() -> void:
 
 
 func _on_contract_test_pressed(seed: int = BuildState.DEFAULT_ADVENTURE_SEED, points: int = BuildProgression.TAVERN_TOTAL, main_tree: String = "tree.bladedancer", secondary_tree: String = "") -> void:
+	_road_playtest_loadout_pending = false
 	if is_instance_valid(_save_failure_notice): return
 	if SaveSystem.town_save_status().pending: return
 	if points not in [BuildProgression.TAVERN_TOTAL, 10, 45]:
@@ -200,10 +208,37 @@ func _show_subclass_select() -> void:
 ## Initial build/stock preparation remains in memory until Save & Quit.
 func _on_subclass_select_advanced() -> void:
 	if _current_screen != null and _current_screen.get_script() == TOWN_SCREEN: return
+	if _road_playtest_loadout_pending:
+		_apply_road_playtest_loadout()
+		_road_playtest_loadout_pending = false
 	if not BuildState.initialize_town_shop():
 		_show_save_failure(SaveSystem.last_error)
 		return
 	_show_town()
+
+
+func _apply_road_playtest_loadout() -> void:
+	BuildState.add_talent_points(BuildProgression.POINT_CAP - BuildState.earned_talent_points)
+	# Replace the class starter, matching the existing contract test preset.
+	BuildState.equipped_weapon = null
+	for item_name in ["helm_of_the_samurai", "mithril_karambit", "cloak_of_speed", "signet_of_the_old_kings", "wingjammer"]:
+		BuildState.equip(load("res://data/gear/%s.tres" % item_name))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var pants := GearGenerator.generate(GearItem.Tier.UNIQUE, GearItem.SlotType.LEGS, rng, "gear.road_playtest_pants")
+	pants.display_name = "Unique Pants"
+	pants.source_context = "road_playtest"
+	pants.affixes.clear()
+	for stat_id in [StatCatalog.PERCENT_PHYSICAL_DAMAGE, StatCatalog.CRIT_DAMAGE, StatCatalog.INCREASED_MAGIC_FIND, StatCatalog.CHANCE_FOR_RETRIGGER, StatCatalog.IMMUNE_TO_INTERRUPT]:
+		var category := StatCatalog.CATEGORY_BASIC
+		if stat_id == StatCatalog.CHANCE_FOR_RETRIGGER: category = StatCatalog.CATEGORY_RARE
+		if stat_id == StatCatalog.IMMUNE_TO_INTERRUPT: category = StatCatalog.CATEGORY_SPECIAL
+		var result := GearGenerator._make_modifier_from_stat_id(stat_id, category, false, pants.tier, pants.slot, rng, 1.0, 0)
+		var affix: StatModifier = result.modifier
+		if not StatCatalog.is_binary(stat_id):
+			affix.value = GearGenerator.max_rolled_value_for_stat_id(stat_id, pants.slot, false, pants.tier, 1.0, 0, category).value
+		pants.affixes.append(affix)
+	BuildState.equip(pants)
 
 
 func _show_adventure_destination() -> void:
@@ -215,15 +250,15 @@ func _show_town(initial_destination: String = "", resume_dojo_first_visit: bool 
 	if not BuildState.can_visit_town():
 		_show_combat_screen()
 		return
-	if not BuildState.ghit_introduction_pending:
-		AudioManager.play_menu_intro_audio()
+	if initial_destination.is_empty() and not BuildState.ghit_introduction_pending:
+		AudioManager.transition_to_town_ambience()
 	var screen = TOWN_SCREEN.new()
 	screen.initial_destination = initial_destination
 	screen.resume_dojo_first_visit = resume_dojo_first_visit
 	screen.dojo_training_pressed.connect(func():
 		if screen == _current_screen and screen.destination == "Weapon Master" and BuildState.can_enter_dojo_training():
 			_show_dojo_training(not screen.dojo_returning))
-	screen.depart_pressed.connect(_show_combat_screen)
+	screen.depart_pressed.connect(_show_combat_screen.bind(true))
 	screen.abandon_pressed.connect(_on_main_menu_pressed)
 	screen.title_pressed.connect(func():
 		if screen == _current_screen and screen.title_save_committed(): _show_title()
@@ -242,7 +277,7 @@ func _show_dojo_training(first_visit: bool) -> void:
 	_present_screen(screen, false)
 
 
-func _show_combat_screen() -> void:
+func _show_combat_screen(from_town: bool = false) -> void:
 	var screen = COMBAT_SCREEN_SCENE.instantiate()
 	screen.town_pressed.connect(_show_adventure_destination)
 	screen.main_menu_pressed.connect(_on_main_menu_pressed)
@@ -250,7 +285,18 @@ func _show_combat_screen() -> void:
 		if screen == _current_screen: _on_adventure_restart_pressed())
 	screen.save_and_quit_pressed.connect(func():
 		if screen == _current_screen: _on_save_and_quit_pressed())
-	if BuildState.needs_tavern_map_choice() and BuildState.current_encounter_index == 0 and BuildState.active_contract == null:
+	screen.encounter_interface_hidden.connect(_set_encounter_interface_visible.bind(false))
+	screen.encounter_interface_revealing.connect(_reveal_encounter_interface)
+	screen.encounter_interface_revealed.connect(_set_encounter_interface_visible.bind(true))
+	if BuildState.is_mountain_ascent():
+		screen.play_boarceratops_intro = from_town and BuildState.phase7.mountain.active_encounter == "boarceratops"
+		if screen.play_boarceratops_intro:
+			AudioManager.fade_out_all_menu_audio()
+		elif BuildState.mountain_conquest_pending() or BuildState.run_phase == BuildState.RunPhase.RUN_ENDED:
+			AudioManager.fade_out_all_menu_audio()
+		else:
+			AudioManager.transition_to_road_music()
+	elif BuildState.needs_tavern_map_choice() and BuildState.current_encounter_index == 0 and BuildState.active_contract == null:
 		AudioManager.play_menu_intro_audio()
 	elif _should_use_contract_audio_scene():
 		var biome := _current_contract_audio_biome()
@@ -276,6 +322,7 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	_current_screen = screen
 	_add_screen_below_chrome(screen)
 	_drawer_layer.bind_screen(screen)
+	_set_encounter_interface_visible(not screen.has_signal("encounter_interface_revealing") or not screen.get("play_boarceratops_intro"))
 	_raise_settings_menu_layer()
 	if previous_screen == null or not animate or DisplayServer.get_name() == "headless":
 		if previous_screen != null:
@@ -301,8 +348,18 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	var tween := UI_MOTION.tween(self)
 	_screen_tween = tween
 	tween.set_parallel(true)
-	tween.tween_property(previous_screen, "modulate:a", 0.0, SCREEN_TRANSITION_DURATION_SEC)
-	tween.tween_property(screen, "modulate:a", 1.0, SCREEN_TRANSITION_DURATION_SEC)
+	var road_anchor: Variant = null
+	if screen.has_signal("encounter_interface_revealing") and screen.get("play_boarceratops_intro") \
+			and previous_screen.has_method("mountain_departure_anchor") and not CombatEffectIcons.reduced_motion:
+		road_anchor = previous_screen.mountain_departure_anchor()
+	if road_anchor is Vector2:
+		tween.tween_method(MOUNTAIN_ROAD_MAP.zoom_into_departure.bind(previous_screen, road_anchor), 0.0, 1.0, MOUNTAIN_ROAD_MAP.ENTRY_TRANSITION_SEC)
+		# Fade the full encounter scene over the map during the push, avoiding a dip to black.
+		tween.tween_property(screen, "modulate:a", 1.0,
+			MOUNTAIN_ROAD_MAP.ENTRY_TRANSITION_SEC - MOUNTAIN_ROAD_MAP.ENTRY_FADE_DELAY).set_delay(MOUNTAIN_ROAD_MAP.ENTRY_FADE_DELAY)
+	else:
+		tween.tween_property(previous_screen, "modulate:a", 0.0, SCREEN_TRANSITION_DURATION_SEC)
+		tween.tween_property(screen, "modulate:a", 1.0, SCREEN_TRANSITION_DURATION_SEC)
 	await tween.finished
 	if generation != _screen_transition_generation:
 		if is_instance_valid(previous_screen):
@@ -314,6 +371,22 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	screen.position = Vector2.ZERO
 	_set_transition_input_blocked(false)
 	_notify_screen_presentation_ready(screen)
+
+
+func _set_encounter_interface_visible(shown: bool) -> void:
+	if _encounter_interface_tween != null: _encounter_interface_tween.kill()
+	for layer: Control in [_drawer_layer, _settings_menu_layer]:
+		if layer == null: continue
+		layer.visible = shown
+		layer.modulate.a = 1.0 if shown else 0.0
+		layer.process_mode = Node.PROCESS_MODE_INHERIT if shown else Node.PROCESS_MODE_DISABLED
+
+
+func _reveal_encounter_interface(duration: float) -> void:
+	_encounter_interface_tween = UI_MOTION.tween(self).set_parallel()
+	for layer: Control in [_drawer_layer, _settings_menu_layer]:
+		layer.show()
+		_encounter_interface_tween.tween_property(layer, "modulate:a", 1.0, duration)
 
 
 func _notify_screen_presentation_ready(screen: Control) -> void:
@@ -388,6 +461,7 @@ func _on_adventure_restart_pressed() -> void:
 		return
 	BuildState.reset(true)
 	BuildState.gold = ADVENTURE_PLAYTEST_STARTING_GOLD
+	_road_playtest_loadout_pending = ROAD_PLAYTEST_LOADOUT_ENABLED
 	BuildState.introduction_pending = true
 	_show_class_select()
 

@@ -165,7 +165,7 @@ func run() -> void:
 				await click(town._contract_map._map_preview_back_button)
 				check(not town._contract_map.visible, "Back closes the offer preview and returns to the cards")
 				await click(town._back)
-				check(town.destination == "" and audio._pending_audio_scene == audio.AUDIO_SCENE_MENU, "leaving for town restores town music")
+				check(town.destination == "" and audio._pending_audio_scene == audio.AUDIO_SCENE_TOWN, "leaving the Tavern restores town rain")
 				await press(town, "TavernDestination")
 				check(town.destination == "Tavern" and audio._pending_audio_scene == audio.AUDIO_SCENE_TAVERN, "reopening the contract board restores Tavern music")
 	game.queue_free()

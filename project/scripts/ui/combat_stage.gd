@@ -389,6 +389,19 @@ const PRACTICE_DUMMY_VISUAL_KEY := "practice_dummy"
 const STATIC_ENEMY_SPRITE_SCALE := 0.145
 const STATIC_ENEMY_LAYOUT_FRAME_SIZE := Vector2(1254, 1254)
 const STATIC_ENEMY_ANCHOR_RATIO := Vector2(0.5, 0.42)
+# Each Road sprite uses its own ground contact span and opaque height. The original
+# canvas, including the translucent pixels outside these measurements, still renders.
+const ROAD_ENEMY_VISUALS := {
+	"road_boarceratops": {"idle": "res://assets/enemies/road/Boarceratops.png", "bounds": Rect2(103, 17, 1134, 988), "boss_height": 270.0, "offset_x": 60.0},
+	"road_gormac": {"idle": "res://assets/enemies/road/troll.png", "bounds": Rect2(171, 12, 943, 1178), "boss_height": 235.0},
+	"road_ezmerelda": {"idle": "res://assets/enemies/road/pixie_queen.png", "bounds": Rect2(110, 23, 1056, 1209), "boss_height": 214.0},
+	"road_yeti_chieftain": {"idle": "res://assets/enemies/road/yeti.png", "bounds": Rect2(77, 12, 974, 1229), "boss_height": 290.0},
+	"road_mysterious_hermit": {"idle": "res://assets/enemies/road/hermit.png", "bounds": Rect2(221, 12, 781, 1225), "boss_height": 112.0},
+	"road_pumacorn": {"idle": "res://assets/enemies/road/pumacorn.png", "bounds": Rect2(245, 28, 1089, 957), "boss_height": 192.0},
+	"road_banshee_harpee": {"idle": "res://assets/enemies/road/harpee.png", "bounds": Rect2(410, 67, 590, 1115), "boss_height": 219.0},
+	"road_ice_queen": {"idle": "res://assets/enemies/road/ice_queen.png", "bounds": Rect2(99, 18, 1021, 1219), "boss_height": 150.0},
+	"road_white_dragon": {"idle": "res://assets/enemies/road/ice_dragon.png", "bounds": Rect2(500, 13, 718, 1096), "boss_height": 330.0, "floor_offset": 42.0, "offset_x": 20.0},
+}
 const SWAMP_GREEN_SLIME_VISUAL_KEY := "swamp_green_slime"
 const SWAMP_GOBLIN_VISUAL_KEY := "swamp_goblin"
 const SWAMP_BOG_RAT_VISUAL_KEY := "swamp_bog_rat"
@@ -496,6 +509,7 @@ const PLAYER_STAGE_GRID := Vector2(-1.0, 2.0)
 const STUN_STAR_STAGE_GRID_Y := 0.0
 const ENEMY_STAGE_GRID := Vector2(1.0, 1.0)
 const ACTOR_GROUP_STAGE_OFFSET_PX := Vector2(38.0, 0.0)
+const ROAD_ENEMY_STAGE_SPACING_PX := 16.0
 const CONTACT_SHADOW_MIN_SIZE := Vector2(54.0, 18.0)
 const CONTACT_SHADOW_WIDTH_SCALE := 1.24
 const MIN_CAST_ANIMATION_SEC := 0.18
@@ -862,6 +876,15 @@ const ENEMY_ANIMATION_REGIONS := {
 	},
 }
 const ENEMY_VISUAL_KEYS_BY_NAME := {
+	"Boarceratops": "road_boarceratops",
+	"Gormac": "road_gormac",
+	"Ezmerelda": "road_ezmerelda",
+	"Yeti Chieftain": "road_yeti_chieftain",
+	"Mysterious Hermit": "road_mysterious_hermit",
+	"Pumacorn": "road_pumacorn",
+	"Banshee Harpee": "road_banshee_harpee",
+	"Ice Queen": "road_ice_queen",
+	"White Dragon": "road_white_dragon",
 	"Mouthy Drunk": MOUTHY_DRUNK_VISUAL_KEY,
 	"Drunk Buddy": DRUNK_BUDDY_VISUAL_KEY,
 	"Tavern Bouncer": TAVERN_BOUNCER_VISUAL_KEY,
@@ -1086,6 +1109,8 @@ const PRACTICE_DUMMY_REACTION_FRAME_PATHS := [
 ]
 const PRACTICE_DUMMY_REACTION_FRAME_SEC := 0.075
 
+## Optional local space for Road sprites when the stage sits inside a dashboard.
+var road_actor_band := Vector2.ZERO
 var safe_top_px := 96.0
 var player_stage_grid := PLAYER_STAGE_GRID
 var enemy_stage_grid := ENEMY_STAGE_GRID
@@ -1135,6 +1160,7 @@ var _player_current_visible_bounds := ROGUE_VISIBLE_BOUNDS
 var _player_current_anchor_point := ROGUE_ANCHOR_POINT
 var _player_visual_key := PLAYER_VISUAL_KEY
 var _enemy_visual_key := ""
+var _show_missing_enemy_art := false
 var _enemy_combat_role := ENEMY_COMBAT_ROLE_NORMAL
 var _player_base_position := Vector2.ZERO
 var _enemy_base_position := Vector2.ZERO
@@ -1309,7 +1335,7 @@ func _notification(what: int) -> void:
 		_layout_stage()
 
 
-func configure(player_name: String, enemy_name: String, enemy_visual_name: String = "", enemy_combat_role: String = ENEMY_COMBAT_ROLE_NORMAL) -> void:
+func configure(player_name: String, enemy_name: String, enemy_visual_name: String = "", enemy_combat_role: String = ENEMY_COMBAT_ROLE_NORMAL, show_missing_enemy_art: bool = false) -> void:
 	configure_legendary_effects({})
 	_clear_flurry()
 	_kill_actor_tweens()
@@ -1321,11 +1347,21 @@ func configure(player_name: String, enemy_name: String, enemy_visual_name: Strin
 		enemy_actor_anchor.visible = true
 	if _player_name_label != null:
 		_player_name_label.text = player_name
-	if _enemy_name_label != null:
-		_enemy_name_label.text = enemy_name
-	_apply_actor_name_visibility()
 	_player_visual_key = PLAYER_VISUAL_KEY
 	var visual_key := enemy_visual_key_for(enemy_visual_name if enemy_visual_name != "" else enemy_name)
+	_show_missing_enemy_art = show_missing_enemy_art and visual_key.is_empty()
+	if _enemy_name_label != null:
+		_enemy_name_label.text = enemy_name
+		_enemy_name_label.custom_minimum_size.x = ACTOR_SIZE.x - 12.0 if _show_missing_enemy_art else 0.0
+		if _show_missing_enemy_art:
+			_enemy_name_label.add_theme_font_override("font", CardStyle.DATA_FONT)
+			_enemy_name_label.add_theme_font_size_override("font_size", 24)
+			_enemy_name_label.add_theme_color_override("font_color", UIColors.TEXT_NORMAL)
+		else:
+			_enemy_name_label.remove_theme_font_override("font")
+			_enemy_name_label.remove_theme_font_size_override("font_size")
+			_enemy_name_label.add_theme_color_override("font_color", UIColors.TEXT_WARNING)
+	_apply_actor_name_visibility()
 	if visual_key != _enemy_visual_key:
 		# Rogue frames are common to every encounter. Release prior target art
 		# when changing enemies, so the stage never retains an entire bestiary.
@@ -2103,6 +2139,48 @@ func enemy_sprite_available() -> bool:
 	return _enemy_sprite != null and _enemy_sprite.texture != null
 
 
+func enemy_framing_point() -> Vector2:
+	if not enemy_sprite_available(): return enemy_actor_anchor.get_global_rect().get_center()
+	return _enemy_sprite.get_global_transform() * _static_enemy_contact_bounds(_enemy_sprite.size).get_center()
+
+
+func flash_hermit_eyes() -> void:
+	if not enemy_sprite_available(): return
+	var previous := _enemy_sprite.material
+	var flare := ShaderMaterial.new()
+	flare.shader = preload("res://scripts/ui/hermit_eye_flash.gdshader")
+	flare.set_shader_parameter("intensity", 0.0)
+	_enemy_sprite.material = flare
+	var set_intensity := func(value: float): flare.set_shader_parameter("intensity", value)
+	var flash := create_tween()
+	flash.tween_method(set_intensity, 0.0, 0.76 if CombatEffectIcons.reduced_motion else 1.0, 0.14)
+	flash.parallel().tween_property(enemy_actor_anchor, "modulate", Color.WHITE, 0.20)
+	flash.tween_interval(0.32)
+	flash.tween_method(set_intensity, 0.76 if CombatEffectIcons.reduced_motion else 1.0, 0.0, 0.42)
+	flash.tween_callback(func(): _enemy_sprite.material = previous)
+
+
+func flash_pumacorn_horn() -> void:
+	if not enemy_sprite_available(): return
+	var previous := _enemy_sprite.material
+	var glow := ShaderMaterial.new()
+	glow.shader = preload("res://scripts/ui/pumacorn_horn_glow.gdshader")
+	glow.set_shader_parameter("intensity", 0.0)
+	_enemy_sprite.material = glow
+	var intensity := func(value: float): glow.set_shader_parameter("intensity", value)
+	var reduced := CombatEffectIcons.reduced_motion
+	var rise := create_tween()
+	rise.tween_method(intensity, 0.0, 0.48 if reduced else 0.76, 0.13)
+	rise.parallel().tween_property(enemy_actor_anchor, "modulate", Color.WHITE, 0.32)
+	rise.parallel().tween_property(enemy_actor_anchor, "position", _enemy_base_position, 0.32)
+	if not reduced:
+		rise.tween_method(intensity, 0.76, 0.28, 0.12)
+		rise.tween_method(intensity, 0.28, 1.0, 0.22)
+	rise.tween_interval(0.54)
+	rise.tween_method(intensity, 0.48 if reduced else 1.0, 0.0, 0.55)
+	rise.tween_callback(func(): _enemy_sprite.material = previous)
+
+
 func enemy_popup_global_position() -> Vector2:
 	if enemy_actor_anchor == null:
 		return global_position
@@ -2252,7 +2330,7 @@ func _apply_actor_name_visibility() -> void:
 	if _player_name_label != null:
 		_player_name_label.visible = actor_names_visible
 	if _enemy_name_label != null:
-		_enemy_name_label.visible = actor_names_visible
+		_enemy_name_label.visible = actor_names_visible or _show_missing_enemy_art
 
 
 func _make_actor_sprite(sprite_name: String, flip_h: bool) -> TextureRect:
@@ -2302,6 +2380,8 @@ static func enemy_combat_role_scale(role: String) -> float:
 
 
 func _enemy_animation_paths_for(visual_key: String) -> Dictionary:
+	if ROAD_ENEMY_VISUALS.has(visual_key):
+		return {"idle": ROAD_ENEMY_VISUALS[visual_key].idle}
 	return ENEMY_ANIMATION_PATHS.get(visual_key, {})
 
 
@@ -2323,7 +2403,7 @@ func _apply_actor_visual(sprite: TextureRect, fallback_card: PanelContainer, ani
 	if sprite == _enemy_sprite and _is_practice_dummy_target():
 		sprite.position += PRACTICE_DUMMY_SPRITE_OFFSET
 	sprite.visible = texture != null
-	fallback_card.visible = false
+	fallback_card.visible = sprite == _enemy_sprite and texture == null and _show_missing_enemy_art
 	if sprite == _enemy_sprite:
 		_update_contact_shadow(_enemy_contact_shadow, sprite, PEASANT_VISIBLE_BOUNDS)
 		if _is_practice_dummy_target():
@@ -2446,9 +2526,17 @@ func _texture_from_path(path: String) -> Texture2D:
 	if _stage_texture_cache.has(path):
 		return _stage_texture_cache[path]
 	var texture: Texture2D
-	if ResourceLoader.exists(path):
+	# A newly copied PNG may have an import record before the editor has
+	# generated its texture. ResourceLoader.exists still accepts that record.
+	var import_ready := true
+	if FileAccess.file_exists(path + ".import"):
+		var import_config := ConfigFile.new()
+		if import_config.load(path + ".import") == OK:
+			var imported_path := String(import_config.get_value("remap", "path", ""))
+			import_ready = imported_path.is_empty() or FileAccess.file_exists(imported_path)
+	if import_ready and ResourceLoader.exists(path):
 		texture = load(path) as Texture2D
-	else:
+	if texture == null and FileAccess.file_exists(path):
 		var image := Image.load_from_file(ProjectSettings.globalize_path(path))
 		if image != null:
 			texture = ImageTexture.create_from_image(image)
@@ -2641,11 +2729,20 @@ func _is_static_enemy_visual() -> bool:
 
 
 func _is_static_enemy_visual_key(visual_key: String) -> bool:
-	return STATIC_ENEMY_VISUAL_KEYS.has(visual_key)
+	return ROAD_ENEMY_VISUALS.has(visual_key) or STATIC_ENEMY_VISUAL_KEYS.has(visual_key)
 
 
 func _enemy_sprite_scale() -> float:
 	var role_scale := enemy_combat_role_scale(_enemy_combat_role)
+	if ROAD_ENEMY_VISUALS.has(_enemy_visual_key):
+		var visual: Dictionary = ROAD_ENEMY_VISUALS[_enemy_visual_key]
+		var height: float = visual.boss_height
+		if road_actor_band.y > road_actor_band.x:
+			var rogue_height := ROGUE_VISIBLE_BOUNDS.size.y * ROGUE_SPRITE_SCALE
+			var available_height := maxf(rogue_height, road_actor_band.y - road_actor_band.x)
+			var fitted_max := minf(330.0, available_height)
+			height = lerpf(rogue_height, fitted_max, inverse_lerp(rogue_height, 330.0, height))
+		return height / visual.bounds.size.y * role_scale / enemy_combat_role_scale(ENEMY_COMBAT_ROLE_BOSS)
 	if _is_static_enemy_visual():
 		return STATIC_ENEMY_SPRITE_SCALE * role_scale
 	return (PRACTICE_DUMMY_SPRITE_SCALE if _is_practice_dummy_target() else PEASANT_SPRITE_SCALE) * role_scale
@@ -2658,6 +2755,8 @@ func _enemy_anchor_point() -> Vector2:
 
 
 func _enemy_flip_h() -> bool:
+	if ROAD_ENEMY_VISUALS.has(_enemy_visual_key):
+		return true
 	if _is_static_enemy_visual():
 		return bool(STATIC_ENEMY_FLIP_H_BY_VISUAL_KEY.get(_enemy_visual_key, false))
 	return false if _is_practice_dummy_target() else true
@@ -2676,7 +2775,20 @@ func _enemy_layout_frame_size() -> Vector2:
 
 
 func _static_enemy_anchor_point(frame_size: Vector2) -> Vector2:
+	if ROAD_ENEMY_VISUALS.has(_enemy_visual_key):
+		var bounds := _static_enemy_contact_bounds(frame_size)
+		return Vector2(bounds.get_center().x, bounds.end.y)
 	return Vector2(frame_size.x * STATIC_ENEMY_ANCHOR_RATIO.x, frame_size.y * STATIC_ENEMY_ANCHOR_RATIO.y)
+
+
+func _static_enemy_contact_bounds(frame_size: Vector2) -> Rect2:
+	if ROAD_ENEMY_VISUALS.has(_enemy_visual_key):
+		var bounds: Rect2 = ROAD_ENEMY_VISUALS[_enemy_visual_key].bounds
+		# TextureRect mirrors its pixels about the canvas center, so use the
+		# reflected footprint to place both the anchor and its contact shadow.
+		bounds.position.x = frame_size.x - bounds.end.x
+		return bounds
+	return Rect2(Vector2.ZERO, frame_size)
 
 
 func _apply_static_enemy_visual(animation_key: String) -> void:
@@ -2693,7 +2805,7 @@ func _apply_static_enemy_visual(animation_key: String) -> void:
 	_enemy_sprite.flip_h = _enemy_flip_h()
 	_enemy_sprite.visible = texture != null
 	_enemy_actor_card.visible = false
-	_update_contact_shadow(_enemy_contact_shadow, _enemy_sprite, Rect2(Vector2.ZERO, _enemy_sprite.size))
+	_update_contact_shadow(_enemy_contact_shadow, _enemy_sprite, _static_enemy_contact_bounds(_enemy_sprite.size))
 	if _debug_grid_overlay != null:
 		_debug_grid_overlay.queue_redraw()
 
@@ -3104,8 +3216,21 @@ func _layout_stage() -> void:
 	var enemy_offset := PRACTICE_DUMMY_STAGE_OFFSET if practice_dummy else ACTOR_GROUP_STAGE_OFFSET_PX
 	var enemy_grid := PRACTICE_DUMMY_STAGE_GRID if practice_dummy and not align_dummy_to_stage_floor else enemy_stage_grid
 	var player_position := _actor_position_for_grid(stage_size, player_stage_grid, Vector2(ROGUE_FRAME_SIZE), ROGUE_ANCHOR_POINT, ROGUE_SPRITE_SCALE, ACTOR_GROUP_STAGE_OFFSET_PX)
+	var road_enemy := ROAD_ENEMY_VISUALS.has(_enemy_visual_key)
+	if road_enemy:
+		var visual: Dictionary = ROAD_ENEMY_VISUALS[_enemy_visual_key]
+		# Make room for the Dragon below the HUD without covering the actions.
+		if road_actor_band.y > road_actor_band.x:
+			player_position.y = road_actor_band.y - ACTOR_LOCAL_ANCHOR.y - (ROGUE_VISIBLE_BOUNDS.end.y - ROGUE_ANCHOR_POINT.y) * ROGUE_SPRITE_SCALE
+		else:
+			player_position.y += float(visual.get("floor_offset", 0.0))
+		# The Road anchor sits at the painted ground contact. Align it to the
+		# Rogue's idle floor regardless of the source canvas or combat role.
+		var player_floor_y := player_position.y + ACTOR_LOCAL_ANCHOR.y + (ROGUE_VISIBLE_BOUNDS.end.y - ROGUE_ANCHOR_POINT.y) * ROGUE_SPRITE_SCALE
+		enemy_offset.x += ROAD_ENEMY_STAGE_SPACING_PX + float(visual.get("offset_x", 0.0))
+		enemy_offset.y = player_floor_y - _stage_point_for_grid(enemy_grid).y
 	var enemy_position := _actor_position_for_grid(stage_size, enemy_grid, _enemy_layout_frame_size(), _enemy_anchor_point(), _enemy_sprite_scale(), enemy_offset)
-	if not practice_dummy:
+	if not practice_dummy and not road_enemy:
 		# Role size grows upward from the normal enemy's feet, not around its
 		# center. Use the normal layout's clamp too so larger frames do not
 		# push the floor down when they reach the top of the stage.

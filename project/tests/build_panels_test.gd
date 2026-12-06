@@ -395,7 +395,7 @@ func _initialize() -> void:
 
 	gear_panel._weapon_slot.gui_input.emit(right_click_event)
 	await process_frame
-	_require(gear_panel._pending_equipped_action_slot == GearItem.SlotType.WEAPON, "Expected right-click to target the equipped weapon slot.")
+	_require(gear_panel._pending_equipped_action_item == bandit_blade, "Expected right-click to target the equipped weapon slot.")
 	_require(gear_panel._equipped_action_menu.get_item_count() == 3, "Expected equipped action menu to contain Unequip, Sell, and Destroy.")
 	_require(gear_panel._equipped_action_menu.get_item_text(0) == "Unequip", "Expected first equipped action to be Unequip.")
 	_require(gear_panel._equipped_action_menu.get_item_text(1) == "Sell", "Expected second equipped action to be Sell.")
@@ -404,13 +404,15 @@ func _initialize() -> void:
 	_require(gear_panel._equipped_action_menu.is_item_disabled(gear_panel._equipped_action_menu.get_item_index(gear_panel.ACTION_SELL_ID)), "Expected equipped Sell to be disabled outside shop.")
 	_require(not gear_panel._equipped_action_menu.is_item_disabled(gear_panel._equipped_action_menu.get_item_index(gear_panel.ACTION_DESTROY_ID)), "Expected equipped Destroy to be available outside shop.")
 	gear_panel._equipped_action_menu.hide()
-	gear_panel._pending_equipped_action_slot = -1
+	gear_panel._pending_equipped_action_item = null
 
 	# Clicking the equipped weapon slot outside a shop round now unequips it
 	# to inventory (previously a no-op unless swapping in a replacement).
 	var click_event := InputEventMouseButton.new()
 	click_event.button_index = MOUSE_BUTTON_LEFT
 	click_event.pressed = true
+	gear_panel._weapon_slot.gui_input.emit(click_event)
+	click_event.pressed = false
 	gear_panel._weapon_slot.gui_input.emit(click_event)
 	await process_frame
 	print("weapon after unequip click (expect null): %s" % build_state.equipped_weapon)

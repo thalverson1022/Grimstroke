@@ -40,11 +40,14 @@ func run() -> void:
 	buy(state, "gear_offers")
 	check(state.town_shop_slots.size() == 6 and state.town_shop_slots.slice(0, 3) == slots and state.town_potion_offers == potions, "Silver Coin appends exactly three gear slots")
 	check(state.town_shop_transaction("buy", state.shop_offers[0].instance_id), "buy old gear slot")
+	var moved_id: String = state.inventory[0].instance_id
+	check(state.move_backpack_item(state.inventory[0], 5), "Bag of Holding unlocks the last backpack position")
 	slots = state.town_shop_slots.duplicate(true)
 	buy(state, "gear_offers")
 	check(state.town_shop_slots.size() == 9 and state.town_shop_slots.slice(0, 6) == slots and state.town_potion_offers == potions, "Golden Coin retains old sold and unsold slots")
 	for index in 5:
 		check(state.town_shop_transaction("buy", state.shop_offers[0].instance_id), "expanded Backpack accepts another carried item")
+	check(state.backpack_item_at(5).instance_id == moved_id and state.backpack_item_at(0).instance_id != moved_id, "purchases fill earlier gaps without moving gear in the expanded position")
 	var full_gold: int = state.gold
 	check(state.inventory.size() == 6 and not state.town_shop_transaction("buy", state.shop_offers[0].instance_id) and state.gold == full_gold, "six-slot Backpack enforces its new limit")
 	buy(state, "purchase_discount")

@@ -1,6 +1,8 @@
 class_name TitleLightningFlashOverlay
 extends Control
 
+signal burst_started
+
 const FLASH_WAIT_MIN_SEC := 4.5
 const FLASH_WAIT_MAX_SEC := 9.5
 const FIRST_FLASH_WAIT_MIN_SEC := 0.8
@@ -35,6 +37,9 @@ const LOWER_BRANCH := [
 ]
 
 var background_rect: TextureRect
+var localized_flash_uv := Vector2.ZERO
+var minimum_burst_interval := 0.0
+var _localized_glow: GradientTexture2D
 var _flash_strength := 0.0
 var _branch_jitter := 0.0
 var _first_flash_pending := true
@@ -48,6 +53,16 @@ func bind_background(rect: TextureRect) -> void:
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(queue_redraw)
+	if localized_flash_uv != Vector2.ZERO:
+		var additive := CanvasItemMaterial.new()
+		additive.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = additive
+		_localized_glow = GradientTexture2D.new()
+		_localized_glow.gradient = Gradient.new()
+		_localized_glow.gradient.colors = PackedColorArray([Color.WHITE, Color(1.0, 1.0, 1.0, 0.0)])
+		_localized_glow.fill = GradientTexture2D.FILL_RADIAL
+		_localized_glow.fill_from = Vector2(0.5, 0.5)
+		_localized_glow.fill_to = Vector2(1.0, 0.5)
 	_rng.randomize()
 	_run_flash_loop()
 
@@ -57,6 +72,14 @@ func _draw() -> void:
 		return
 	var image_rect := _displayed_background_rect()
 	if image_rect.size.x <= 0.0 or image_rect.size.y <= 0.0:
+		return
+	if _localized_glow != null:
+		if CombatEffectIcons.reduced_motion:
+			return
+		var center := image_rect.position + image_rect.size * localized_flash_uv
+		var glow_size := image_rect.size * Vector2(0.19, 0.26)
+		draw_texture_rect(_localized_glow, Rect2(center - glow_size * 0.5, glow_size), false,
+			Color(0.62, 0.76, 1.0, 0.44 * _flash_strength))
 		return
 	_draw_cloud_glow(image_rect)
 	_draw_bolt_path(image_rect, BOLT_POINTS, 2.5, 1.0)
@@ -68,12 +91,16 @@ func _draw() -> void:
 
 func _run_flash_loop() -> void:
 	while is_inside_tree():
-		var wait_min := FIRST_FLASH_WAIT_MIN_SEC if _first_flash_pending else FLASH_WAIT_MIN_SEC
-		var wait_max := FIRST_FLASH_WAIT_MAX_SEC if _first_flash_pending else FLASH_WAIT_MAX_SEC
+		var extra_wait := maxf(minimum_burst_interval - FLASH_WAIT_MIN_SEC, 0.0)
+		var wait_min := FIRST_FLASH_WAIT_MIN_SEC if _first_flash_pending else FLASH_WAIT_MIN_SEC + extra_wait
+		var wait_max := FIRST_FLASH_WAIT_MAX_SEC if _first_flash_pending else FLASH_WAIT_MAX_SEC + extra_wait
 		_first_flash_pending = false
 		await get_tree().create_timer(_rng.randf_range(wait_min, wait_max)).timeout
 		if not is_inside_tree():
 			return
+		if not is_visible_in_tree() or not can_process():
+			continue
+		burst_started.emit()
 		var pulses := _rng.randi_range(FLASH_PULSE_MIN, FLASH_PULSE_MAX)
 		for index in range(pulses):
 			_branch_jitter = _rng.randf_range(-1.0, 1.0)
@@ -104,7 +131,11 @@ func _displayed_background_rect() -> Rect2:
 		return Rect2(Vector2.ZERO, size)
 	var scale := maxf(size.x / texture_size.x, size.y / texture_size.y)
 	var drawn_size := texture_size * scale
-	return Rect2((size - drawn_size) * 0.5, drawn_size)
+	var image_rect := Rect2((size - drawn_size) * 0.5, drawn_size)
+	if _localized_glow != null:
+		var background_to_overlay := get_global_transform().affine_inverse() * background_rect.get_global_transform()
+		return background_to_overlay * image_rect
+	return image_rect
 
 
 func _image_point(image_rect: Rect2, normalized: Vector2) -> Vector2:

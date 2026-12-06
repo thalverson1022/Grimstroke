@@ -8,11 +8,13 @@ extends PanelContainer
 ## title/class_select/subclass_select.
 
 const CARD_TITLE_FONT_SIZE := 20
-const LIVES_ICON := preload("res://assets/ui/icons/fight.png")
+const LIVES_ICON := preload("res://assets/ui/icons/rogue_lives.tres")
 const CONTRACT_ICON := preload("res://assets/ui/icons/contract.png")
 const CONTRACT_BADGE_ICON_SIZE := Vector2(20, 20)
 const CONTRACT_BADGE_FONT_SIZE := 26
 const CONTRACT_BADGE_SIZE := Vector2(64, 26)
+const FINALE_OFFERINGS := preload("res://scripts/systems/finale_offering_catalog.gd")
+const COMBAT_EFFECT_STATE := preload("res://scripts/systems/combat_effect_state.gd")
 
 ## P2:R10: see talent_panel.gd's `state` comment -- same pattern, same
 ## default, same untyped declaration reason.
@@ -124,7 +126,8 @@ func _refresh() -> void:
 	lines.append("Elemental Damage Increase: %+.0f%%" % ((stats.elemental_damage_multiplier - 1.0) * 100.0))
 	lines.append(_stat_line("Base Poison Damage", _base_poison_damage_text(stats), 0.0, "", true, UIColors.TEXT_POISON))
 	lines.append(_stat_line("Base Tick Rate", "every %.1fs" % (preload("res://scripts/systems/poison_cadence.gd").interval(stats, 0.0) / 1000.0), 0.0, "", false, UIColors.TEXT_POISON))
-	lines.append(_stat_line("Poison Stack Cap", "%d" % stats.poison_stack_cap, 0.0, "", false, UIColors.TEXT_POISON))
+	var poison_cap := COMBAT_EFFECT_STATE.stack_amount(stats.poison_stack_cap, FINALE_OFFERINGS.POEM in _selected_finale_offerings())
+	lines.append(_stat_line("Poison Stack Cap", "%d" % poison_cap, 0.0, "", false, UIColors.TEXT_POISON))
 	lines.append(_stat_line("Crits Apply Poison", "%.0f%%" % (stats.elemental_proc_chance * 100.0), 0.0, "", false, UIColors.TEXT_POISON))
 	lines.append("Crits Apply Potency: %.0f%%" % (stats.crit_applies_potency * 100.0))
 	lines.append("Decay Chance: %.0f%%" % (stats.decay_chance * 100.0))
@@ -359,5 +362,13 @@ func _signet_presentation_inputs() -> Dictionary:
 func _display_stats() -> PlayerStats:
 	var stats: PlayerStats = state.current_player_stats()
 	var input := _signet_presentation_inputs()
-	return preload("res://scripts/systems/legendary_live_stats.gd").resolve(
+	var live := preload("res://scripts/systems/legendary_live_stats.gd").resolve(
 		stats, input.stash, input.stolen, {"crit_chance": input.crit_chance})
+	if FINALE_OFFERINGS.BERRIES in _selected_finale_offerings():
+		live.suppress_attack_speed()
+	return live
+
+
+func _selected_finale_offerings() -> Array:
+	var finale: Dictionary = state.finale_effect_context() if state.has_method("finale_effect_context") else {}
+	return finale.get("selected_offerings", [])

@@ -74,12 +74,11 @@ func activate(cast: CombatResolver.CastEvent, speed: float, animate: bool = true
 func show_cast(cast: CombatResolver.CastEvent) -> void:
 	if cast.cooldown_blocked: return
 	clear_pulse()
-	var outcome: String = Style.outcome(cast)
-	if cast.skill.id == "skill.virulent_poison" and outcome.begins_with("+5"): outcome = "+5 stacks"
+	var text: String = Style.popup_text(cast, true)
 	if practice_view:
-		notice = screen._spawn_text_popup(cast.skill.display_name + "\n" + outcome, Style.COLORS[cast.skill.category])
+		notice = screen._spawn_text_popup(text, Style.COLORS[cast.skill.category])
 	else:
-		notice = screen._popup_layer.spawn(cast.skill.display_name + "\n" + outcome, CombatPopupLayer.Kind.NORMAL, Style.COLORS[cast.skill.category], reduced_motion or CombatEffectIcons.reduced_motion, 36)
+		notice = screen._popup_layer.spawn(text, CombatPopupLayer.Kind.NORMAL, Style.COLORS[cast.skill.category], reduced_motion or CombatEffectIcons.reduced_motion, 36)
 	if notice != null and preload("res://scripts/ui/combat_effect_text.gd").is_health_removal(cast): notice.set_meta("health_removal_initial", true)
 	if reduced_motion or CombatEffectIcons.reduced_motion or cast.cooldown_blocked or cast.resource_unavailable or cast.was_interrupted or cast.was_dodged: return
 	pulse_target = screen._combat_stage.player_actor_anchor if cast.skill.category == Skill.Category.SELF_BUFF else screen._combat_stage.enemy_actor_anchor

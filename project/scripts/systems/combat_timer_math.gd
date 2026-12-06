@@ -11,15 +11,15 @@ static func scaled_duration(authored_ms: int, increase: float) -> Dictionary:
 		return {"error": "", "duration_ms": authored_ms}
 	return _checked_product(authored_ms, 1.0 + increase)
 
-static func cooldown(authored_ms: int, factor: float) -> Dictionary:
-	if not is_finite(factor) or factor < 0.0 or factor > 1.0 or authored_ms < 0:
+static func cooldown(authored_ms: int, factor: float, duration_multiplier: float = 1.0) -> Dictionary:
+	if not is_finite(factor) or factor < 0.0 or factor > 1.0 or authored_ms < 0 or not is_finite(duration_multiplier) or duration_multiplier < 1.0:
 		return {"error": "Invalid cooldown factor or authored timer."}
-	if authored_ms == 0 or factor == 1.0:
+	if authored_ms == 0 or (factor == 1.0 and duration_multiplier == 1.0):
 		return {"error": "", "duration_ms": authored_ms}
-	return _checked_product(authored_ms, factor)
+	return _checked_product(authored_ms, factor, duration_multiplier)
 
-static func _checked_product(authored_ms: int, factor: float) -> Dictionary:
-	var value: float = ceilf(float(authored_ms) * factor)
+static func _checked_product(authored_ms: int, factor: float, duration_multiplier: float = 1.0) -> Dictionary:
+	var value: float = ceilf(float(authored_ms) * duration_multiplier * factor)
 	if not is_finite(value) or value >= INT64_LIMIT or value < 0.0:
 		return {"error": "Buff/cooldown timer is outside signed 64-bit range."}
 	return {"error": "", "duration_ms": maxi(1, int(value))}

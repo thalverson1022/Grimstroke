@@ -870,7 +870,7 @@ func _initialize() -> void:
 	var shop_right_click_event := InputEventMouseButton.new()
 	shop_right_click_event.button_index = MOUSE_BUTTON_RIGHT
 	shop_right_click_event.pressed = true
-	gear_panel._on_inventory_slot_gui_input(shop_right_click_event, sold_during_shop)
+	gear_panel._on_inventory_slot_gui_input(shop_right_click_event, gear_panel._inventory_button_for_item(sold_during_shop))
 	await process_frame
 	assert(gear_panel._pending_inventory_action_item == sold_during_shop)
 	assert(gear_panel._inventory_action_menu.get_item_text(gear_panel._inventory_action_menu.get_item_index(gear_panel.ACTION_SELL_ID)) == "Sell for %dg" % sale_value)
@@ -922,6 +922,8 @@ func _initialize() -> void:
 	equipped_left_click_event.button_index = MOUSE_BUTTON_LEFT
 	equipped_left_click_event.pressed = true
 	gear_panel._on_equipped_slot_gui_input(equipped_left_click_event, equipped_sale_slot)
+	equipped_left_click_event.pressed = false
+	gear_panel._on_equipped_slot_gui_input(equipped_left_click_event, equipped_sale_slot)
 	await process_frame
 	assert(build_state.has_open_equipment_slot(equipped_sale_slot))
 	assert(build_state.has_inventory_item(equipped_item_for_sale))
@@ -936,7 +938,7 @@ func _initialize() -> void:
 	equipped_right_click_event.pressed = true
 	gear_panel._on_equipped_slot_gui_input(equipped_right_click_event, equipped_sale_slot)
 	await process_frame
-	assert(gear_panel._pending_equipped_action_slot == equipped_sale_slot)
+	assert(gear_panel._pending_equipped_action_item == equipped_item_for_sale)
 	assert(gear_panel._equipped_action_menu.get_item_text(gear_panel._equipped_action_menu.get_item_index(gear_panel.ACTION_SELL_ID)) == "Sell for %dg" % equipped_sale_value)
 	assert(not gear_panel._equipped_action_menu.is_item_disabled(gear_panel._equipped_action_menu.get_item_index(gear_panel.ACTION_UNEQUIP_ID)))
 	assert(not gear_panel._equipped_action_menu.is_item_disabled(gear_panel._equipped_action_menu.get_item_index(gear_panel.ACTION_SELL_ID)))

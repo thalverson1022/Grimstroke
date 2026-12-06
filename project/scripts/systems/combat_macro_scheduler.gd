@@ -8,24 +8,36 @@ const ApplyDefenseEffect = preload("res://scripts/resources/apply_defense_debuff
 const ExsanguinateEffect = preload("res://scripts/resources/exsanguinate_effect.gd")
 const TimerMath = preload("res://scripts/systems/combat_timer_math.gd")
 var _deadlines: Dictionary = {}
+var _locked_skills: Dictionary = {}
 
 func available_at(skill_id: String) -> int:
 	return int(_deadlines.get(skill_id, 0))
 
 ## Called at completion of an eligible macro cast, never for its proc children.
-func start(skill: Skill, time_ms: int, cooldown_factor: float = 1.0) -> String:
+func start(skill: Skill, time_ms: int, cooldown_factor: float = 1.0, lock_for_round: bool = false) -> String:
 	if skill.cooldown_ms > 0:
 		var timer := TimerMath.cooldown(skill.cooldown_ms, cooldown_factor)
 		if timer.error != "":
 			return timer.error
-		var end := TimerMath.deadline(time_ms, timer.duration_ms)
-		if end.error != "":
-			return end.error
-		_deadlines[skill.id] = end.expires_at_ms
+		var error := start_duration(skill.id, time_ms, timer.duration_ms)
+		if error == "" and lock_for_round:
+			_locked_skills[skill.id] = true
+		return error
+	return ""
+
+func is_locked(skill_id: String) -> bool:
+	return _locked_skills.has(skill_id)
+
+func start_duration(skill_id: String, time_ms: int, duration_ms: int) -> String:
+	var end := TimerMath.deadline(time_ms, duration_ms)
+	if end.error != "":
+		return end.error
+	_deadlines[skill_id] = end.expires_at_ms
 	return ""
 
 func reset() -> void:
 	_deadlines.clear()
+	_locked_skills.clear()
 
 static func validation_error(rotation: Array[Skill], duration_ms: int) -> String:
 	if duration_ms <= 0:
@@ -66,12 +78,12 @@ static func skill_effect_error(skill: Skill) -> String:
 	return ""
 
 
-static func plan(skill: Skill, player: PlayerStats, slow: float, start_ms: int, window_ms: int, use_minimum: bool, lifecycle = null, available_at_ms: int = 0) -> Dictionary:
+static func plan(skill: Skill, player: PlayerStats, slow: float, start_ms: int, window_ms: int, use_minimum: bool, lifecycle = null, available_at_ms: int = 0, locked: bool = false) -> Dictionary:
 	var ordinary_ms := maxi(1, skill.min_execution_ms) if use_minimum else CombatTiming.execution_time_ms_with_slow(skill, player.attack_speed, slow)
 	var execution_ms := ordinary_ms
 	if lifecycle != null:
 		execution_ms = lifecycle.preview_execution_ms(skill.id, ordinary_ms, skill.min_execution_ms, start_ms)
-	var cooling := start_ms < available_at_ms
+	var cooling := locked or start_ms < available_at_ms
 	if cooling:
 		ordinary_ms = COOLDOWN_ATTEMPT_MS
 		execution_ms = COOLDOWN_ATTEMPT_MS
@@ -88,6 +100,8 @@ func reduce_running_cooldowns(time_ms: int, amount_ms: int) -> Dictionary:
 	if amount_ms <= 0:
 		return changes
 	for id in _deadlines:
+		if is_locked(id):
+			continue
 		var before: int = _deadlines[id]
 		if before > time_ms:
 			_deadlines[id] = maxi(time_ms, before - amount_ms)

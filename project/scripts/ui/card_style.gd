@@ -14,12 +14,33 @@ const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## letter in Available Skills, so the connection between the two reads at
 ## a glance. Also used throughout as the general header/highlight accent.
 const ACCENT_COLOR := UIColors.ACCENT
+const SERVICE_ART_WIDTH := 330.0
+const EMPTY_SERVICE_SLOT_OPACITY := 0.5
+const SERVICE_ART_CORNER_MASK := """
+shader_type canvas_item;
+uniform float width = 330.0;
+// The artwork begins two pixels inside the eight-pixel frame radius.
+const float radius = 6.0;
+varying vec2 local_position;
+void vertex() {
+	local_position = VERTEX;
+}
+void fragment() {
+	vec2 corner = max(vec2(0.0), vec2(
+		abs(local_position.x - width * 0.5) - (width * 0.5 - radius),
+		radius - local_position.y));
+	COLOR.a *= 1.0 - smoothstep(radius - 0.65, radius + 0.65, length(corner));
+}
+"""
 
 ## Body/data font for small fixed-size boxes carrying multi-line data text
 ## (map nodes) -- the theme's default Press Start 2P button font would
 ## overflow them. Mirrors combat_screen.gd's DATA_BUTTON_FONT rationale
 ## (P2:R7:T2 legibility pass).
 const DATA_FONT := preload("res://assets/fonts/VT323-Regular.ttf")
+const REROLLED_STAT_ICON := preload("res://assets/ui/icons/shop_reroll_dice.png")
+const FORGED_STAT_ICON_PATH := "res://assets/ui/icons/forge_stat_hammer.png"
+static var _forged_stat_icon: Texture2D
 
 ## Shared selection-card sizing/typography, extracted from
 ## subclass_select.gd so the primary subclass select screen and
@@ -100,6 +121,27 @@ static func make_stylebox(content_margin: int = 16) -> StyleBoxFlat:
 	style.shadow_size = 7
 	style.shadow_offset = Vector2(0, 3)
 	return style
+
+
+static func add_service_art(parent: Control, artwork: Texture2D, art_name: String) -> Control:
+	var stage := Control.new()
+	stage.custom_minimum_size = Vector2(SERVICE_ART_WIDTH, SERVICE_ART_WIDTH * 2.0 / 3.0)
+	parent.add_child(stage)
+	var art := TextureRect.new()
+	art.name = art_name
+	art.texture = artwork
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(art)
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mask := Shader.new()
+	mask.code = SERVICE_ART_CORNER_MASK
+	var mask_material := ShaderMaterial.new()
+	mask_material.shader = mask
+	art.material = mask_material
+	art.resized.connect(func(): mask_material.set_shader_parameter("width", art.size.x))
+	return stage
 
 
 static func make_action_button_stylebox(bg: Color, border: Color, state_name: String = "normal") -> StyleBoxFlat:
@@ -600,6 +642,10 @@ static func build_gear_tooltip(theme_owner: Control, gear: GearItem, body_overri
 ## own TooltipPanel stylebox and TooltipLabel font color, default font and
 ## size, no extra padding. `header`, when non-empty, renders as an
 ## accent-colored first line.
+static func build_text_tooltip(theme_owner: Control, body: String, header: String = "") -> Control:
+	return _make_tooltip_box(theme_owner, header, body)
+
+
 static func _make_tooltip_box(theme_owner: Control, header: String, body: String, gear: GearItem = null) -> Control:
 	var panel := PanelContainer.new()
 	var tooltip_style := theme_owner.get_theme_stylebox("panel", "TooltipPanel").duplicate() as StyleBox
@@ -623,8 +669,14 @@ static func _make_tooltip_box(theme_owner: Control, header: String, body: String
 
 	if header != "":
 		var header_label := Label.new()
+		header_label.name = "TooltipHeading"
 		header_label.text = header
 		header_label.add_theme_color_override("font_color", ACCENT_COLOR)
+		var heading_font := FontVariation.new()
+		heading_font.base_font = theme_owner.get_theme_default_font()
+		heading_font.variation_embolden = 0.8
+		header_label.add_theme_font_override("font", heading_font)
+		header_label.add_theme_font_size_override("font_size", theme_owner.get_theme_default_font_size() + 5)
 		vbox.add_child(header_label)
 
 	if gear == null:
@@ -698,7 +750,39 @@ static func _add_affix_group_labels(vbox: VBoxContainer, heading: String, affixe
 		var line := LegendaryCatalog.stat_text(affix) if gear.tier == GearItem.Tier.LEGENDARY else StatModifierFormatter.format(affix)
 		if line == "":
 			continue
-		_add_rich_tooltip_label(vbox, _bbcode_for_affix_line(gear, affix, line), line, default_color, _font_size_for_affix_line(gear, affix))
+		var parent: Container = vbox
+		var marker: Texture2D
+		if not affix.slot_token.is_empty():
+			if gear.forge_locked and affix.slot_token == gear.forged_affix_slot:
+				marker = forged_stat_icon()
+			elif not gear.forge_locked and gear.successful_rerolls > 0 and affix.slot_token == gear.selected_affix_slot:
+				marker = REROLLED_STAT_ICON
+		if marker != null:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 1)
+			vbox.add_child(row)
+			parent = row
+		_add_rich_tooltip_label(parent, _bbcode_for_affix_line(gear, affix, line), line, default_color, _font_size_for_affix_line(gear, affix))
+		if marker != null:
+			var icon := make_pixel_icon(marker, Vector2(16, 16))
+			icon.name = "ForgedStatIcon" if gear.forge_locked else "RerolledStatIcon"
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			parent.add_child(icon)
+
+
+static func forged_stat_icon() -> Texture2D:
+	if _forged_stat_icon != null:
+		return _forged_stat_icon
+	# Source projects can launch before the optional icon is imported.
+	# Exported projects use the packed texture instead.
+	if FileAccess.file_exists(FORGED_STAT_ICON_PATH):
+		var image := Image.load_from_file(FORGED_STAT_ICON_PATH)
+		if image != null and not image.is_empty():
+			_forged_stat_icon = ImageTexture.create_from_image(image)
+	elif ResourceLoader.exists(FORGED_STAT_ICON_PATH):
+		_forged_stat_icon = load(FORGED_STAT_ICON_PATH) as Texture2D
+	return _forged_stat_icon
 
 
 static func _add_plain_tooltip_label(vbox: VBoxContainer, text: String, color: Color) -> void:
@@ -712,7 +796,7 @@ static func _add_plain_tooltip_label(vbox: VBoxContainer, text: String, color: C
 	vbox.add_child(label)
 
 
-static func _add_rich_tooltip_label(vbox: VBoxContainer, bbcode: String, visible_text: String, color: Color, font_size: int = TOOLTIP_RICH_FONT_SIZE) -> void:
+static func _add_rich_tooltip_label(parent: Container, bbcode: String, visible_text: String, color: Color, font_size: int = TOOLTIP_RICH_FONT_SIZE) -> void:
 	var label := RichTextLabel.new()
 	label.bbcode_enabled = true
 	label.fit_content = true
@@ -725,7 +809,7 @@ static func _add_rich_tooltip_label(vbox: VBoxContainer, bbcode: String, visible
 	label.add_theme_font_override("normal_font", DATA_FONT)
 	label.add_theme_font_size_override("normal_font_size", font_size)
 	label.add_theme_color_override("default_color", color)
-	vbox.add_child(label)
+	parent.add_child(label)
 
 
 static func _add_extra_tooltip_body_lines(vbox: VBoxContainer, body: String, gear: GearItem, color: Color) -> void:

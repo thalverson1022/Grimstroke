@@ -22,6 +22,11 @@ extends Resource
 @export var talent_physical_damage_multiplier: float = 1.0
 @export var physical_damage_uses_buckets: bool = false
 @export var bonus_poison_stacks: int = 0
+@export var cathedral_poison_on_hit: int = 0
+@export var cathedral_defense_suppression := false
+@export var cathedral_cleanse_suppression := false
+@export var cathedral_extra_retrigger := false
+@export var cathedral_fight_time_ms := 0
 @export var bonus_armor_reduction: int = 0
 @export var shred_value: int = 10
 @export var bonus_shred_stacks: int = 0
@@ -140,6 +145,12 @@ func sync_poison_damage_per_tick() -> void:
 	if base_poison_damage > 0.0 or bonus_base_elemental_damage != 0.0:
 		base_damage = maxf(MIN_DAMAGE_BASE, base_damage)
 	poison_damage_per_tick = maxf(0.0, base_damage * elemental_damage_multiplier)
+
+
+func suppress_attack_speed() -> void:
+	attack_speed = 0.0
+	legendary_added_ias = 0.0
+
 
 # Build-resolved Legendary descriptors and replaceable live contributions.
 @export var legendary_signet := false

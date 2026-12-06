@@ -10,13 +10,22 @@ var _definitions: Dictionary = {}
 var _active: Dictionary = {}
 var _serial := 0
 var _time_ms := 0
+var _halve_stacks := false
 
 
-func _init(stats = null, trace = null) -> void:
+func _init(stats = null, trace = null, halve_stacks: bool = false) -> void:
 	_stats = stats
 	_trace = trace
+	_halve_stacks = halve_stacks
 	if stats != null:
 		initialization_error = stats.initialization_error
+
+
+static func stack_amount(amount: int, halve: bool) -> int:
+	if not halve or amount <= 0:
+		return amount
+	@warning_ignore("integer_division")
+	return amount / 2 + amount % 2
 
 
 ## duration_ms=-1 means no timer; cap=-1 means uncapped. Refresh shares one timer.
@@ -32,6 +41,8 @@ func define(id: String, definition: Dictionary) -> String:
 			return "Invalid effect " + key
 	if d.get("mode", "") not in ["add", "replace"] or d.get("unit", "") not in ["stacks", "charges"]:
 		return "Invalid effect mode or unit."
+	if d.unit == "stacks":
+		d.cap = stack_amount(d.cap, _halve_stacks)
 	var magnitude: Variant = d.get("magnitude_per_unit", 1.0)
 	if typeof(magnitude) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(magnitude)):
 		return "Invalid effect magnitude."
@@ -106,6 +117,8 @@ func grant(id: String, units: int, time_ms: int, context: Dictionary = {}) -> Di
 	if units == 0:
 		return {"error": "", "applied": 0, "state": snapshot(id)}
 	var d: Dictionary = _definitions[id]
+	if d.unit == "stacks":
+		units = stack_amount(units, _halve_stacks)
 	var expires_at_ms := -1
 	if int(d.duration_ms) > 0:
 		var timer := TimerMath.deadline(time_ms, int(d.duration_ms))

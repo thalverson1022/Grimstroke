@@ -19,6 +19,10 @@ signal fight_setup_changed
 signal fight_finished
 signal stats_preview_changed
 
+const MOUNTAIN = preload("res://scripts/systems/mountain_adventure_state.gd")
+const ROAD = preload("res://scripts/systems/mountain_encounter_catalog.gd")
+const DIRECT_DRAGON_STARTS := {"dragon_round_2": 2, "dragon_round_3": 3}
+
 const DEFAULT_DURATION_MS := 20000
 const DEFAULT_FIGHT_SEED := 1
 const DEFAULT_CONTRACT_LEVEL := 1
@@ -146,6 +150,12 @@ var generated_contract_level: int = DEFAULT_CONTRACT_LEVEL
 ## Practice Room never calls `BuildState.finish_fight()` or advances any
 ## encounter/route state.
 var last_result: CombatResolver.CombatResult = null
+var mountain_selection := ""
+var mountain_entry: Dictionary = {}
+var _mountain_session := 0
+var _mountain_mirror: GearItem
+var _mountain_mirror_name := ""
+
 var _generated_roll_index: int = 0
 
 
@@ -338,15 +348,176 @@ func set_rotation(skills: Array[Skill]) -> void:
 
 
 func unlocked_skills() -> Array[Skill]:
+	return _skills_with_mountain_effects(mountain_entry)
+
+
+func _skills_with_mountain_effects(entry: Dictionary) -> Array[Skill]:
 	if ranked_build != null:
 		var skills: Array[Skill] = []
-		skills.assign(BuildResolver.resolve_ranked_build(selected_class, ranked_build, equipped_gear(), gold, carried_items).get("skills", []))
+		skills.assign(BuildResolver.resolve_ranked_build(selected_class, ranked_build, _mountain_effect_gear(), gold, carried_items, [], [], entry).get("skills", []))
 		return skills
-	return BuildResolver.resolve_unlocked_skills(selected_class, selected_trees, selected_talents, equipped_gear())
+	return BuildResolver.resolve_unlocked_skills(selected_class, selected_trees, selected_talents, _mountain_effect_gear(), [], entry)
 
 
 func can_run_fight() -> bool:
-	return build_locked and not allocation_locked and not rotation.is_empty()
+	return build_locked and not allocation_locked and not rotation.is_empty() and (
+		mountain_selection.is_empty() or (last_result == null and not mountain_choice_pending()))
+
+
+static func valid_mountain_selection(selection: String) -> bool:
+	return selection.is_empty() or ROAD.is_playable(selection) or DIRECT_DRAGON_STARTS.has(selection)
+
+
+func mountain_encounter_id() -> String:
+	return MOUNTAIN.FINALE if DIRECT_DRAGON_STARTS.has(mountain_selection) else mountain_selection
+
+
+func mountain_start_round() -> int:
+	return DIRECT_DRAGON_STARTS.get(mountain_selection, 1)
+
+
+func encounter_target() -> Monster:
+	if mountain_selection.is_empty(): return selected_target
+	return ROAD.monster(mountain_encounter_id(), mountain_entry.round, mountain_entry.entry_signature, mountain_entry)
+
+
+func encounter_duration_ms() -> int:
+	return duration_ms if mountain_selection.is_empty() else ROAD.BASE_DURATION_MS
+
+
+func select_mountain_encounter(selection: String) -> bool:
+	if allocation_locked or not valid_mountain_selection(selection): return false
+	mountain_selection = selection
+	return replay_mountain_encounter()
+
+
+func replay_mountain_encounter() -> bool:
+	if allocation_locked: return false
+	_mountain_session += 1
+	_mountain_mirror = null
+	_mountain_mirror_name = ""
+	last_result = null
+	mountain_entry = {} if mountain_selection.is_empty() else MOUNTAIN.round_entry(mountain_start_round())
+	_lock_practice_offers()
+	_publish_mountain_change()
+	return true
+
+
+func mountain_choice_pending() -> bool:
+	if mountain_encounter_id() != MOUNTAIN.FINALE: return false
+	return mountain_entry.selected_offerings.size() < mountain_entry.round - mountain_start_round() + 1
+
+
+func _lock_practice_offers() -> void:
+	if mountain_encounter_id() != MOUNTAIN.FINALE: return
+	mountain_entry.mirror_eligible_at_reveal = not mountain_mirror_items().is_empty()
+	mountain_entry.locked_offers = MOUNTAIN.offers(fight_seed, "practice/%d" % _mountain_session, mountain_entry)
+
+
+func mountain_mirror_items() -> Array[GearItem]:
+	var items: Array[GearItem] = []
+	var seen := {}
+	for item: GearItem in equipped_gear() + carried_items:
+		if item == null or item.tier != GearItem.Tier.LEGENDARY or seen.has(item): continue
+		seen[item] = true
+		var labeled := item.duplicate(false) as GearItem
+		labeled.instance_id = _practice_mirror_id(item)
+		items.append(labeled)
+	return items
+
+
+func _practice_mirror_id(item: GearItem) -> String:
+	return "practice/legendary/%d" % item.get_instance_id()
+
+
+func finale_effect_context() -> Dictionary:
+	return mountain_entry.duplicate(true) if mountain_encounter_id() == MOUNTAIN.FINALE else {}
+
+
+func combat_presentation_gear() -> Array[GearItem]:
+	var gear := equipped_gear()
+	if _mountain_mirror != null: gear.erase(_mountain_mirror)
+	return gear
+
+
+func _mountain_effect_gear() -> Array[GearItem]:
+	var gear := equipped_gear()
+	if mountain_selection.is_empty(): return gear
+	for index in gear.size():
+		if gear[index].tier != GearItem.Tier.LEGENDARY: continue
+		var item := gear[index].duplicate(false) as GearItem
+		item.instance_id = _practice_mirror_id(gear[index])
+		gear[index] = item
+	return gear
+
+
+func _owned_mirror_item(instance_id: String) -> GearItem:
+	for item: GearItem in equipped_gear() + carried_items:
+		if item != null and item.tier == GearItem.Tier.LEGENDARY and _practice_mirror_id(item) == instance_id:
+			return item
+	return null
+
+
+func preview_practice_mirror(instance_id: String) -> Dictionary:
+	var preview := {"removed_skills": [], "changed_skills": [], "note": ""}
+	var item := _owned_mirror_item(instance_id)
+	if item == null: return preview
+	var hypothetical := mountain_entry.duplicate(true)
+	hypothetical.selected_offerings.append(MOUNTAIN.MIRROR)
+	hypothetical.mirror_instance_id = instance_id
+	var remaining := {}
+	for skill in _skills_with_mountain_effects(hypothetical): remaining[skill.id] = true
+	for skill in unlocked_skills():
+		if not remaining.has(skill.id): preview.removed_skills.append(skill.display_name)
+	if item in carried_items: preview.note = "Carried item. Its Legendary effect is suppressed if equipped."
+	return preview
+
+
+func choose_practice_offering(id: String, mirror_id: String = "") -> bool:
+	if allocation_locked or not mountain_choice_pending() or id not in mountain_entry.locked_offers: return false
+	if id == MOUNTAIN.MIRROR:
+		var item := _owned_mirror_item(mirror_id)
+		if item == null: return false
+		# Keep the selected Resource alive so its token cannot be reused by a replacement.
+		_mountain_mirror = item
+		_mountain_mirror_name = item.display_name
+		mountain_entry.mirror_instance_id = mirror_id
+	elif not mirror_id.is_empty():
+		return false
+	mountain_entry.selected_offerings.append(id)
+	_prune_rotation_to_unlocked()
+	_publish_mountain_change()
+	return true
+
+
+func can_advance_mountain_practice() -> bool:
+	return not allocation_locked and not mountain_selection.is_empty() and last_result != null and last_result.is_valid \
+		and last_result.is_win and mountain_entry.round < MOUNTAIN.ROUNDS[mountain_encounter_id()]
+
+
+func advance_mountain_practice() -> bool:
+	if not can_advance_mountain_practice(): return false
+	var prior := mountain_entry
+	mountain_entry = MOUNTAIN.round_entry(prior.round + 1)
+	mountain_entry.entry_signature = last_result.mountain_signature.duplicate(true)
+	mountain_entry.selected_offerings = prior.selected_offerings.duplicate()
+	mountain_entry.mirror_instance_id = prior.mirror_instance_id
+	last_result = null
+	_lock_practice_offers()
+	_publish_mountain_change()
+	return true
+
+
+func retry_mountain_practice() -> bool:
+	if allocation_locked or mountain_selection.is_empty() or last_result == null or not last_result.is_valid or last_result.is_win: return false
+	last_result = null
+	_publish_mountain_change()
+	return true
+
+
+func _publish_mountain_change() -> void:
+	build_changed.emit()
+	fight_setup_changed.emit()
 
 
 ## Direct Legendary equip for Practice Room's Legendary-equip control
@@ -1129,7 +1300,18 @@ func run_fight() -> void:
 		randomize_fight_seed("fight")
 	stats_preview_changed.emit()
 	var stats := current_player_stats()
-	last_result = CombatResolver.resolve(rotation, stats, selected_target, duration_ms, fight_seed)
+	if mountain_selection.is_empty():
+		last_result = CombatResolver.resolve(rotation, stats, selected_target, duration_ms, fight_seed)
+	else:
+		var prepared := BuildResolver.resolve_rotation(rotation, unlocked_skills())
+		last_result = CombatResolver.resolve_with_potions(prepared, stats, encounter_target(), encounter_duration_ms(),
+			fight_seed, false, [], true, mountain_entry)
+		if not last_result.is_valid:
+			# Keep the diagnostic in the log and allow another attempt.
+			fight_finished.emit()
+			last_result = null
+			lock_changed.emit()
+			return
 	fight_finished.emit()
 
 
@@ -1149,13 +1331,13 @@ func _prune_rotation_to_unlocked() -> void:
 
 func current_player_stats() -> PlayerStats:
 	if ranked_build != null:
-		var resolved := BuildResolver.resolve_ranked_build(selected_class, ranked_build, equipped_gear(), gold, carried_items)
+		var resolved := BuildResolver.resolve_ranked_build(selected_class, ranked_build, _mountain_effect_gear(), gold, carried_items, [], [], mountain_entry)
 		if resolved.get("stats") != null:
 			return _with_legendary_practice_context(resolved.stats)
 		var invalid := PlayerStats.new()
 		invalid.derivation_error = String(resolved.get("error", "Invalid practice build."))
 		return invalid
-	return _with_legendary_practice_context(BuildResolver.resolve_stats(selected_class, selected_trees, selected_talents, equipped_gear(), gold, carried_items))
+	return _with_legendary_practice_context(BuildResolver.resolve_stats(selected_class, selected_trees, selected_talents, _mountain_effect_gear(), gold, carried_items, {}, [], [], mountain_entry))
 
 
 func configure_ranked_build(primary: SubclassTree, secondary: SubclassTree = null) -> bool:

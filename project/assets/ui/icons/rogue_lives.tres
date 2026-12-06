@@ -1,0 +1,8 @@
+[gd_resource type="AtlasTexture" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/placeholder_combat_sprites/rogue_bandit/animations/idle/frames/frame_001.png" id="1_rogue"]
+
+[resource]
+atlas = ExtResource("1_rogue")
+region = Rect2(18, 9, 12, 11)
+filter_clip = true

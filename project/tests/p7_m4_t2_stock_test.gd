@@ -82,6 +82,19 @@ func run() -> void:
 	for seed_value in 100:
 		var generated: Array = POTIONS.generate(seed_value, 0, state.phase7.run_id, 5)
 		check(POTIONS.stock_error(generated, state.phase7.run_id, 0, 5) == "", "five distinct valid potion types")
+	var promoted := 0
+	var all_valid := true
+	var never_lower := true
+	for seed_value in range(100):
+		var ordinary := POTIONS.generate(seed_value, 0, state.phase7.run_id, 3, [], 1)
+		var lucky := POTIONS.generate(seed_value, 0, state.phase7.run_id, 3, [], 1, 0.5)
+		all_valid = all_valid and POTIONS.stock_error(lucky, state.phase7.run_id, 0, 3, 1) == ""
+		for index in 3:
+			var rank_before := POTIONS.RARITIES.find(ordinary[index].rarity)
+			var rank_after := POTIONS.RARITIES.find(lucky[index].rarity)
+			never_lower = never_lower and rank_after >= rank_before
+			if rank_after > rank_before: promoted += 1
+	check(promoted > 0 and never_lower and all_valid, "Magic Find upgrades deterministic rarity rolls while preserving valid distinct offers")
 	var services := UPGRADES.fresh()
 	services.initialized = true
 	for key in UPGRADES.LIMITS: services.levels[key] = UPGRADES.LIMITS[key]

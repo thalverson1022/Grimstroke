@@ -56,6 +56,8 @@ def main():
                         help="Instrument save stages in the disposable copy only")
     parser.add_argument("--omit-cached-class", action="append", default=[],
                         help="Remove a global script class from the disposable cache after import to test stale-editor startup")
+    parser.add_argument("--omit-texture-import", action="append", default=[],
+                        help="Remove a texture's generated cache in the disposable copy after import")
     args = parser.parse_args()
     if os.name == "nt" and args.godot.name.endswith("_console.exe"):
         engine = args.godot.with_name(args.godot.name.replace("_console.exe", ".exe"))
@@ -116,6 +118,22 @@ def main():
             entries.remove(matching[0])
         cache.write_text("list=[" + ", ".join(entries) + "]\n", encoding="utf-8")
         (output / "omitted_cached_classes.json").write_text(json.dumps(args.omit_cached_class), encoding="utf-8")
+    if imported["pass"] and args.omit_texture_import:
+        omitted = []
+        cache_dir = (project / ".godot" / "imported").resolve()
+        for asset in args.omit_texture_import:
+            if not re.fullmatch(r"assets/(?:[A-Za-z0-9_/-]+/)?[A-Za-z0-9_-]+\.(?:png|jpg|jpeg)", asset):
+                parser.error("Expected a project PNG or JPEG asset path")
+            sidecar = (project / (asset + ".import")).read_text(encoding="utf-8")
+            match = re.search(r'^path="res://(\.godot/imported/[^"/\\]+\.ctex)"$', sidecar, re.M)
+            if match is None:
+                raise RuntimeError("Expected a single generated texture for " + asset)
+            generated = (project / match.group(1)).resolve()
+            if generated.parent != cache_dir:
+                raise RuntimeError("Texture cache path escaped the disposable cache")
+            generated.unlink()
+            omitted.append(asset)
+        (output / "omitted_texture_imports.json").write_text(json.dumps(omitted), encoding="utf-8")
     test_base = base if not args.visual else [str(args.godot), "--path", str(project),
         "--audio-driver", "Dummy", "--rendering-method", args.renderer, "--resolution", "1280x720"]
     if imported["pass"]:
@@ -143,8 +161,15 @@ func _initialize() -> void:
 \tsuper._initialize()
 '''
             (sub / "isolated.gd").write_text(wrapper, encoding="utf-8")
-            phases = (["unsaved_close", "save_title_close", "consume_failure_close", "resume_close", "reopen_consumed", "failed_ending_close", "reopen_failed"]
-                      if name == "p7_suspend_process_test" else [None])
+            process_phases = {
+                "p7_suspend_process_test": ["unsaved_close", "save_title_close", "consume_failure_close", "resume_close", "reopen_consumed", "failed_ending_close", "reopen_failed"],
+                "p7_m6_t2_process_test": ["mountain_park", "mountain_consume_failure", "mountain_resume", "mountain_reopen"],
+                "p7_m6_t3_process_test": ["lower_park", "lower_resume", "lower_exit"],
+                "p7_m6_t4_process_test": ["upper_park", "upper_consume_failure", "upper_resume", "upper_exit"],
+                "p7_m6_t5_process_test": ["finale_park", "finale_resume", "finale_finish"],
+                "p7_m6_t6_process_test": ["effects_park", "effects_consume_failure", "effects_resume", "effects_cleanup"],
+            }
+            phases = process_phases.get(name, [None])
             for phase in phases:
                 process_env = env.copy()
                 if phase:

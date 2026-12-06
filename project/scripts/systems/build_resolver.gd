@@ -20,14 +20,26 @@ const StatRule := preload("res://scripts/resources/stat_derivation_rule.gd")
 const StatState := preload("res://scripts/systems/combat_stat_state.gd")
 const LiveLegendaryStats := preload("res://scripts/systems/legendary_live_stats.gd")
 const LEGENDARY_EFFECT_IDS := ["wyvern", "umbral", "mithril", "bandit", "bejeweled", "decrepit", "nightkiss", "crown", "samurai", "cloak", "death_door", "signet", "locket", "coil", "wingjammer", "coin", "serpents_scales", "golden_greeves", "arctic_mittens", "hands_of_the_lightning_lord"]
+const MIRROR := "frosted_mirror"
+const POOL := "boiling_pool"
+const BERRIES := "mysterious_berries"
 
 
-static func resolve_stats(class_def: ClassDef, selected_trees: Array[SubclassTree], selected_talents: Array[Talent], equipped_gear: Array[GearItem] = [], current_gold: int = 0, carried_gear: Array[GearItem] = [], legendary_flags: Dictionary = {}) -> PlayerStats:
+static func resolve_stats(class_def: ClassDef, selected_trees: Array[SubclassTree], selected_talents: Array[Talent], equipped_gear: Array[GearItem] = [], current_gold: int = 0, carried_gear: Array[GearItem] = [], legendary_flags: Dictionary = {}, inherited: Array[GearItem] = [], blessings: Array = [], finale_entry: Dictionary = {}) -> PlayerStats:
 	var stats := PlayerStats.new()
 	var flags := legendary_flags.duplicate(true)
-	for gear in equipped_gear:
-		if gear != null and gear.legendary_effect_id in LEGENDARY_EFFECT_IDS:
+	var mirror_id := _mirror_item_id(finale_entry)
+	var offerings: Array = finale_entry.get("selected_offerings", [])
+	var suppress_weapon_affixes := POOL in offerings
+	var affix_gear := _gear_with_active_affixes(equipped_gear, suppress_weapon_affixes, mirror_id)
+	var inherited_effects: Array[GearItem] = []
+	for gear in _gear_with_active_effects(equipped_gear, mirror_id):
+		if gear.legendary_effect_id in LEGENDARY_EFFECT_IDS:
 			flags[gear.legendary_effect_id] = true
+	for gear in inherited:
+		if flags.get(gear.legendary_effect_id, false): continue
+		flags[gear.legendary_effect_id] = true
+		inherited_effects.append(gear)
 	flags["all_stacks"] = 0
 	stats.special_effects["legendary"] = flags
 	for flag in ["signet", "crown", "coin", "bandit", "serpents_scales", "golden_greeves", "arctic_mittens", "hands_of_the_lightning_lord"]:
@@ -53,6 +65,9 @@ static func resolve_stats(class_def: ClassDef, selected_trees: Array[SubclassTre
 		stats.crit_chance_per_stolen_gold = class_def.base_stats.crit_chance_per_stolen_gold
 		stats.crit_multiplier_per_current_gold = class_def.base_stats.crit_multiplier_per_current_gold
 	stats.triggered_skill_effects = []
+	for gear in inherited_effects:
+		stats.triggered_skill_effects.append_array(gear.triggered_skill_effects)
+		stats.min_cast_time_proc_chance += gear.min_cast_time_proc_chance
 	stats.current_gold = current_gold
 	var gold_reward_talent_multiplier := 1.0
 	var intrinsic_gold_bonus := 0.0
@@ -133,19 +148,23 @@ static func resolve_stats(class_def: ClassDef, selected_trees: Array[SubclassTre
 				stats.triggered_skill_effects.append(trigger)
 	if stats.derivation_error != "":
 		return stats
-	var gear_stat_sheet = resolve_gear_stat_sheet(equipped_gear, carried_gear)
+	var gear_stat_sheet = resolve_gear_stat_sheet(affix_gear, carried_gear)
 	gear_stat_sheet.apply_to_player_stats(stats)
 	stats.special_effects.legendary["all_stacks"] += gear_stat_sheet.increased_all_stacks()
 	if stats.derivation_error != "":
 		return stats
 	stats.gold_reward_multiplier = maxf(0.0, stats.gold_reward_multiplier * gold_reward_talent_multiplier * (1.0 + intrinsic_gold_bonus))
 	_apply_weapon_damage_range(stats, equipped_gear)
-	for gear in equipped_gear:
+	for gear in affix_gear:
 		for modifier in gear.affixes:
 			_record_modifier_source(stats, gear.id, "gear", modifier)
+		if not mirror_id.is_empty() and gear.instance_id == mirror_id:
+			continue
 		for trigger in gear.triggered_skill_effects:
 			if trigger != null:
 				stats.triggered_skill_effects.append(trigger)
+		if suppress_weapon_affixes and gear.slot == GearItem.SlotType.WEAPON and gear.legendary_effect_id not in LEGENDARY_EFFECT_IDS:
+			continue
 		if gear.legendary_effect_id != "bandit":
 			stats.bonus_physical_damage += gear.physical_damage_per_gold * float(current_gold)
 		stats.min_cast_time_proc_chance += gear.min_cast_time_proc_chance
@@ -174,17 +193,25 @@ static func resolve_stats(class_def: ClassDef, selected_trees: Array[SubclassTre
 	# Capture the actual unlocked and augmented skill once; resolving skills does
 	# not resolve stats, so the proc descriptor cannot recurse through this build.
 	if bool(flags.get("cloak", false)):
-		var quick_cut := _find_skill_by_id(resolve_unlocked_skills(class_def, selected_trees, selected_talents, equipped_gear), "skill.quick_cut")
+		var quick_cut := _find_skill_by_id(resolve_unlocked_skills(class_def, selected_trees, selected_talents, equipped_gear, inherited, finale_entry), "skill.quick_cut")
 		if quick_cut != null:
 			stats.special_effects.legendary["quick_cut"] = quick_cut
+	if inherited_effects.any(func(gear): return gear.legendary_effect_id == "wyvern"):
+		stats.poison_tick_interval_multiplier *= 0.5
+	if not blessings.is_empty():
+		preload("res://scripts/systems/cathedral_service.gd").apply_stats(stats, blessings)
+		stats.sync_poison_damage_per_tick()
 	if not stats.stat_derivations.is_empty() or stats.legendary_coin:
 		var state := StatState.new(stats)
 		if state.initialization_error != "":
 			stats.derivation_error = state.initialization_error
 			return stats
-		return _resolve_legendary_build_stats(state.snapshot())
+		stats = state.snapshot()
 
-	return _resolve_legendary_build_stats(stats)
+	stats = _resolve_legendary_build_stats(stats)
+	if BERRIES in offerings:
+		stats.suppress_attack_speed()
+	return stats
 
 
 static func _resolve_legendary_build_stats(stats: PlayerStats) -> PlayerStats:
@@ -211,6 +238,37 @@ static func stat_value_snapshot(stats: PlayerStats) -> Dictionary:
 	return StatState.value_snapshot(stats)
 
 
+static func _mirror_item_id(finale_entry: Dictionary) -> String:
+	return finale_entry.get("mirror_instance_id", "") if MIRROR in finale_entry.get("selected_offerings", []) else ""
+
+
+static func _gear_with_active_effects(gear: Array[GearItem], mirror_id: String) -> Array[GearItem]:
+	return gear.filter(func(item: GearItem) -> bool:
+		return item != null and (mirror_id.is_empty() or item.instance_id != mirror_id))
+
+
+static func _gear_with_active_affixes(equipped_gear: Array[GearItem], suppress_weapon_affixes: bool, mirror_id: String) -> Array[GearItem]:
+	var filtered: Array[GearItem] = []
+	for gear in equipped_gear:
+		if gear == null:
+			continue
+		var suppress_affixes := suppress_weapon_affixes and gear.slot == GearItem.SlotType.WEAPON
+		var suppress_effect := not mirror_id.is_empty() and gear.instance_id == mirror_id
+		if not suppress_affixes and not (suppress_effect and gear.legendary_effect_id == "wyvern"):
+			filtered.append(gear)
+			continue
+		var effective_gear := gear.duplicate(false) as GearItem
+		effective_gear.affixes = gear.affixes.filter(func(modifier: StatModifier) -> bool:
+			# Wyvern's signature cadence is serialized in a compatibility affix.
+			var wyvern_cadence := gear.legendary_effect_id == "wyvern" and modifier != null \
+				and modifier.category == StatModifier.StatCategory.COMPATIBILITY \
+				and modifier.operation == StatModifier.OperationType.MULTIPLY \
+				and StatCatalog.canonical_id_for_modifier(modifier) == StatCatalog.LEGACY_POISON_TICK_INTERVAL
+			return not suppress_effect if wyvern_cadence else not suppress_affixes)
+		filtered.append(effective_gear)
+	return filtered
+
+
 static func resolve_gear_stat_sheet(equipped_gear: Array[GearItem] = [], carried_gear: Array[GearItem] = []):
 	var sheet = GearStatSheet.new()
 	sheet.add_gear_collection(equipped_gear)
@@ -223,7 +281,7 @@ static func resolve_weapon_damage_range(equipped_gear: Array[GearItem] = []) -> 
 	return WeaponDamageCatalog.damage_range_for_equipped_gear(equipped_gear)
 
 
-static func resolve_unlocked_skills(class_def: ClassDef, selected_trees: Array[SubclassTree], selected_talents: Array[Talent], equipped_gear: Array[GearItem] = []) -> Array[Skill]:
+static func resolve_unlocked_skills(class_def: ClassDef, selected_trees: Array[SubclassTree], selected_talents: Array[Talent], equipped_gear: Array[GearItem] = [], inherited: Array[GearItem] = [], finale_entry: Dictionary = {}) -> Array[Skill]:
 	var skills: Array[Skill] = []
 	if class_def != null:
 		for skill in class_def.base_skills:
@@ -234,13 +292,14 @@ static func resolve_unlocked_skills(class_def: ClassDef, selected_trees: Array[S
 	for talent in selected_talents:
 		for skill in talent.unlocked_skills:
 			_append_skill_clone(skills, skill)
-	for gear in equipped_gear:
+	var skill_gear := _gear_with_active_effects(equipped_gear, _mirror_item_id(finale_entry)) + inherited
+	for gear in skill_gear:
 		for skill in gear.unlocked_skills:
 			_append_skill_clone(skills, skill)
 	# Same-ID unlocks share one macro entry. Equipped Decrepit selects its modern
 	# forced-Poison definition even when a legacy talent unlocked the ID first.
 	# Select the definition before augments so every normal build augment survives.
-	for gear in equipped_gear:
+	for gear in skill_gear:
 		if gear.legendary_effect_id != "decrepit":
 			continue
 		for index in skills.size():
@@ -276,11 +335,11 @@ static func normalize_rotation(rotation: Array[Skill], unlocked_skills: Array[Sk
 	return {"rotation": filtered, "removed": removed, "overflow": overflow}
 
 
-static func resolve_ranked_build(class_def: ClassDef, build: RankedBuild, gear: Array[GearItem] = [], current_gold: int = 0, carried_gear: Array[GearItem] = []) -> Dictionary:
+static func resolve_ranked_build(class_def: ClassDef, build: RankedBuild, gear: Array[GearItem] = [], current_gold: int = 0, carried_gear: Array[GearItem] = [], inherited: Array[GearItem] = [], blessings: Array = [], finale_entry: Dictionary = {}) -> Dictionary:
 	var content := build.resolved_content()
 	if content["error"] != "":
 		return content
-	var stats := resolve_stats(class_def, content["trees"], content["talents"], gear, current_gold, carried_gear)
+	var stats := resolve_stats(class_def, content["trees"], content["talents"], gear, current_gold, carried_gear, {}, inherited, blessings, finale_entry)
 	if stats.derivation_error != "":
 		return {"error": stats.derivation_error}
 	for tree in build.trees():
@@ -289,7 +348,7 @@ static func resolve_ranked_build(class_def: ClassDef, build: RankedBuild, gear: 
 			if stats.derivation_base != null:
 				stats.derivation_base.assassin_tree_points = stats.assassin_tree_points
 			stats.stat_sources.append({"source_id": tree.id, "source_kind": "tree_investment", "assassin_tree_points": stats.assassin_tree_points})
-	var skills := resolve_unlocked_skills(class_def, content["trees"], content["talents"], gear)
+	var skills := resolve_unlocked_skills(class_def, content["trees"], content["talents"], gear, inherited, finale_entry)
 	for skill in skills:
 		if skill.dance_duration_ms > 0:
 			stats.dance_duration_ms = skill.dance_duration_ms

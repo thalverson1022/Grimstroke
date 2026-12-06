@@ -1,7 +1,7 @@
 extends "res://tests/p7_explicit_suspend_test.gd"
 
 func shop_grid(town):
-	return town._body.get_child(0).get_child(0)
+	return town.find_child("ShopStockGrid", true, false)
 
 func run() -> void:
 	check(SaveSystem.save_path != SaveSystem.SAVE_PATH, "isolated Shop presentation profile")

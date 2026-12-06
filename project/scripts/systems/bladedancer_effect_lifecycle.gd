@@ -16,7 +16,7 @@ var _dance_grants := 0
 
 
 func _init(footwork_rank: int = 0, readiness_enabled: bool = false, stats = null, trace = null, repeat_config: Dictionary = {}) -> void:
-	state = Effects.new(stats, trace)
+	state = Effects.new(stats, trace, bool(repeat_config.get("halve_stacks", false)))
 	if footwork_rank < 0 or footwork_rank > 5:
 		initialization_error = "Fancy Footwork rank must be between zero and five."
 		return

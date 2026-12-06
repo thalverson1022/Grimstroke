@@ -126,6 +126,31 @@ var _editing_gear_item: GearItem = null
 var _editing_gear_slot_name := ""
 var _editing_gear_is_weapon := false
 var _target_panel: TrainingTargetPanel
+const ROAD_PANEL = preload("res://scripts/ui/mountain_round_panel.gd")
+const OFFER_PANEL = preload("res://scripts/ui/finale_offering_panel.gd")
+const ROAD_DESCRIPTIONS := {
+	"boarceratops": "High armor and resistance plus flat Block and Absorb. Large individual hits help break through.",
+	"gormac": "High armor, dodge, and critical-hit negation. Gormac can interrupt a skill use and stun the Rogue.",
+	"ezmerelda": "Slows natural Poison ticks and cleanses after 10 qualifying casts. High elemental resistance and Absorb.",
+	"yeti_chieftain": "Frost doubles ordinary skill execution time and slows natural Poison ticks. Cooldowns and forced ticks follow their normal rules.",
+	"mysterious_hermit": "Round 1 learns damaging sources. Round 2 reduces damage from each learned source after normal mitigation.",
+	"pumacorn": "Round 1 dodges physical and elemental damage. Round 2 trades its dodges for armor and resistance.",
+	"banshee_harpee": "Cooldown starts add 5 seconds per stack to that skill. Round 2 carries the stacks and multiplies cooldowns by 1.2.",
+	"finale": "Choose one of two offerings per round. Choices and their persistent counters carry forward from the Ice Queen into both White Dragon rounds.",
+}
+var _road_selector: OptionButton
+var _road_content: VBoxContainer
+var _road_description: Label
+var _road_outcome: Label
+var _road_panel: PanelContainer
+var _road_retry: Button
+var _road_next: Button
+var _road_reset: Button
+var _road_offer_button: Button
+var _road_offers: PanelContainer
+var _road_offer_overlay: Control
+var _road_healed := 0.0
+
 var _duration_spin: SpinBox
 var _seed_spin: SpinBox
 var _random_seed_toggle: CheckBox
@@ -258,8 +283,9 @@ func _ready() -> void:
 	_combat_view = TrainingRoomCombatView.new()
 	_combat_view.name = "CombatView"
 	_combat_view.finished.connect(_on_combat_view_finished)
+	_combat_view.mountain_event_played.connect(_on_practice_mountain_event)
 	_combat_view.gold_stolen_callback = Callable(_state, "add_practice_combat_gold")
-	_combat_view.set_fight_window_ms(_state.duration_ms)
+	_combat_view.set_fight_window_ms(_state.encounter_duration_ms())
 	center_column.add_child(_combat_view)
 	# Reserve room for all ten rotation slots and explicit editing actions.
 	_combat_view.custom_minimum_size.y = 280
@@ -318,6 +344,7 @@ func _ready() -> void:
 	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.add_child(right_column)
 
+	_build_mountain_practice_controls(right_column)
 	_build_gear_paper_doll(right_column)
 
 	_target_panel = TrainingTargetPanel.new()
@@ -343,7 +370,9 @@ func _ready() -> void:
 	_state.build_changed.connect(_invalidate_result_review)
 	_state.stats_preview_changed.connect(_refresh_fight_setup_controls)
 	_state.lock_changed.connect(_refresh_fight_button)
+	_state.lock_changed.connect(_refresh_mountain_practice)
 	_state.fight_setup_changed.connect(_refresh_target_panel)
+	_state.fight_setup_changed.connect(_refresh_mountain_practice)
 	_state.fight_setup_changed.connect(_refresh_fight_setup_controls)
 	_state.fight_setup_changed.connect(_refresh_combat_view_fight_window)
 	_state.fight_setup_changed.connect(_refresh_combat_view_target)
@@ -354,6 +383,8 @@ func _ready() -> void:
 	_refresh_fight_button()
 	_refresh_target_panel()
 	_refresh_combat_view_target()
+	_refresh_mountain_practice()
+	_refresh_combat_view_fight_window()
 
 
 func _refresh_talent_panel() -> void:
@@ -1031,6 +1062,183 @@ func _stat_option_index(option: OptionButton, stat_id: String) -> int:
 	return 0
 
 
+func _build_mountain_practice_controls(parent: VBoxContainer) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", CardStyle.make_stylebox(10))
+	parent.add_child(card)
+	var contents := VBoxContainer.new()
+	card.add_child(contents)
+	var title := Label.new()
+	title.text = "Encounter"
+	title.theme_type_variation = &"PanelHeader"
+	contents.add_child(title)
+	_road_selector = OptionButton.new()
+	_road_selector.name = "PracticeEncounter"
+	_road_selector.fit_to_longest_item = false
+	contents.add_child(_road_selector)
+	_add_practice_encounter("", "Configurable Target")
+	for id: String in TrainingRoomState.MOUNTAIN.ROUNDS:
+		var label := "Ice Queen → White Dragon" if id == "finale" else TrainingRoomState.ROAD.monster(id).display_name
+		_add_practice_encounter(id, label)
+	_add_practice_encounter("dragon_round_2", "White Dragon · Round 2")
+	_add_practice_encounter("dragon_round_3", "White Dragon · Round 3")
+	_road_selector.item_selected.connect(_on_practice_encounter_selected)
+
+	_road_content = VBoxContainer.new()
+	_road_content.add_theme_constant_override("separation", 5)
+	contents.add_child(_road_content)
+	_road_description = Label.new()
+	_road_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_road_description.add_theme_font_size_override("font_size", 18)
+	_road_content.add_child(_road_description)
+	_road_outcome = Label.new()
+	_road_outcome.add_theme_color_override("font_color", UIColors.ACCENT)
+	_road_outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_road_content.add_child(_road_outcome)
+	_road_panel = ROAD_PANEL.new()
+	_road_content.add_child(_road_panel)
+	_road_panel.custom_minimum_size.x = 0
+	_road_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_road_offer_button = _practice_road_button("Offerings", _show_practice_offers)
+	_road_next = _practice_road_button("Prepare next round", func():
+		if _state.advance_mountain_practice() and _state.mountain_choice_pending():
+			_show_practice_offers())
+	_road_retry = _practice_road_button("Retry round", func(): _state.retry_mountain_practice())
+	_road_reset = _practice_road_button("Restart encounter", func():
+		if _state.replay_mountain_encounter() and _state.mountain_choice_pending():
+			_show_practice_offers())
+
+	_road_offer_overlay = ColorRect.new()
+	_road_offer_overlay.name = "PracticeOfferOverlay"
+	_road_offer_overlay.color = UIColors.RESULT_DIM
+	_road_offer_overlay.z_index = 100
+	add_child(_road_offer_overlay)
+	_road_offer_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var centered := CenterContainer.new()
+	_road_offer_overlay.add_child(centered)
+	centered.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(820, 560)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	centered.add_child(scroll)
+	_road_offers = OFFER_PANEL.new()
+	_road_offers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_road_offers)
+	_road_offers.close_requested.connect(_road_offer_overlay.hide)
+	_road_offers.choice_requested.connect(func(id: String, item: String):
+		if _state.choose_practice_offering(id, item):
+			_road_offer_overlay.hide()
+		else:
+			_refresh_practice_offers())
+	_road_offer_overlay.hide()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(_road_offer_overlay) and _road_offer_overlay.visible and event.is_action_pressed("ui_cancel"):
+		_road_offer_overlay.hide()
+		_road_offer_button.grab_focus()
+		get_viewport().set_input_as_handled()
+
+
+func _add_practice_encounter(id: String, label: String) -> void:
+	_road_selector.add_item(label)
+	var index := _road_selector.item_count - 1
+	_road_selector.set_item_metadata(index, id)
+	if _state.mountain_selection == id: _road_selector.select(index)
+
+
+func _practice_road_button(label: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = label
+	button.pressed.connect(action)
+	_road_content.add_child(button)
+	return button
+
+
+func _on_practice_encounter_selected(index: int) -> void:
+	var id: String = _road_selector.get_item_metadata(index)
+	if _state.select_mountain_encounter(id) and _state.mountain_choice_pending():
+		_show_practice_offers()
+
+
+func _refresh_practice_offers() -> void:
+	if _state.mountain_encounter_id() != "finale": return
+	_road_offers.present(_state.mountain_entry, _state.mountain_mirror_items(),
+		_state.current_player_stats().attack_speed, not _state.allocation_locked,
+		_state.preview_practice_mirror, _state.mountain_start_round())
+
+
+func _show_practice_offers() -> void:
+	if _state.allocation_locked or _state.mountain_encounter_id() != "finale": return
+	_refresh_practice_offers()
+	_road_offer_overlay.show()
+	_road_offers.close_button.grab_focus()
+
+
+func _refresh_mountain_practice() -> void:
+	var id := _state.mountain_encounter_id()
+	var active := not id.is_empty()
+	var busy := _state.allocation_locked
+	_road_selector.disabled = busy
+	_road_content.visible = active
+	_duration_spin.editable = not active
+	_duration_spin.set_value_no_signal(_state.encounter_duration_ms() / 1000.0)
+	if not active: return
+	var entry := _state.mountain_entry
+	var target := _state.encounter_target()
+	var result := _state.last_result
+	var description: String = ROAD_DESCRIPTIONS[id]
+	if _state.mountain_start_round() > 1:
+		description = "Direct drill. Choose an offering and start this form with no carried effects."
+	_road_description.text = description
+	_road_next.visible = _state.can_advance_mountain_practice()
+	_road_retry.visible = not busy and result != null and result.is_valid and not result.is_win
+	_road_reset.disabled = busy
+	_road_offer_button.visible = id == "finale"
+	_road_offer_button.disabled = busy
+	_road_outcome.visible = not busy and result != null and result.is_valid
+	if _road_outcome.visible:
+		_road_outcome.text = ("Round won" if _road_next.visible else "Encounter won") if result.is_win else "Round lost"
+	var phase := ROAD_PANEL.Phase.PREPARING
+	var signature: Dictionary = entry.entry_signature
+	if busy:
+		phase = ROAD_PANEL.Phase.PLAYING
+		_road_healed = 0.0
+		_road_panel.set_meta("practice_curse", entry.entry_signature.get("harpee_curses", {}).duplicate())
+	elif result != null and result.is_valid:
+		phase = ROAD_PANEL.Phase.WON if result.is_win else ROAD_PANEL.Phase.LOST
+		signature = result.mountain_signature
+	if id == "finale":
+		var locks: Array = []
+		if not busy and result != null:
+			for cast in result.cast_events:
+				if cast.song_locked and not cast.cooldown_blocked and cast.skill.id not in locks:
+					locks.append(cast.skill.id)
+		var healed := result.enemy_healing if result != null and not busy else -1.0
+		_road_panel.present_finale(target, entry, signature, phase, _state.rotation,
+			_state._mountain_mirror_name, healed, locks, _state.mountain_start_round())
+	else:
+		_road_panel.present(target, entry.round, signature, phase, _state.rotation, _state.current_player_stats().cooldown_factor)
+
+
+func _on_practice_mountain_event(event: CombatPlayback.PlaybackEvent) -> void:
+	if not event.healing.is_empty():
+		_road_healed += float(event.healing.amount)
+		_road_panel.update_finale_healing(_road_healed, true)
+	elif event.is_tick:
+		_road_panel.update_finale_signature(event.tick.finale_signature)
+	elif event.cast != null:
+		var cast := event.cast
+		_road_panel.update_finale_signature(cast.finale_signature)
+		if cast.song_locked and not cast.cooldown_blocked: _road_panel.lock_finale_skill(cast.skill)
+		if cast.mountain_curse_stacks > 0:
+			var curse: Dictionary = _road_panel.get_meta("practice_curse", {}).duplicate()
+			curse[cast.skill.id] = cast.mountain_curse_stacks
+			_road_panel.set_meta("practice_curse", curse)
+			_road_panel.update_harpee_curses(curse)
+
+
 func _build_fight_setup_panel(parent: Container) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "FightSetupPanel"
@@ -1074,7 +1282,7 @@ func _build_fight_setup_controls(parent: VBoxContainer) -> void:
 	_duration_spin.min_value = TARGET_RULES.MIN_SECONDS
 	_duration_spin.max_value = TARGET_RULES.MAX_SECONDS
 	_duration_spin.step = 1
-	_duration_spin.value = _state.duration_ms / 1000.0
+	_duration_spin.value = _state.encounter_duration_ms() / 1000.0
 	_duration_spin.custom_minimum_size = Vector2(72, 0)
 	_duration_spin.value_changed.connect(_on_duration_changed)
 	timing_row.add_child(_duration_spin)
@@ -1167,6 +1375,7 @@ func _on_generated_roll_requested(contract_level: int, difficulty_id: int, monst
 ## once up front and again on every fight_setup_changed (target or duration
 ## edits).
 func _refresh_target_panel() -> void:
+	_target_panel.visible = _state.mountain_selection.is_empty()
 	_target_panel.refresh_defenses(_state.target_defense_snapshot())
 	_target_panel.refresh_generated_info(_state.generated_monster_draft)
 
@@ -1178,7 +1387,7 @@ func _refresh_fight_setup_controls() -> void:
 		_missing_attempts_spin.set_block_signals(false)
 	if _duration_spin != null:
 		_duration_spin.set_block_signals(true)
-		_duration_spin.value = _state.duration_ms / 1000.0
+		_duration_spin.value = _state.encounter_duration_ms() / 1000.0
 		_duration_spin.set_block_signals(false)
 	if _seed_spin != null:
 		_seed_spin.set_block_signals(true)
@@ -1197,12 +1406,12 @@ func _refresh_fight_setup_controls() -> void:
 
 func _refresh_combat_view_fight_window() -> void:
 	if _combat_view != null:
-		_combat_view.set_fight_window_ms(_state.duration_ms)
+		_combat_view.set_fight_window_ms(_state.encounter_duration_ms())
 
 
 func _refresh_combat_view_target() -> void:
 	if _combat_view != null:
-		_combat_view.set_target_preview(_state.selected_target)
+		_combat_view.set_target_preview(_state.encounter_target())
 
 
 func _on_duration_changed(seconds: float) -> void:
@@ -1228,7 +1437,9 @@ func _refresh_fight_button() -> void:
 		_missing_attempts_spin.editable = not _state.allocation_locked
 		_missing_attempts_spin.set_value_no_signal(_state.legendary_missing_attempts)
 	_fight_button.disabled = not _state.can_run_fight()
-	if _state.rotation.is_empty():
+	if _state.mountain_choice_pending():
+		_fight_button.tooltip_text = "Choose an offering before fighting"
+	elif _state.rotation.is_empty():
 		_fight_button.tooltip_text = "Slot at least one skill before fighting"
 	elif not _state.build_locked:
 		_fight_button.tooltip_text = "Lock your skill build to fight"
@@ -1256,12 +1467,13 @@ func _on_state_fight_finished() -> void:
 	_state.allocation_locked = true
 	_state.lock_changed.emit()
 	var stats := _state.current_player_stats()
+	var target := _state.encounter_target()
 	_combat_view.play(
 		_state.last_result,
-		_state.selected_target,
-		_state.equipped_gear(),
+		target,
+		_state.combat_presentation_gear(),
 		stats.shred_value,
-		CombatResolver.effective_enemy_slow(stats, _state.selected_target),
+		CombatResolver.effective_enemy_slow(stats, target),
 		_base_poison_damage_for_stats(stats),
 		stats.decay_value
 	)
@@ -1281,7 +1493,11 @@ func _base_poison_damage_for_stats(stats: PlayerStats) -> float:
 func _on_combat_view_finished() -> void:
 	_state.allocation_locked = false
 	_state.lock_changed.emit()
-	_log_overlay.set_result(_state.last_result, _state.selected_target, CombatResultFormatter.format_practice(_state.last_result, _state.selected_target))
+	var target := _state.encounter_target()
+	var authored := not _state.mountain_selection.is_empty()
+	var summary := CombatResultFormatter.format(_state.last_result, target) if authored else CombatResultFormatter.format_practice(_state.last_result, target)
+	_log_overlay.practice_mode = not authored
+	_log_overlay.set_result(_state.last_result, target, summary)
 	_view_log_button.disabled = false
 
 

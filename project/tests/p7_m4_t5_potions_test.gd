@@ -87,6 +87,13 @@ func absorb_text(screen) -> String:
 	return ""
 
 
+func defense_positions(screen) -> Dictionary:
+	var positions := {}
+	for chip: Control in screen._hud_effect_row.get_children():
+		positions[chip.get_meta("effect_id")] = chip.get_global_rect()
+	return positions
+
+
 func check_catalog_cues(screen) -> void:
 	var throws := ["death_potion", "poison_potion", "blood_vile", "vile_of_ichor", "shatter_bomb", "smoke_bomb", "fallen_angel"]
 	for id in POTIONS.ENTRIES:
@@ -182,15 +189,30 @@ func run() -> void:
 	await create_timer(0.28).timeout
 	await shot("smoke_throw_impact")
 	check(absorb_text(screen) == "-25", "Smoke Bomb reveals the missing Absorb icon at -25")
-	var enemy_effects: Control = screen._hud_effect_row
-	var inventory_drawer: Control = screen.shared_drawers.inventory
-	check(screen.shared_drawers.inventory.is_open and enemy_effects.get_global_rect().end.x < inventory_drawer.get_global_rect().position.x, "enemy mechanics clear the open Inventory drawer")
-	await shot("smoke_absorb_preparation")
+	var drawer_layer = screen.shared_drawers
+	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
+		await size_to(dimensions)
+		if drawer_layer.inventory.is_open: drawer_layer.toggle_inventory()
+		await settle()
+		var positions := defense_positions(screen)
+		var potion_row: HBoxContainer = screen._applied_potion_row
+		var potion_rect := potion_row.get_global_rect()
+		check(not positions.is_empty() and positions.has("absorb"), "Smoke Bomb displays Absorb in the enemy defense row")
+		check(potion_row.get_child_count() == 2 and potion_row.get_parent() == screen._effect_icons.get_parent() and potion_row.get_child(1).tooltip_text.contains("Smoke Bomb"), "applied potion icons sit beside player buffs with their effect tooltips")
+		await shot("potion_buff_area_%d" % dimensions.x)
+		drawer_layer.toggle_inventory()
+		await settle()
+		check(drawer_layer.inventory.is_open and defense_positions(screen) == positions, "enemy defense icons stay fixed under the open Inventory drawer")
+		check(potion_row.get_global_rect() == potion_rect, "opening Inventory keeps the potion icons fixed")
+		await shot("defenses_under_inventory_%d" % dimensions.x)
+	await size_to(Vector2i(1280, 720))
 	await click(screen._enemy_panel.fight_button())
 	check(screen._playback_active and absorb_text(screen) == "-25", "Absorb icon and value stay visible during playback")
+	check(screen._applied_potion_row.visible and screen._applied_potion_row.get_child_count() == 2, "applied potion icons persist during playback")
 	await shot("smoke_absorb_playback")
 	screen._skip_playback()
 	await settle()
+	check(not screen._applied_potion_row.visible, "potion icons clear after playback")
 	check(not state.last_fight_won and state.applied_fight_potions.is_empty() and state.carried_potions.is_empty(), "defeat clears used effects without refund")
 	check(not state.commit_fight_result(lost, target, spent) and state.retry_current_encounter() and state.applied_fight_potions.is_empty(), "duplicate rejected and retry has no effects")
 	if state.needs_tavern_map_choice(): state.choose_current_tavern_encounter()

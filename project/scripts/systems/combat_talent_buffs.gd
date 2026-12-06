@@ -12,10 +12,10 @@ var _touch_serial := 0
 var _touch_duration := 12000
 var _strength := 1.0
 
-func _init(player: PlayerStats, trace = null) -> void:
+func _init(player: PlayerStats, trace = null, halve_stacks: bool = false) -> void:
 	_strength = 2.0 if player.legendary_crown else 1.0
 	stats = Stats.new(player)
-	state = Effects.new(stats, trace)
+	state = Effects.new(stats, trace, halve_stacks)
 	initialization_error = state.initialization_error
 	bypass_enabled = player.bypass_enabled
 	bypass_grant = stack_grant(player.bonus_bypass_stacks, player)

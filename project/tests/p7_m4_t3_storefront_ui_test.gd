@@ -1,4 +1,5 @@
 extends "res://tests/p7_explicit_suspend_test.gd"
+const REVEAL_PREFS := preload("res://scripts/ui/shop_reveal_preferences.gd")
 
 func open_potion_sale(slot: Control, gear) -> void:
 	var event := InputEventMouseButton.new()
@@ -58,6 +59,11 @@ func run() -> void:
 		check(grid.get_child(0).tooltip_text.contains(state.POTION_CATALOG.description(state.town_potion_offers[0].id, state.town_potion_offers[0].rarity)), "potion tooltip shows catalog effect")
 		fits(town._main_panel, "potion store")
 		for card in grid.get_children(): fits(card, "potion card")
+		var potion_die: Button = town._potion_reroll
+		var shop_fee: int = state.shop_reroll_cost
+		var fee_text := potion_die.find_child("PriceLabel", true, false) as Label
+		check(fee_text.text == "%dg" % (shop_fee * 5) and potion_die.get_global_rect().end.x < town._shop_potions.get_global_rect().position.x, "potion die sits outside the potion window with the five-times fee")
+		check(gear._inventory_grid.get_child(0).get_node("SlotTypeBackground").texture == GearIcons.SLOT_EMPTY_BACKGROUND and gear._potion_belt.get_child(0).get_node("SlotTypeBackground").texture == GearIcons.SLOT_EMPTY_BACKGROUND, "empty Backpack and Potion Belt use the paper-doll slot artwork")
 		await shot("potions_curios_" + str(dimensions.x))
 		gold = state.gold
 		price = state.potion_purchase_price(state.town_potion_offers[0])
@@ -89,14 +95,35 @@ func run() -> void:
 		await settle()
 		grid = town.find_child("PotionStock", true, false)
 		check(grid.get_child(1).disabled and grid.get_child(1).tooltip_text.contains("Not enough gold"), "insufficient-gold card feedback")
+		check(town._potion_reroll.disabled and not state.town_potion_transaction("reroll", "", state.phase7.revision) and state.town_potion_offers == stock and state.gold == 0, "unaffordable reroll changes nothing")
 		await shot("potions_no_gold_" + str(dimensions.x))
 		state.gold = 1000
 		state.build_changed.emit()
 		await settle()
+		var gear_stock: Array = state.town_shop_slots.duplicate(true)
+		var relic_stock: Array = state.town_upgrade_offers.duplicate(true)
+		var reroll_revision: int = state.phase7.revision
+		REVEAL_PREFS.save_skip_animations(false)
+		await click(town._potion_reroll)
+		grid = town.find_child("PotionStock", true, false)
+		check(town._shop_reveal.active and town._potion_reroll.disabled and grid.get_child(0).disabled, "potion reveal locks rerolls and potion purchases")
+		var committed_stock: Array = state.town_potion_offers.duplicate(true)
+		await shot("potion_reroll_spinning_" + str(dimensions.x))
+		if dimensions.x == 960:
+			await click(town.find_child("PotionSkipAnimations", true, false))
+		else:
+			while town._shop_reveal.active: await process_frame
+		check(not town._shop_reveal.active and not town._potion_reroll.disabled and not grid.get_child(0).disabled and state.town_potion_offers == committed_stock, "natural reveal or Skip settles the exact committed potions")
+		await shot("potion_reroll_settled_" + str(dimensions.x))
+		REVEAL_PREFS.save_skip_animations(false)
+		check(state.gold == 1000 - shop_fee * 5 and state.potion_reroll_count == 1 and state.shop_reroll_cost == shop_fee, "potion reroll charges once at five times the Shop fee")
+		check(state.town_potion_offers.size() == 3 and not state.town_potion_offers.any(func(offer): return offer.sold) and state.town_potion_offers[0].offer_id != stock[0].offer_id and state.town_shop_slots == gear_stock and state.town_upgrade_offers == relic_stock, "reroll replaces sold potion offers and leaves gear and relic stock alone")
+		check(not state.town_potion_transaction("reroll", "", reroll_revision) and state.potion_reroll_count == 1, "stale reroll click cannot charge again")
 		grid = town.find_child("PotionStock", true, false)
 		await click(grid.get_child(1))
 		var carried: Array = state.carried_potions.duplicate(true)
-		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded" and state.carried_potions == carried, "actual traded potion survives suspension")
+		var rerolled_stock: Array = state.town_potion_offers.duplicate(true)
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded" and state.carried_potions == carried and state.potion_reroll_count == 1 and state.town_potion_offers == rerolled_stock, "traded potion and exact rerolled stock survive suspension")
 		await click(town._back)
 		check(not gear._can_sell_potion() and not town.shared_drawers.inventory.fixed_open, "leaving disables potion sales and releases drawer")
 		gold = state.gold

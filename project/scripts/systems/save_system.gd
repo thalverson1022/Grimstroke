@@ -6,8 +6,10 @@ extends RefCounted
 
 const LEGACY_SAVE_PATH := "user://save.json"
 const SAVE_PATH := "user://adventure_p7.json"
-const SAVE_VERSION := 7
-const RULESET := "grimstroke.phase7.m4"
+const SAVE_VERSION := 9
+const RULESET := "grimstroke.phase7.m6"
+const M5_SAVE_VERSION := 8
+const M5_RULESET := "grimstroke.phase7.m5"
 const TOWN_UPGRADES = preload("res://scripts/systems/town_upgrade_catalog.gd")
 const SUSPENSION := "explicit-save-and-quit-v1"
 const T3_STAT_IDS := ["cooldown_reduction", "increased_buff_duration", "crit_applies_penetration", "crit_applies_potency", "inventory_economy_stats"]
@@ -280,21 +282,37 @@ static func save_run(state) -> bool:
 ## Trusted in-process actions already own detached Resources and route graphs.
 ## Validate their mutable invariants without encoding/decoding an entire save.
 static func _memory_error(state) -> String:
-	var error := Phase7AdventureState.error(state.phase7)
+	var error := Phase7AdventureState.error(state.phase7, false, Phase7AdventureState.SCHEMA, state.adventure_seed)
 	if error != "": return error
+	var ending: Dictionary = state.phase7.c30_completion
+	if not ending.is_empty():
+		var rewards: bool = ending.stage == "rewards"
+		if state.completed_contract_count != 30 or not state.pending_contract_offers.is_empty() or state.phase7.reserved_offer_id != "":
+			return "Invalid C30 completion accounting."
+		if rewards and (state.run_phase != state.RunPhase.RESULT or not state._is_terminal_contract_victory_pending() or state.phase7.expedition.get("kind") != "contract"):
+			return "Invalid final contract rewards."
+		if not rewards and (state.run_phase != state.RunPhase.RUN_ENDED or state.has_pending_reward_choice() or not state.phase7.expedition.is_empty()):
+			return "Invalid completed Adventure summary."
 	var ownership := {"phase7": state.phase7, "run_phase": state.run_phase}
 	var equipment_slots := [GearItem.SlotType.WEAPON, GearItem.SlotType.HELM, GearItem.SlotType.ARMOR, GearItem.SlotType.TRINKET, GearItem.SlotType.CHARM, GearItem.SlotType.LEGS, GearItem.SlotType.HANDS]
 	for field in Phase7AdventureState.EQUIPMENT:
 		var item: GearItem = state.get(field)
 		if item != null and item.slot != equipment_slots[Phase7AdventureState.EQUIPMENT.find(field)]: return "Equipped item has the wrong slot."
 		ownership[field] = _gear_entry_to_data(state.get(field))
-	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+	for field in ["inventory", "shop_offers", "pending_reward_choices", "cathedral_pending_gear"]:
 		ownership[field] = _gear_list_to_data(state.get(field))
 	error = Phase7AdventureState.item_error(ownership)
 	if error != "": return error
 	if not state.is_test_mode:
-		for field in ["town_services", "relic_purchase_order", "town_shop_slots", "town_potion_offers", "carried_potions", "applied_fight_potions", "town_upgrade_offers", "shop_round_index", "shop_reroll_count", "shop_reroll_cost", "shop_reroll_used"]: ownership[field] = state.get(field)
+		for field in ["town_services", "relic_purchase_order", "town_shop_slots", "town_potion_offers", "potion_reroll_count", "carried_potions", "applied_fight_potions", "town_upgrade_offers", "shop_round_index", "shop_reroll_count", "shop_reroll_cost", "shop_reroll_used"]: ownership[field] = state.get(field)
+		for field in ["cathedral_pending_potions", "cathedral_pending_blessing", "cathedral_return_position", "cathedral_blessings", "cathedral_result", "cathedral_intro_beat"]:
+			ownership[field] = state.get(field)
 		error = _town_stock_error(ownership)
+		if error != "": return error
+	if not state.phase7.mountain.is_empty():
+		for field in ["run_outcome", "last_fight_won", "active_contract", "current_route_node", "carried_potions", "applied_fight_potions", "cathedral_pending_potions", "cathedral_blessings", "reward_result_basis"]:
+			ownership[field] = state.get(field)
+		error = Phase7AdventureState.MOUNTAIN.resources_error(ownership)
 		if error != "": return error
 	if state.gold < 0: return "Invalid Adventure wallet."
 	if state.earned_talent_points < 0 or state.earned_talent_points > BuildProgression.POINT_CAP or state.selected_trees.size() > 2: return "Invalid Adventure build budget or roles."
@@ -391,7 +409,7 @@ static func _save_run(state) -> bool:
 	# already bound to buttons, tooltips and reward callbacks.
 	for field in Phase7AdventureState.EQUIPMENT:
 		_copy_item_identity(candidate.get(field), state.get(field))
-	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+	for field in ["inventory", "shop_offers", "pending_reward_choices", "cathedral_pending_gear"]:
 		for i in state.get(field).size(): _copy_item_identity(candidate.get(field)[i], state.get(field)[i])
 	candidate.free()
 	return true
@@ -399,9 +417,13 @@ static func _save_run(state) -> bool:
 static func _copy_item_identity(source: GearItem, destination: GearItem) -> void:
 	if source == null or destination == null or destination.resource_path != "": return
 	destination.instance_id = source.instance_id
+	destination.next_affix_slot = source.next_affix_slot
+	destination.retired_affix_slots = source.retired_affix_slots.duplicate()
 	for i in source.affixes.size():
 		destination.affixes[i].slot_token = source.affixes[i].slot_token
 		destination.affixes[i].original_roll = source.affixes[i].original_roll
+		destination.affixes[i].range_id = source.affixes[i].range_id
+		destination.affixes[i].range_revision = source.affixes[i].range_revision
 
 ## Consumers construct their outcome on this detached snapshot, then submit the
 ## original revision and unique action ID. Failed commits leave live state alone.
@@ -416,7 +438,7 @@ static func detached_candidate(state):
 		candidate.ranked_build.configure(candidate.selected_trees[0] if candidate.selected_trees.size() > 0 else null, candidate.selected_trees[1] if candidate.selected_trees.size() > 1 else null, state.ranked_build.budget(), state.ranked_build.rank_map())
 	# The compact committed reward basis is the resumable result authority.
 	# CombatResult timelines are presentation objects, never candidate authority.
-	if state.last_combat_result != null:
+	if state.last_combat_result != null and state.phase7.mountain.is_empty():
 		candidate.reward_result_basis.merge({"is_valid": state.last_combat_result.is_valid,
 			"is_win": state.last_combat_result.is_win, "overkill_damage": state.last_combat_result.overkill_damage}, true)
 	candidate.last_combat_result = null
@@ -512,8 +534,13 @@ static func _data_error(data: Dictionary) -> String:
 ## The same immutable input formerly decoded and validated the build twice.
 static func _validated_data(data: Dictionary) -> Dictionary:
 	if data.has("suspension") and (typeof(data.suspension) != TYPE_STRING or data.suspension != SUSPENSION): return {"error": "Unsupported Adventure suspension marker."}
-	if typeof(data.get("save_version")) != TYPE_INT or data.save_version != SAVE_VERSION or data.get("ruleset") != RULESET: return {"error": "Unsupported Adventure envelope or ruleset."}
-	var error := Phase7AdventureState.error(data.get("phase7"))
+	if typeof(data.get("save_version")) != TYPE_INT: return {"error": "Invalid Adventure save version."}
+	var m5: bool = data.save_version == M5_SAVE_VERSION and data.get("ruleset") == M5_RULESET
+	if not m5 and (data.save_version != SAVE_VERSION or data.get("ruleset") != RULESET): return {"error": "Unsupported Adventure envelope or ruleset."}
+	var seed: Variant = data.get("adventure_seed", 1)
+	if typeof(seed) != TYPE_INT: return {"error": "Invalid Adventure seed."}
+	var schema := Phase7AdventureState.M5_SCHEMA if m5 else Phase7AdventureState.SCHEMA
+	var error := Phase7AdventureState.error(data.get("phase7"), false, schema, seed)
 	if error != "": return {"error": error}
 	error = Phase7AdventureState.item_error(data)
 	if error != "": return {"error": error}
@@ -530,9 +557,20 @@ static func _validated_data(data: Dictionary) -> Dictionary:
 		ids[id] = true
 	if data.phase7.reserved_offer_id != "" and not ids.has(data.phase7.reserved_offer_id): return {"error": "Reserved offer is not owned."}
 	if not data.phase7.expedition.is_empty() and data.phase7.expedition.kind == "contract" and (data.phase7.expedition.offer_id == "" or not ids.has(data.phase7.expedition.offer_id) or data.phase7.expedition.offer_id != data.phase7.reserved_offer_id): return {"error": "Invalid expedition offer reference."}
+	if m5:
+		var cycle := Phase7AdventureState.ROSTER.from_m5(seed, data.get("defeated_generated_boss_ids", []), offers.offers)
+		data = data.duplicate()
+		data["save_version"] = SAVE_VERSION
+		data["ruleset"] = RULESET
+		data["phase7"] = Phase7AdventureState.from_m5(data.phase7, cycle)
+	else:
+		error = Phase7AdventureState.MOUNTAIN.resources_error(data)
+		if error != "": return {"error": error}
+		if not data.phase7.c30_completion.is_empty() and (data.get("completed_contract_count") != 30 or data.get("run_phase") != 5):
+			return {"error": "Invalid completed C30 checkpoint."}
 	var decoded := _decode_build(data.build)
 	offers["notices"] = offer_notices
-	return {"error": decoded.error, "decoded": decoded, "offer_data": offers}
+	return {"error": decoded.error, "decoded": decoded, "offer_data": offers, "data": data}
 
 ## Full dry-run decoding is also required for backup rotation: an unsupported
 ## nested route cannot be discarded merely because its envelope is recognized.
@@ -540,6 +578,7 @@ static func _full_data_error(data: Dictionary) -> String:
 	var checked := _validated_data(data)
 	var error: String = checked.error
 	if error != "": return error
+	data = checked.data
 	var decoded: Dictionary = checked.decoded
 	error = _legacy_build_fields_error(data)
 	if error != "": return error
@@ -614,12 +653,9 @@ static func _load_run_result(state) -> Dictionary:
 	var data: Dictionary = parsed.data
 	if typeof(data.get("suspension")) != TYPE_STRING or data.suspension != SUSPENSION:
 		return _outcome("not-suspended", "This older autosave was preserved. Only Save & Quit Adventures can be resumed.")
-	if typeof(data.get("save_version")) != TYPE_INT:
-		return _outcome("failed", "Invalid save version.")
-	if data.save_version != SAVE_VERSION:
-		return _outcome("failed", "Unsupported Adventure save version.")
 	var checked := _validated_data(data)
 	if checked.error != "": return _outcome("failed", checked.error)
+	data = checked.data
 	if data.phase7.status != "alive" or data.get("run_phase") == state.RunPhase.RUN_ENDED:
 		return _outcome("not-suspended", "Ended Adventures cannot be resumed.")
 	var preflight_error := gear_payload_error(data, true)
@@ -766,19 +802,27 @@ static func _valid_build_shape(value: Variant) -> bool:
 			return false
 	return true
 
-static func _valid_run_shapes(data: Dictionary) -> bool:
+static func _valid_run_shapes(data: Dictionary, expected_item_schema: int = 0) -> bool:
 	if data.has("committed_reward_gold") and (typeof(data.committed_reward_gold) != TYPE_INT or data.committed_reward_gold < 0): return false
 	if data.has("introduction_pending") and typeof(data.introduction_pending) != TYPE_BOOL: return false
 	if data.has("ghit_introduction_pending") and typeof(data.ghit_introduction_pending) != TYPE_BOOL: return false
 	var blacksmith_beat: Variant = data.get("blacksmith_intro_beat", 0)
 	if typeof(blacksmith_beat) != TYPE_INT or blacksmith_beat not in [0, 1, 2, 3]: return false
+	var cathedral_beat: Variant = data.get("cathedral_intro_beat", 0)
+	if typeof(cathedral_beat) != TYPE_INT or cathedral_beat not in [0, 1, 2]: return false
 	var alchemist_beat: Variant = data.get("alchemist_intro_beat", 0)
 	if typeof(alchemist_beat) != TYPE_INT or alchemist_beat not in [0, 1, 2, 3]: return false
 	var shop_beat: Variant = data.get("shop_intro_beat", 0)
 	if typeof(shop_beat) != TYPE_INT or shop_beat not in [0, 1, 2]: return false
 	var dojo_beat: Variant = data.get("dojo_intro_beat", 0)
 	if typeof(dojo_beat) != TYPE_INT or dojo_beat not in [0, 1, 2]: return false
-	if gear_payload_error(data, true) != "": return false
+	if gear_payload_error(data, true, expected_item_schema) != "": return false
+	if data.has("backpack_positions"):
+		if typeof(data.backpack_positions) != TYPE_ARRAY or typeof(data.get("inventory")) != TYPE_ARRAY or data.backpack_positions.size() != data.inventory.size(): return false
+		var occupied := {}
+		for position in data.backpack_positions:
+			if typeof(position) != TYPE_INT or position < 0 or occupied.has(position): return false
+			occupied[position] = true
 	if data.has("mysterious_coin_unlocked") and typeof(data.mysterious_coin_unlocked) != TYPE_BOOL:
 		return false
 	if data.get("run_phase", 0) not in [0, 1, 2, 3, 4, 5] or data.get("run_outcome", 0) not in [0, 1, 2, 3, 4, 5, 6]:
@@ -790,14 +834,14 @@ static func _valid_run_shapes(data: Dictionary) -> bool:
 	# resource path. Canonical fixed-resource lookup must not skip shape checks.
 	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
 		for entry in data.get(field, []):
-			if typeof(entry) == TYPE_DICTIONARY and _gear_shape_error(entry) != "":
+			if typeof(entry) == TYPE_DICTIONARY and _gear_shape_error(entry, expected_item_schema) != "":
 				return false
 	for field in ["equipped_weapon", "equipped_helm", "equipped_armor", "equipped_trinket", "equipped_charm", "equipped_legs", "equipped_hands"]:
 		if not data.has(field): return false
 		var entry: Variant = data.get(field)
 		if entry != null and typeof(entry) != TYPE_DICTIONARY: return false
 		if typeof(entry) == TYPE_DICTIONARY:
-			if _gear_shape_error(entry) != "": return false
+			if _gear_shape_error(entry, expected_item_schema) != "": return false
 			var item := _gear_from_entry(entry)
 			if item == null or not _is_valid_slot(item.slot): return false
 			var expected: int = {"equipped_weapon": 0, "equipped_trinket": 1, "equipped_charm": 2, "equipped_helm": 3, "equipped_armor": 4, "equipped_legs": 5, "equipped_hands": 6}[field]
@@ -856,6 +900,8 @@ static func _valid_run_shapes(data: Dictionary) -> bool:
 			return false
 		for field in ["potion_midas", "potion_gambler", "bonus_gear_remaining"]:
 			if typeof(basis.get(field, 0)) != TYPE_INT or int(basis.get(field, 0)) not in range(4): return false
+		var cathedral_gold: Variant = basis.get("cathedral_gold", 0)
+		if typeof(cathedral_gold) != TYPE_INT or cathedral_gold < 0 or (cathedral_gold > 0 and (not basis.is_win or cathedral_gold > data.phase7.next_action)): return false
 		var reward_potion_count := int(basis.get("potion_midas", 0)) + int(basis.get("potion_gambler", 0))
 		if reward_potion_count > 3 or (reward_potion_count > 0 and not basis.is_win): return false
 		if int(basis.get("bonus_gear_remaining", 0)) > mini(int(basis.get("potion_gambler", 0)), data.pending_reward_choices.size()):
@@ -869,8 +915,10 @@ static func _serialize(state) -> Dictionary:
 	data["build"] = BuildSaveCodec.encode(state, registry())
 	data["ruleset"] = RULESET
 	data["phase7"] = state.phase7.duplicate(true)
+	if not state.phase7.mountain.is_empty(): data.erase("reward_result_basis")
 	data["town_shop_slots"] = state.town_shop_slots.duplicate(true)
 	data["town_potion_offers"] = state.town_potion_offers.duplicate(true)
+	data["potion_reroll_count"] = state.potion_reroll_count
 	data["carried_potions"] = state.carried_potions.duplicate(true)
 	data["relic_purchase_order"] = state.relic_purchase_order.duplicate()
 	data["applied_fight_potions"] = state.applied_fight_potions.duplicate(true)
@@ -889,6 +937,13 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"ghit_introduction_pending": state.ghit_introduction_pending,
 		"dojo_intro_beat": state.dojo_intro_beat,
 		"blacksmith_intro_beat": state.blacksmith_intro_beat,
+		"cathedral_intro_beat": state.cathedral_intro_beat,
+		"cathedral_pending_gear": _gear_list_to_data(state.cathedral_pending_gear),
+		"cathedral_pending_potions": state.cathedral_pending_potions.duplicate(true),
+		"cathedral_pending_blessing": state.cathedral_pending_blessing.duplicate(true),
+		"cathedral_return_position": state.cathedral_return_position,
+		"cathedral_blessings": state.cathedral_blessings.duplicate(),
+		"cathedral_result": state.cathedral_result,
 		"alchemist_intro_beat": state.alchemist_intro_beat,
 		"shop_intro_beat": state.shop_intro_beat,
 		"mysterious_coin_unlocked": state.mysterious_coin_unlocked,
@@ -901,6 +956,7 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"earned_talent_points": state.earned_talent_points,
 		"committed_reward_gold": state.committed_reward_gold,
 		"inventory": _gear_list_to_data(state.inventory),
+		"backpack_positions": state.backpack_positions(),
 		"claimed_reward_encounter_indices": state.claimed_reward_encounter_indices.duplicate(),
 		"shop_unlocked": state.shop_unlocked,
 		"shop_round_pending": state.shop_round_pending,
@@ -951,6 +1007,7 @@ static func _serialize_run_fields(state) -> Dictionary:
 			"overkill_damage": state.last_combat_result.overkill_damage if state.last_combat_result != null else float(state.reward_result_basis.get("overkill_damage", 0.0)),
 			"potion_midas": int(state.reward_result_basis.get("potion_midas", 0)),
 			"potion_gambler": int(state.reward_result_basis.get("potion_gambler", 0)),
+			"cathedral_gold": int(state.reward_result_basis.get("cathedral_gold", 0)),
 			"bonus_gear_remaining": int(state.reward_result_basis.get("bonus_gear_remaining", 0))},
 		"tavern_map_choice_made": state.tavern_map_choice_made,
 		# build_locked is intentionally not persisted -- any load should
@@ -1021,12 +1078,22 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.ghit_introduction_pending = data.get("ghit_introduction_pending", false)
 	state.dojo_intro_beat = data.get("dojo_intro_beat", 0)
 	state.blacksmith_intro_beat = data.get("blacksmith_intro_beat", 0)
+	state.cathedral_intro_beat = data.get("cathedral_intro_beat", 0)
+	state.cathedral_pending_gear = _gear_list_from_save_data(data.get("cathedral_pending_gear", []), "cathedral_pending_gear")
+	state.cathedral_pending_potions = data.get("cathedral_pending_potions", []).duplicate(true)
+	state.cathedral_pending_blessing = data.get("cathedral_pending_blessing", {}).duplicate(true)
+	state.cathedral_return_position = data.get("cathedral_return_position", -1)
+	state.cathedral_blessings = preload("res://scripts/systems/cathedral_service.gd").normalize_blessings(data.get("cathedral_blessings", []))
+	state.cathedral_result = data.get("cathedral_result", "")
 	state.alchemist_intro_beat = data.get("alchemist_intro_beat", 0)
 	state.shop_intro_beat = data.get("shop_intro_beat", 0)
 	state.phase7 = data.phase7.duplicate(true)
+	if state.phase7.status == "alive":
+		var recorded_lives: int = data.get("cathedral_blessings", []).count("life")
+		state.phase7.lives = mini(state.phase7.max_lives, state.phase7.lives + recorded_lives)
 	if state.phase7.schema == Phase7AdventureState.PRE_RESPEC_SCHEMA:
-		state.phase7.schema = Phase7AdventureState.SCHEMA
 		state.phase7.paid_respec_count = 0
+		state.phase7 = Phase7AdventureState.from_m5(state.phase7, {})
 	state.selected_class = resolved_class
 	state.selected_trees = resolved_trees
 	state.selected_talents = resolved_talents
@@ -1048,10 +1115,17 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.shop_offers = _gear_list_from_save_data(data.get("shop_offers", []), "shop_offers")
 	state.town_shop_slots = data.get("town_shop_slots", []).duplicate(true)
 	state.town_potion_offers = data.get("town_potion_offers", []).duplicate(true)
+	state.potion_reroll_count = data.get("potion_reroll_count", 0)
 	state.carried_potions = data.get("carried_potions", []).duplicate(true)
 	# Legacy selections did not spend their carried copies. Leave those copies in the belt.
 	state.applied_fight_potions = data.get("applied_fight_potions", []).duplicate(true)
 	state.town_services = data.town_services.duplicate(true)
+	if data.has("backpack_positions"):
+		var positions: Array = data.backpack_positions
+		if positions.size() != state.inventory.size(): return false
+		for index in positions.size():
+			if positions[index] >= state.backpack_capacity() or state.inventory[index] == null: return false
+			state.inventory[index].backpack_position = positions[index]
 	state.town_upgrade_offers = data.town_upgrade_offers.duplicate(true)
 	state.relic_purchase_order = data.get("relic_purchase_order", TOWN_UPGRADES.legacy_order(state.town_services)).duplicate()
 	if not data.has("relic_purchase_order"): TOWN_UPGRADES.retire_potion_offer(state.town_upgrade_offers, state.town_services)
@@ -1109,7 +1183,7 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	return true
 
 
-static func _gear_entry_to_data(item: GearItem) -> Variant:
+static func _gear_entry_to_data(item: GearItem, item_schema: int = 2) -> Variant:
 	if item == null:
 		return null
 	var affixes := []
@@ -1129,15 +1203,19 @@ static func _gear_entry_to_data(item: GearItem) -> Variant:
 			"is_drawback": modifier.is_drawback,
 			"display_label": modifier.display_label,
 		})
+	var history := {"selected_slot": item.selected_affix_slot, "reroll_count": item.successful_rerolls, "forged_slot": item.forged_affix_slot, "forge_locked": item.forge_locked}
+	if item_schema == 2:
+		history["next_slot"] = item.next_affix_slot
+		history["retired_slots"] = item.retired_affix_slots.duplicate()
 	return {
-		"item_schema": 1,
+		"item_schema": item_schema,
 		"instance_id": item.instance_id,
 		"definition_revision": item.definition_revision,
 		"definition_path": _source_path(item),
 		"legendary_effect_id": item.legendary_effect_id,
 		"physical_damage_per_gold": item.physical_damage_per_gold,
 		"min_cast_time_proc_chance": item.min_cast_time_proc_chance,
-		"item_history": {"selected_slot": item.selected_affix_slot, "reroll_count": item.successful_rerolls, "forged_slot": item.forged_affix_slot, "forge_locked": item.forge_locked},
+		"item_history": history,
 		"id": item.id,
 		"display_name": item.display_name,
 		"slot": item.slot,
@@ -1158,26 +1236,26 @@ static func _gear_entry_to_data(item: GearItem) -> Variant:
 	}
 
 
-static func _gear_list_to_data(items: Array[GearItem]) -> Array:
+static func _gear_list_to_data(items: Array[GearItem], item_schema: int = 2) -> Array:
 	var out := []
 	for item in items:
-		out.append(_gear_entry_to_data(item))
+		out.append(_gear_entry_to_data(item, item_schema))
 	return out
 
 
 ## Envelope validation happens before decoding a detached candidate. Generation
 ## eligibility is deliberately not a load filter: old rolls keep their values.
-static func gear_payload_error(payload: Variant, new_envelope: bool) -> String:
+static func gear_payload_error(payload: Variant, new_envelope: bool, expected_item_schema: int = 0) -> String:
 	if typeof(payload) == TYPE_ARRAY:
 		for value in payload:
-			var error := gear_payload_error(value, new_envelope)
+			var error := gear_payload_error(value, new_envelope, expected_item_schema)
 			if error != "":
 				return error
 	elif typeof(payload) == TYPE_DICTIONARY:
 		if payload.has("resource_path") and typeof(payload.resource_path) != TYPE_STRING:
 			return "Invalid saved resource path."
 		if payload.has("affixes") or payload.has("source_kind") or payload.has("slot") or payload.has("tier"):
-			var shape_error := _gear_shape_error(payload)
+			var shape_error := _gear_shape_error(payload, expected_item_schema)
 			if shape_error != "":
 				return shape_error
 		if payload.has("affixes"):
@@ -1228,7 +1306,7 @@ static func gear_payload_error(payload: Variant, new_envelope: bool) -> String:
 		for key in payload:
 			if key == "affixes":
 				continue
-			var error := gear_payload_error(payload[key], new_envelope)
+			var error := gear_payload_error(payload[key], new_envelope, expected_item_schema)
 			if error != "":
 				return error
 	return ""
@@ -1236,17 +1314,21 @@ static func gear_payload_error(payload: Variant, new_envelope: bool) -> String:
 
 ## Preserve old enum/drop policies, but never coerce malformed JSON into a slot
 ## or pass a container to an int/float/String constructor in the gear decoder.
-static func _gear_shape_error(entry: Dictionary) -> String:
+static func _gear_shape_error(entry: Dictionary, expected_item_schema: int = 0) -> String:
 	for field in ["instance_id", "definition_path", "legendary_effect_id"]:
 		if entry.has(field) and typeof(entry[field]) != TYPE_STRING: return "Invalid saved gear identity."
-	for field in ["item_schema", "definition_revision"]:
-		if entry.has(field) and (typeof(entry[field]) != TYPE_INT or entry[field] != 1): return "Unsupported item schema."
+	if entry.has("item_schema") and (typeof(entry.item_schema) != TYPE_INT or entry.item_schema not in ([expected_item_schema] if expected_item_schema > 0 else [1, 2])): return "Unsupported item schema."
+	if entry.has("definition_revision") and (typeof(entry.definition_revision) != TYPE_INT or entry.definition_revision != 1): return "Unsupported item definition."
 	for field in ["physical_damage_per_gold", "min_cast_time_proc_chance"]:
 		if entry.has(field) and (typeof(entry[field]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(entry[field]))): return "Invalid saved item magnitude."
 	if entry.has("item_history"):
 		if typeof(entry.item_history) != TYPE_DICTIONARY: return "Invalid item history."
 		var history: Dictionary = entry.item_history
 		if typeof(history.get("selected_slot")) != TYPE_STRING or typeof(history.get("reroll_count")) != TYPE_INT or typeof(history.get("forged_slot")) != TYPE_STRING or typeof(history.get("forge_locked")) != TYPE_BOOL: return "Invalid item history."
+		if entry.get("item_schema") == 2:
+			if typeof(history.get("next_slot")) != TYPE_INT or typeof(history.get("retired_slots")) != TYPE_ARRAY: return "Invalid affix identity history."
+			for token in history.retired_slots:
+				if typeof(token) != TYPE_STRING: return "Invalid retired affix identity."
 	for field in ["id", "display_name", "item_family", "source_context", "deterministic_key"]:
 		if entry.has(field) and typeof(entry[field]) != TYPE_STRING:
 			return "Invalid saved gear text: " + field
@@ -1288,6 +1370,9 @@ static func _gear_from_entry(entry) -> GearItem:
 	item.successful_rerolls = history.get("reroll_count", 0)
 	item.forged_affix_slot = history.get("forged_slot", "")
 	item.forge_locked = history.get("forge_locked", false)
+	if entry.get("item_schema") == 2:
+		item.next_affix_slot = history.get("next_slot", 0)
+		item.retired_affix_slots = _string_array(history.get("retired_slots", []))
 	item.id = str(entry.get("id", ""))
 	item.display_name = str(entry.get("display_name", ""))
 	item.slot = int(entry.get("slot", GearItem.SlotType.WEAPON))
@@ -2163,7 +2248,11 @@ static func _town_stock_error(data: Dictionary) -> String:
 	if data.shop_reroll_cost != TOWN_UPGRADES.reroll_price(services, data.shop_reroll_count): return "Invalid next reroll fee."
 	var run_id: String = data.phase7.run_id
 	var cycle: int = data.shop_round_index
-	error = preload("res://scripts/systems/potion_catalog.gd").stock_error(data.get("town_potion_offers"), run_id, cycle, TOWN_UPGRADES.potion_count(services) if services.initialized else 0)
+	var potion_rerolls: Variant = data.get("potion_reroll_count", 0)
+	if typeof(potion_rerolls) != TYPE_INT or potion_rerolls < 0 or potion_rerolls > 2147483647 or (not services.initialized and potion_rerolls != 0):
+		return "Invalid potion reroll counter."
+	error = preload("res://scripts/systems/potion_catalog.gd").stock_error(data.get("town_potion_offers"), run_id, cycle,
+		TOWN_UPGRADES.potion_count(services) if services.initialized else 0, potion_rerolls)
 	if error != "": return error
 	error = TOWN_UPGRADES.stock_error(data.get("town_upgrade_offers"), run_id, cycle, services, not data.has("relic_purchase_order"))
 	if error != "": return error
@@ -2173,7 +2262,7 @@ static func _town_stock_error(data: Dictionary) -> String:
 	var gear_ids := {}
 	for field in Phase7AdventureState.EQUIPMENT:
 		if data.get(field) != null: gear_ids[data[field].instance_id] = true
-	for field in ["inventory", "shop_offers", "pending_reward_choices"]:
+	for field in ["inventory", "shop_offers", "pending_reward_choices", "cathedral_pending_gear"]:
 		for item in data.get(field, []): gear_ids[item.instance_id] = true
 	# Legacy snapshots can omit both lists. Used copies are distinct from the
 	# carried belt and only exist within an entered, unresolved encounter.
@@ -2182,7 +2271,27 @@ static func _town_stock_error(data: Dictionary) -> String:
 	if typeof(carried) != TYPE_ARRAY or typeof(applied) != TYPE_ARRAY: return "Invalid potion records."
 	if not applied.is_empty() and (data.get("run_phase", 0) != 0 or data.phase7.status != "alive" or data.phase7.expedition.get("entered_encounter", "") == ""):
 		return "Applied potions require an entered encounter."
-	error = preload("res://scripts/systems/potion_catalog.gd").owned_error(carried + applied, data.phase7, TOWN_UPGRADES.potion_capacity(services), gear_ids)
+	var pending: Variant = data.get("cathedral_pending_potions", [])
+	if typeof(pending) != TYPE_ARRAY or pending.size() > 2: return "Invalid Cathedral potion rewards."
+	var pending_gear: Array = data.get("cathedral_pending_gear", [])
+	var blessing: Variant = data.get("cathedral_pending_blessing", {})
+	if typeof(blessing) != TYPE_DICTIONARY: return "Invalid pending blessing."
+	var position: Variant = data.get("cathedral_return_position", -1)
+	if typeof(position) != TYPE_INT or position < -2 or position >= TOWN_UPGRADES.backpack_capacity(services) or (position != -1 and pending_gear.size() != 1):
+		return "Invalid Cathedral return location."
+	var pending_kinds := int(not pending.is_empty()) + int(not pending_gear.is_empty()) + int(not blessing.is_empty())
+	if pending_kinds > 1: return "Cathedral rewards must come from one ritual."
+	if pending_kinds > 0 and (data.phase7.location != "town" or data.phase7.status != "alive" or data.get("cathedral_intro_beat", 0) != 2):
+		return "Pending Cathedral rewards require an open altar in town."
+	var result: Variant = data.get("cathedral_result", "")
+	if typeof(result) != TYPE_STRING or result.length() > 512: return "Invalid Cathedral result."
+	var blessings: Variant = data.get("cathedral_blessings", [])
+	if typeof(blessings) != TYPE_ARRAY: return "Invalid Cathedral blessings."
+	error = preload("res://scripts/systems/cathedral_service.gd").blessing_error(blessings + ([blessing] if not blessing.is_empty() else []))
+	if error != "": return error
+	var capacity := TOWN_UPGRADES.potion_capacity(services)
+	if carried.size() + applied.size() > capacity: return "Invalid Potion Belt capacity."
+	error = preload("res://scripts/systems/potion_catalog.gd").owned_error(carried + applied + pending, data.phase7, capacity + pending.size(), gear_ids)
 	if error != "": return error
 	return _town_shop_slots_error(data)
 
