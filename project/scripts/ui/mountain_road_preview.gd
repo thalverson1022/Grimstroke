@@ -91,6 +91,7 @@ func _ready() -> void:
 				button.release_focus.call_deferred())
 		button.pressed.connect(_select.bind(id))
 		graph.add_child(button)
+		preload("res://scripts/ui/focus_tooltip.gd").bind(button, button.tooltip_builder)
 		node_buttons[id] = button
 		var label := _label(graph, "Location" + id.to_pascal_case(), 32)
 		label.add_theme_font_override("font", label_font)

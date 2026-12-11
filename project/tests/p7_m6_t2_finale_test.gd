@@ -96,7 +96,8 @@ func run() -> void:
 	var third: String = checkpoint(state).locked_offers[0]
 	check(third not in ["frozen_vial", "frosted_mirror"] and state.choose_mountain_offering(third), "third choice excludes previously selected effects")
 	roundtrip_mountain(state, "third-round choice")
-	check(settle_mountain(state, mountain_result(), won_signature) and state.advance_mountain_round(), "final round settles conquest foundation")
+	check(settle_mountain(state, mountain_result(), won_signature)
+		and state.claim_peak_reward(state.peak_reward_choices()[0]) and state.advance_mountain_round(), "final round settles conquest foundation and its reward")
 	check(state.phase7.mountain.is_empty() and not state.phase7.first_conquest.is_empty() and state.phase7.first_conquest.offerings.size() == 3, "conquest clears ascent and captures chosen effects")
 	check(state.run_encounter_history.size() == 9 and state.highest_run_dps == 100, "conquest retains eight successful rounds and one failed attempt in history")
 	check(snapshot_equal(item_payload, SaveSystem._gear_entry_to_data(state.inventory[0])), "conquest leaves original Mirror item intact")

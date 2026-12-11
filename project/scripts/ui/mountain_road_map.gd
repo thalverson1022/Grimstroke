@@ -100,7 +100,7 @@ func show_route(snapshot: Dictionary, enterable: Array, preview: bool = false, d
 	_preview = preview
 	var active: String = snapshot.get("active_encounter", "")
 	var cleared: Array = snapshot.get("cleared_nodes", [])
-	var next := ROUTE.reachable(cleared)
+	var next := ROUTE.reachable(cleared, snapshot.get("summit_playtest", false))
 	var future := next.duplicate()
 	var index := 0
 	while index < future.size():

@@ -10,26 +10,24 @@ func run() -> void:
 	await screen_settled(game)
 	var state = root.get_node("BuildState")
 	await prepare_town(game, false, false)
-	check(state.earned_talent_points == 45, "new Adventure earns maximum talent budget")
-	var expected := {0: "gear.legendary.mithril_karambit", 1: "gear.legendary.wingjammer", 2: "gear.legendary.signet_of_the_old_kings", 3: "gear.legendary.helm_of_the_samurai", 4: "gear.legendary.cloak_of_speed", 5: "gear.road_playtest_pants"}
-	for slot in expected:
-		check(state.equipped_item_for_slot(slot).id == expected[slot], "requested item equipped in slot %d" % slot)
-	var values := {"percent_physical_damage": 0.4, "crit_damage": 1.5, "increased_magic_find": 0.6, "chance_for_retrigger": 0.12, "immune_to_interrupt": 1.0}
-	for affix in state.equipped_legs.affixes:
-		check(values.has(affix.stat_id) and is_equal_approx(affix.value, values.get(affix.stat_id, -1.0)), "maximum Unique pants affix " + affix.stat_id)
-	check(state.equipped_legs.affixes.size() == 5, "exactly five pants affixes")
-	check(SaveSystem.suspend_run(state), "loadout suspends: " + SaveSystem.last_error)
+	check_standard_start(state, "new")
+	check(state.add_inventory_item(preload("res://data/gear/mithril_karambit.tres")), "simulate owned gear in a pre-existing Adventure")
+	state.gold = 37
+	check(SaveSystem.suspend_run(state), "suspend the existing Adventure: " + SaveSystem.last_error)
 	state.reset()
 	game._on_continue_pressed()
 	await screen_settled(game)
-	check(state.earned_talent_points == 45 and state.equipped_legs != null, "Resume restores points and pants")
-	for slot in expected:
-		check(state.equipped_item_for_slot(slot) != null and state.equipped_item_for_slot(slot).id == expected[slot], "Resume preserves gear slot %d" % slot)
-	state.equipped_legs = null
+	check(state.gold == 37 and state.inventory.size() == 1 and state.inventory[0].id == "gear.legendary.mithril_karambit",
+		"Resume retains existing gold and items")
+	state.run_phase = state.RunPhase.RUN_ENDED
+	game._on_adventure_restart_pressed()
+	await screen_settled(game)
+	var content := BuildContentRegistry.adventure()
+	state.set_class(content.classes["class.rogue"])
+	state.select_tree(content.trees["tree.bladedancer"])
 	game._on_subclass_select_advanced()
-	check(state.equipped_legs == null, "town revisit does not regrant loadout")
-	state.reset()
-	check(state.earned_talent_points == 0 and state.equipped_legs == null, "ordinary reset unaffected")
+	await screen_settled(game)
+	check_standard_start(state, "restarted")
 	game._on_contract_test_pressed(123, 6)
 	await screen_settled(game)
 	check(state.earned_talent_points == 6 and state.equipped_legs == null, "contract Test Mode keeps its own preset")
@@ -37,3 +35,9 @@ func run() -> void:
 	await process_frame
 	print("Road loadout: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)
+
+
+func check_standard_start(state, kind: String) -> void:
+	check(state.gold == 0 and state.earned_talent_points == 0, kind + " Adventure starts at zero gold and earned points")
+	check(state.equipped_gear().size() == 1 and state.equipped_weapon != null and state.equipped_weapon.id == "gear.crude_dagger"
+		and state.inventory.is_empty(), kind + " Adventure starts with only the class weapon")

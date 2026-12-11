@@ -359,7 +359,7 @@ func _refresh_inventory() -> void:
 				_style_box_button(slot, gear)
 		slot.set_meta("backpack_position", index)
 		if gear == null:
-			slot.tooltip_text = "Reserved for a town service." if owned != null else "Empty inventory slot"
+			slot.tooltip_text = "Item staged in another slot." if owned != null else "Empty inventory slot"
 		desired.append(slot)
 	if town_layout and not BuildState.is_test_mode:
 		for index in range(BuildState.backpack_capacity(), 6):
@@ -493,7 +493,7 @@ func _can_drop_on_equipment(data: Dictionary, gear_slot: GearItem.SlotType) -> b
 	var gear: GearItem = data.gear
 	if _editing_locked() or gear.slot != gear_slot: return false
 	var equipped := BuildState.equipped_item_for_slot(gear_slot)
-	if data.origin == &"forge":
+	if data.origin in [&"forge", &"mirror"]:
 		return gear.instance_id == _service_item_id and (equipped == gear or (equipped == null and BuildState.has_inventory_item(gear)))
 	if equipped != null and _visible_gear(equipped) == null: return false
 	return data.origin == &"backpack" and BuildState.has_inventory_item(gear)
@@ -511,7 +511,7 @@ func _can_drop_on_backpack(data: Dictionary, slot: Button) -> bool:
 	if position < 0 or position >= BuildState.backpack_capacity(): return false
 	var gear: GearItem = data.gear
 	var destination: GearItem = BuildState.backpack_item_at(position)
-	if data.origin == &"forge":
+	if data.origin in [&"forge", &"mirror"]:
 		if gear.instance_id != _service_item_id: return false
 		if destination == gear: return true
 		return destination == null and (BuildState.can_move_backpack_item(gear, position) or BuildState.equipped_item_for_slot(gear.slot) == gear)
@@ -528,7 +528,7 @@ func _drop_on_backpack(data: Dictionary, slot: Button) -> void:
 	match data.origin:
 		&"backpack": BuildState.move_backpack_item(gear, position)
 		&"equipment": BuildState.unequip(gear.slot, position)
-		&"forge":
+		&"forge", &"mirror":
 			if BuildState.backpack_item_at(position) == gear: return
 			if BuildState.has_inventory_item(gear):
 				BuildState.move_backpack_item(gear, position)

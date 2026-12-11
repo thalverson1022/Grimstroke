@@ -1411,7 +1411,7 @@ func _refresh_combat_view_fight_window() -> void:
 
 func _refresh_combat_view_target() -> void:
 	if _combat_view != null:
-		_combat_view.set_target_preview(_state.encounter_target())
+		_combat_view.set_target_preview(_state.encounter_target(), int(_state.mountain_entry.get("round", 0)))
 
 
 func _on_duration_changed(seconds: float) -> void:

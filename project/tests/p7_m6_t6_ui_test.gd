@@ -68,6 +68,11 @@ func check_finale(game, state, width: int) -> void:
 	game._show_combat_screen()
 	await screen_settled(game)
 	var combat = game._current_screen
+	var crown_tip: String = combat._finale_offering_tooltip("frozen_crown", {}, {"crown": 7})
+	var vial_tip: String = combat._finale_offering_tooltip("frozen_vial", {}, {"vial_physical": 5, "vial_elemental": 8})
+	check(crown_tip.ends_with("+7 Block\n+7 Absorb") and vial_tip.ends_with("0.5% physical damage reduction\n0.8% elemental damage reduction"),
+		"active Crown and Vial tooltips report the exact current values")
+	combat.instant_playback = true
 	await pointer(combat._mountain_map.node_buttons["finale"])
 	await pointer(combat._mountain_map.entry_button)
 	var offer = combat._finale_panel
@@ -75,25 +80,28 @@ func check_finale(game, state, width: int) -> void:
 	if failed:
 		return
 	await pointer(offer.offer_buttons[Mirror])
-	for index in range(1, offer.mirror_selector.item_count):
-		if offer.mirror_selector.get_item_metadata(index) == exact_id:
-			offer.mirror_selector.select(index)
-			offer.mirror_selector.item_selected.emit(index)
-			break
-	check(offer._mirror_preview.text.contains("Unavailable skills · Exsanguinate"), "Mirror previews the lost skill before commitment")
-	check(not offer.confirm_button.disabled and offer.find_child("FinalePrototypeNote") == null, "functional Mirror can be committed")
+	await pointer(game._drawer_layer.inventory_button)
+	await drag_offering_gear(game._drawer_layer.gear_panel._weapon_slot, offer.mirror_slot)
+	await pointer(game._drawer_layer.inventory_button)
+	var item_tooltip: Control = offer.mirror_slot._make_custom_tooltip(offer.mirror_slot.tooltip_text)
+	check(item_tooltip.find_children("*", "Label", true, false).any(func(label: Label) -> bool:
+		return label.text.contains("Unavailable skills · Exsanguinate")), "Mirror previews the lost skill on the staged item's hover")
+	item_tooltip.free()
+	check(not offer.offer_buttons[Mirror].disabled and not offer.confirm_button.visible, "the staged Mirror applies from its tile")
 	await shot("t6_mirror_preview_%d" % width)
-	await pointer(offer.confirm_button)
+	await pointer(offer.offer_buttons[Mirror])
 	var round_panel = combat._mountain_round_panel
-	var mirror_row = round_panel._offering_rows[Mirror]
-	check(mirror_row.text.contains(weapon.display_name) and mirror_row.tooltip_text.contains("Legendary"), "active Mirror shows the exact item and its rule")
-	var tooltip = mirror_row._make_custom_tooltip(mirror_row.tooltip_text)
+	var mirror_chip: Control
+	for chip: Control in combat._hud_effect_row.get_children():
+		if chip.get_meta("effect_id", "") == Mirror: mirror_chip = chip
+	check(mirror_chip != null and mirror_chip.tooltip_text.contains(weapon.display_name)
+		and mirror_chip.tooltip_text.contains("Legendary"), "the active Mirror icon shows the exact item and its rule")
+	if failed: return
+	var tooltip = mirror_chip._make_custom_tooltip(mirror_chip.tooltip_text)
 	check(tooltip is PanelContainer and tooltip.get_child_count() > 0, "active offering builds the standard rich tooltip")
 	tooltip.free()
-	fits(round_panel, "prepared offering panel")
+	fits(mirror_chip, "prepared Mirror icon")
 	await shot("t6_mirror_prepared_%d" % width)
-	if DisplayServer.get_name() != "headless":
-		await check_offering_hover(mirror_row, width)
 	await fight(combat, state, true)
 	await pointer(combat._continue_button)
 	await take_offering(combat, Kiss)
@@ -137,6 +145,13 @@ func check_finale(game, state, width: int) -> void:
 			healed_seen = true
 			break
 	check(healed_seen, "live Kiss playback indicates regeneration between damage events")
+	var heal_popup: Label
+	for frame in 500:
+		presenter.advance(0.01)
+		heal_popup = combat._popup_layer.get_node_or_null("EnemyHealPopup") as Label
+		if heal_popup != null: break
+	check(heal_popup != null and heal_popup.text.begins_with("+")
+		and heal_popup.get_theme_color("font_color") != UIColors.TEXT_POISON, "healing shows an amount in a separate green combat popup")
 	await shot("t6_kiss_regeneration_%d" % width)
 	var metrics: Dictionary = state.phase7.result.metrics
 	check(float(metrics.get("enemy_healing", 0.0)) > 0.0, "actual regeneration persists in the result")
@@ -167,9 +182,14 @@ func check_finale(game, state, width: int) -> void:
 		check(before.legendary_added_ias > 0.0 and not stats._stats_label.text.contains("Attack Speed: 0%\n"),
 			"Signet contributes visible attack speed before Berries")
 	await take_offering(combat, last_offering)
+	if DisplayServer.get_name() != "headless":
+		var active_mirror: Control
+		for chip: Control in combat._hud_effect_row.get_children():
+			if chip.get_meta("effect_id", "") == Mirror: active_mirror = chip
+		if active_mirror != null: await check_offering_hover(active_mirror, width)
 	check(combat._mountain_round_panel.has_offering(last_offering), "third choice appears alongside both earlier choices")
 	if last_offering == Berries:
-		check(stats._stats_label.text.contains("Attack Speed: 0%\n"), "prepared sheet shows zero attack speed with Berries and Signet")
+		check(stats._stats_label.text.contains("[color=#f28e86][s]Attack Speed: 0%[/s][/color]"), "Berries show zero attack speed in red strikethrough")
 		var after: PlayerStats = stats._display_stats()
 		check(after.legendary_added_ias == 0.0 and after.legendary_added_physical == signet_physical and signet_physical > 0.0
 			and stats._stats_label.text.contains("Crit Chance: 0%\n"), "Berries preserve Signet's physical bonus and crit denial on the sheet")
@@ -178,7 +198,10 @@ func check_finale(game, state, width: int) -> void:
 		var effective_cap := ceili(float(normal_cap) / 2.0)
 		check(stats._stats_label.text.contains("Poison Stack Cap: %d[" % effective_cap), "prepared sheet shows Poem's effective rounded cap")
 		check(combat._status_chip_tooltip(GameIcons.icon_for("status.poison")).contains("%d maximum stacks" % effective_cap), "Poem cap agrees with Poison hover readout")
-	fits(combat._mountain_round_panel, "three active offerings")
+	check(not combat._mountain_round_panel.visible, "the fire Dragon keeps its round panel hidden")
+	for chip: Control in combat._hud_effect_row.get_children():
+		if chip.get_meta("effect_id", "") in [Mirror, Kiss, last_offering]:
+			fits(chip, "the %s offering icon" % chip.get_meta("effect_id"))
 	await shot("t6_accumulated_%d" % width)
 
 
@@ -188,7 +211,6 @@ func take_offering(combat, id: String) -> void:
 	if not offer.offer_buttons.has(id):
 		return
 	await pointer(offer.offer_buttons[id])
-	await pointer(offer.confirm_button)
 
 
 func check_offering_hover(row: Control, width: int) -> void:
@@ -220,8 +242,8 @@ func check_healing_log(combat, width: int) -> void:
 
 
 func find_offering_tooltip(node: Node) -> Control:
-	if node.name == "FinaleOfferingTooltip":
-		return node as Control
+	if node.name == "TooltipHeading" and node is Label and node.text == "Gaze into the Frosted Mirror" and node.is_visible_in_tree():
+		return node
 	for child in node.get_children(true):
 		var found := find_offering_tooltip(child)
 		if found != null:

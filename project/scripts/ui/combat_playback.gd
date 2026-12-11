@@ -171,6 +171,12 @@ func skip() -> void:
 	_finish()
 
 
+## Hand off to the Dragon cinematic without the speed-dependent combat tail.
+func end_at_last_event() -> void:
+	if not _events.is_empty():
+		_presentation_end_ms = _events[-1].presentation_ms
+
+
 func elapsed_ms() -> float:
 	return _elapsed_ms
 

@@ -1,8 +1,8 @@
 # Phase 7 Milestone Tracker
 
-Updated: 2026-12-04.
+Updated: 2026-12-10.
 
-**Phase status: M1 through M5 complete. Five of eight milestones are complete. M6-T1 through T9 are complete. M6-T10 mountain and ending presentation is next. Full M6 acceptance remains pending.**
+**Phase status: M1 through M6 complete. Six of eight milestones are complete. M7 economic audit and integrated balance is next.**
 
 M1 and all seven of its tasks are complete, with explicit user acceptance on 2026-11-15. M2-T2, the state and persistence foundation, completed on 2026-11-16 with isolated verification; detailed evidence is in the dedicated M2 tracker. The implemented release boundary retires recognized old Adventures while preserving Practice/settings. M2-T3 delivers the town hub and navigation. T4 delivers revised tutorial rewards and atomic claims. T5 delivers contract reservation, route progression and completion plus pre-entry abandonment. T6 delivers paid exits, global lives and zero-life endings. T7 delivers the revised failure summary and completes integrated M2 verification. All nine M2 tasks are complete.
 
@@ -17,7 +17,7 @@ The [Phase 7 project plan](Phase_7_Project_Plan.md) owns feature rules, scope, a
 | M3 | Weapon Master and character progression | Complete, 6 of 6 tasks | Tutorial refunds use the existing Talents confirmation and remain free through the tutorial. Full Dojo respecs retain subclass identities and double in cost after payment. Current-build training has adjustable targets and credits stolen gold once per resolved attempt. Explicit Save & Quit and Resume preserve the build, wallet and paid respec count. |
 | M4 | Shop, potions, and Alchemist | Complete, 6 of 6 tasks | The Pwn Shop trades gear and expands from three to six to nine offers. Potions & Curios trades potions and offers finite relic upgrades and life restoration. Potion storage and combat use, independent stock and rerolls, contract completion refreshes, and sold-out entries work through Save & Quit and Resume. [M4 task tracker](Phase_7_M4_Task_Tracker.md) |
 | M5 | Blacksmith and Cathedral | Complete, 7 of 7 tasks | Selected-slot rerolls, weighted one-time forging, item locks, separate stat/forge ranges, sacrifices, transformations, blessing durations, and the approved initial tables work. Legendary effects cannot be forged. Tithe changes within-block odds only. Transactions resolve once and persist correctly. [M5 task tracker](Phase_7_M5_Task_Tracker.md) |
-| M6 | Mountain Road and victory | In progress: T1–T9 complete, 9 of 11 tasks | The fixed inspectable ascent includes Boarcerotops, the agreed route/bosses, and White Dragon. Encounters grant no victory rewards; normal in-fight theft remains enabled. Abandoning resets the ascent. Defeat and retreat obey life rules. Victory is recorded and shown, then the same run can continue contracts through the successful C30 ending; optional repeat ascents remain available before run end. User reviews the complete functional loop. [M6 task tracker](Phase_7_M6_Task_Tracker.md) |
+| M6 | Mountain Road and victory | Complete, 11 of 11 tasks | The fixed inspectable ascent includes Boarcerotops, the agreed route/bosses, and White Dragon. Lower encounters grant no victory rewards, and normal in-fight theft remains enabled. Abandoning resets the ascent. Defeat and retreat obey life rules. Conquest grants a Legendary choice and closes the Road for that Adventure. The player can continue contracts through the successful C30 ending or retire to the title screen. User reviews the complete functional loop. [M6 task tracker](Phase_7_M6_Task_Tracker.md) |
 | M7 | Economic audit and integrated balance | Not started | Evaluate and tune income, deeper-contract rewards, prices, resale, rerolls, respecs, life recovery, upgrades, forging, and tithes together. Representative runs demonstrate meaningful spending and a viable route to mountain readiness. Farming and economic build advantages follow deliberate policies. User reviews tuning. |
 | M8 | Integrated playtest, polish, and acceptance | Not started | Complete the journey through mountain victory and continued contracts. Verify cross-system persistence and interactions, finish scoped presentation/guidance, and resolve blocking defects. User accepts the phase with explicit remaining limitations. |
 
@@ -37,7 +37,7 @@ The user-requested [M2 task tracker](Phase_7_M2_Task_Tracker.md) owns task statu
 | --- | --- | --- |
 | After M1 | Approve bounded behavior, content, and data/save design | Accepted by user, 2026-11-15 |
 | M2-T3A, before T3B/T4 | Agree on full-screen UI structure, navigation and bounded restructuring scope | Accepted by user, 2026-11-19 |
-| After M6 | Review the complete functional town → preparation → mountain → continued-contract loop | Pending |
+| After M6 | Review the complete functional town → preparation → mountain → continued-contract loop | Accepted by user, 2026-12-10 |
 | After M7 | Review economy and progression tuning | Pending |
 | After M8 | Accept Phase 7 and its documented limitations | Pending |
 
@@ -324,3 +324,10 @@ When a blocker appears, record its milestone/task, impact, and concrete next act
 
 
 2026-12-04 — **M6-T9 complete.** Standalone Practice offers the authored Road roster, full finale and direct Dragon drills, with native round effects and isolated setup. Verified both supported windows and Adventure save isolation. [T9 record](Phase_7_M6_Task_Tracker.md#m6-t9-authored-mountain-road-encounters-in-practice). T10 is next.
+
+2026-12-10 — **M6-T10 complete.** Verified Mountain Road and ending presentation, including keyboard tooltips, both supported layouts, finale audio and both C30 ending variants. T11 is next. [T10 closeout](Phase_7_M6_Task_Tracker.md#m6-t10-presentation-closeout--2026-12-10).
+
+2026-12-10 — **M6-T11 verification passed.** Verified both Road routes, loss/retry/withdrawal, connected Save & Quit and Resume, conquest reward, Continue and Retire, and the Contract 30 ending variants. Both the connected suite and fresh-process regressions used isolated profiles with the Road playtest aids disabled. The evidence was ready for user review. [T11 evidence](Phase_7_M6_Task_Tracker.md#m6-t11-connected-verification--2026-12-10).
+
+
+2026-12-10 — **M6 accepted and complete.** Restored the standard Adventure start and removed direct Frozen Summit entry and its test rewards. Finale offerings use the ordinary eligible draw. The user accepted the milestone; M7 is next. [M6 acceptance record](Phase_7_M6_Task_Tracker.md#m6-acceptance-and-standard-adventure-start--2026-12-10).

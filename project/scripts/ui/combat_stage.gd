@@ -401,7 +401,11 @@ const ROAD_ENEMY_VISUALS := {
 	"road_banshee_harpee": {"idle": "res://assets/enemies/road/harpee.png", "bounds": Rect2(410, 67, 590, 1115), "boss_height": 219.0},
 	"road_ice_queen": {"idle": "res://assets/enemies/road/ice_queen.png", "bounds": Rect2(99, 18, 1021, 1219), "boss_height": 150.0},
 	"road_white_dragon": {"idle": "res://assets/enemies/road/ice_dragon.png", "bounds": Rect2(500, 13, 718, 1096), "boss_height": 330.0, "floor_offset": 42.0, "offset_x": 20.0},
+	"road_fire_dragon": {"idle": "res://assets/enemies/road/ice_dragon_fire.png", "bounds": Rect2(500, 13, 718, 1096), "boss_height": 330.0, "floor_offset": 42.0, "offset_x": 20.0},
 }
+const FIRE_DRAGON_VISUAL := "road_fire_dragon"
+const FIRE_DRAGON_VISUAL_NAME := "White Dragon (Fire)"
+const FIRE_DRAGON_SHADER := preload("res://scripts/ui/fire_dragon_sprite.gdshader")
 const SWAMP_GREEN_SLIME_VISUAL_KEY := "swamp_green_slime"
 const SWAMP_GOBLIN_VISUAL_KEY := "swamp_goblin"
 const SWAMP_BOG_RAT_VISUAL_KEY := "swamp_bog_rat"
@@ -885,6 +889,7 @@ const ENEMY_VISUAL_KEYS_BY_NAME := {
 	"Banshee Harpee": "road_banshee_harpee",
 	"Ice Queen": "road_ice_queen",
 	"White Dragon": "road_white_dragon",
+	FIRE_DRAGON_VISUAL_NAME: FIRE_DRAGON_VISUAL,
 	"Mouthy Drunk": MOUTHY_DRUNK_VISUAL_KEY,
 	"Drunk Buddy": DRUNK_BUDDY_VISUAL_KEY,
 	"Tavern Bouncer": TAVERN_BOUNCER_VISUAL_KEY,
@@ -1363,6 +1368,8 @@ func configure(player_name: String, enemy_name: String, enemy_visual_name: Strin
 			_enemy_name_label.add_theme_color_override("font_color", UIColors.TEXT_WARNING)
 	_apply_actor_name_visibility()
 	if visual_key != _enemy_visual_key:
+		if _enemy_sprite != null and _enemy_visual_key == FIRE_DRAGON_VISUAL:
+			_enemy_sprite.material = null
 		# Rogue frames are common to every encounter. Release prior target art
 		# when changing enemies, so the stage never retains an entire bestiary.
 		for path in _stage_texture_cache.keys():
@@ -1610,6 +1617,29 @@ func play_cast_presentation(cast: CombatResolver.CastEvent, playback_speed: floa
 	tween.tween_interval(contact_delay)
 	tween.tween_callback(func(): play_cast_impact(cast, true))
 	return impact_delay + _triggered_followup_contact_delay(cast)
+
+
+func begin_dragon_finisher(cast: CombatResolver.CastEvent) -> int:
+	_clear_flurry()
+	_kill_player_tween()
+	player_actor_anchor.position = _player_base_position
+	if cast == null:
+		_set_player_animation("idle", false)
+		return 0
+	_set_player_animation(animation_kind_for_cast(cast), false)
+	return last_player_animation_frame_count
+
+
+func show_dragon_finisher_frame(index: int, count: int) -> void:
+	_player_animation_frame_index = index
+	var reach := float(index) / float(maxi(count - 2, 1))
+	player_actor_anchor.position = _player_base_position + Vector2(LUNGE_DISTANCE_PX * minf(reach, 1.0), 0.0)
+	_apply_player_animation_frame()
+
+
+func finish_dragon_finisher() -> void:
+	player_actor_anchor.position = _player_base_position
+	_set_player_animation("idle")
 
 
 func play_cast_windup(cast: CombatResolver.CastEvent, playback_speed: float = 1.0, animate: bool = true) -> float:
@@ -2144,6 +2174,32 @@ func enemy_framing_point() -> Vector2:
 	return _enemy_sprite.get_global_transform() * _static_enemy_contact_bounds(_enemy_sprite.size).get_center()
 
 
+func capture_cinematic_enemy() -> Control:
+	var actor := Control.new()
+	actor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(actor)
+	if not enemy_sprite_available(): return actor
+	var bounds := _static_enemy_contact_bounds(_enemy_sprite.size)
+	var sprite_transform := get_global_transform().affine_inverse() * _enemy_sprite.get_global_transform()
+	actor.position = sprite_transform * Vector2(bounds.get_center().x, bounds.end.y)
+	var sprite := TextureRect.new()
+	sprite.name = "Sprite"
+	sprite.texture = _enemy_sprite.texture
+	sprite.flip_h = _enemy_sprite.flip_h
+	sprite.flip_v = _enemy_sprite.flip_v
+	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sprite.stretch_mode = _enemy_sprite.stretch_mode
+	sprite.texture_filter = _enemy_sprite.texture_filter
+	sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sprite.material = _enemy_sprite.material
+	actor.add_child(sprite)
+	sprite.position = sprite_transform.origin - actor.position
+	sprite.scale = sprite_transform.get_scale()
+	sprite.size = _enemy_sprite.size
+	actor.set_meta("focus", sprite_transform * bounds.get_center() - actor.position)
+	return actor
+
+
 func flash_hermit_eyes() -> void:
 	if not enemy_sprite_available(): return
 	var previous := _enemy_sprite.material
@@ -2187,6 +2243,13 @@ func enemy_popup_global_position() -> Vector2:
 	if align_dummy_to_stage_floor and _is_practice_dummy_target() and _enemy_sprite.visible:
 		return get_global_transform() * _enemy_effect_anchor_point()
 	return enemy_actor_anchor.global_position + ACTOR_SIZE * Vector2(0.5, 0.32)
+
+
+func enemy_heal_popup_global_position() -> Vector2:
+	if not enemy_sprite_available(): return enemy_popup_global_position()
+	var bounds := _static_enemy_contact_bounds(_enemy_sprite.size)
+	var head := Vector2(0.28, 0.24) if _enemy_visual_key in ["road_white_dragon", FIRE_DRAGON_VISUAL] else Vector2(0.5, 0.10)
+	return _enemy_sprite.get_global_transform() * (bounds.position + bounds.size * head)
 
 
 func player_potion_global_bounds() -> Rect2:
@@ -2797,6 +2860,10 @@ func _apply_static_enemy_visual(animation_key: String) -> void:
 	var paths := _enemy_animation_paths_for(_enemy_visual_key)
 	var texture := _texture_from_path(paths.get(animation_key, paths.get("idle", "")))
 	_enemy_sprite.texture = texture
+	if _enemy_visual_key == FIRE_DRAGON_VISUAL and _enemy_sprite.material == null:
+		var material := ShaderMaterial.new()
+		material.shader = FIRE_DRAGON_SHADER
+		_enemy_sprite.material = material
 	_enemy_sprite.size = texture.get_size() if texture != null else STATIC_ENEMY_LAYOUT_FRAME_SIZE
 	var sprite_scale := _enemy_sprite_scale()
 	_enemy_sprite.scale = Vector2(sprite_scale, sprite_scale)

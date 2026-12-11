@@ -34,6 +34,14 @@ const MAGIC_FIND_SFX_PITCH_VARIATION := 0.04
 const FOOTSTEPS_SFX_PATH := "res://assets/audio/fx/footsteps.mp3"
 const DODGE_SFX_PATH := "res://assets/audio/fx/sword/sword_swing.mp3"
 const ROAD_WAV_CUE_PATHS := {
+	"finale": "res://assets/audio/fx/ice_queen_welcome.wav",
+	"queen_transform_scream": "res://assets/audio/fx/ice_queen_transform_scream.wav",
+	"white_dragon_reveal": "res://assets/audio/fx/white_dragon_reveal_roar.wav",
+	"dragon_fire": "res://assets/audio/fx/white_dragon_fire_transformation.wav",
+	"dragon_fire_roar": "res://assets/audio/fx/white_dragon_fire_roar.wav",
+	"dragon_dying_breath": "res://assets/audio/fx/white_dragon_dying_breath.wav",
+	"queen_cry": "res://assets/audio/fx/ice_queen_crying.wav",
+	"ice_cave": "res://assets/audio/fx/ice_cave_ambience.wav",
 	"boarceratops": "res://assets/audio/fx/boarceratops_battle_cry.wav",
 	"gormac": "res://assets/audio/fx/ogre_smash.wav",
 	"yeti_chieftain": "res://assets/audio/fx/yeti_entrance_roar.wav",
@@ -180,6 +188,10 @@ var _road_encounter_cue_player: AudioStreamPlayer
 var _road_encounter_cues: Dictionary = {}
 var _harpee_song_player: AudioStreamPlayer
 var _harpee_song_tween: Tween
+var _ice_cave_player: AudioStreamPlayer
+var _ice_cave_tween: Tween
+var _queen_cry_player: AudioStreamPlayer
+var _queen_cry_tween: Tween
 var _attack_sfx_player_index := 0
 var _rain_tween: Tween
 var _theme_tween: Tween
@@ -496,6 +508,51 @@ func play_harpee_song() -> void:
 	_fade_harpee_music_duck(HARPEE_MUSIC_DUCK_DB, HARPEE_SONG_FADE_IN)
 
 
+func play_ice_cave_story() -> void:
+	_fade_in_player(_ice_cave_player, "_ice_cave_tween", 1.0, 1.25)
+	_fade_harpee_music_duck(-14.0, 1.25)
+
+
+func play_peak_victory_ambience() -> void:
+	if not _ice_cave_player.playing:
+		_fade_in_player(_ice_cave_player, "_ice_cave_tween", 1.0, 1.25)
+
+
+func play_dragon_finisher_hit(cast: CombatResolver.CastEvent) -> void:
+	var stream: AudioStream = null
+	if cast != null and cast.skill != null:
+		stream = _skill_sfx_streams.get(cast.skill.id, _category_sfx_streams.get(cast.skill.category))
+	if stream == null and not _attack_sfx_streams.is_empty():
+		stream = _attack_sfx_streams[_rng.randi_range(0, _attack_sfx_streams.size() - 1)]
+	if stream == null: return
+	_play_dragon_hit_layer(stream, -4.0)
+	var echo := create_tween().set_ignore_time_scale(true)
+	echo.tween_interval(0.13)
+	echo.tween_callback(_play_dragon_hit_layer.bind(stream, -15.0))
+	echo.tween_interval(0.16)
+	echo.tween_callback(_play_dragon_hit_layer.bind(stream, -23.0))
+
+
+func _play_dragon_hit_layer(stream: AudioStream, volume: float) -> void:
+	var player := _next_attack_sfx_player()
+	if player == null: return
+	player.stop()
+	player.stream = stream
+	player.volume_db = volume
+	player.pitch_scale = 0.62
+	player.play()
+
+
+func play_queen_crying() -> void:
+	_fade_in_player(_queen_cry_player, "_queen_cry_tween", 0.8, 0.85)
+
+
+func end_ice_cave_story() -> void:
+	_fade_out_player(_queen_cry_player, "_queen_cry_tween", 0.55)
+	_fade_out_player(_ice_cave_player, "_ice_cave_tween", 1.15)
+	_fade_harpee_music_duck(0.0, 1.35)
+
+
 func play_harpee_scream() -> void:
 	play_road_encounter_cue("harpee_reveal")
 	if not _harpee_song_player.playing: return
@@ -778,7 +835,7 @@ func _build_attack_sfx_pool() -> void:
 		var cue: AudioStreamWAV
 		if FileAccess.file_exists(source): cue = AudioStreamWAV.load_from_file(source)
 		if cue == null and ResourceLoader.exists(path): cue = load(path) as AudioStreamWAV
-		if encounter_id == "harpee_song" and cue != null:
+		if encounter_id in ["harpee_song", "ice_cave", "queen_cry"] and cue != null:
 			cue.loop_end = roundi(cue.get_length() * cue.mix_rate)
 			cue.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		_road_encounter_cues[encounter_id] = cue
@@ -791,6 +848,16 @@ func _build_attack_sfx_pool() -> void:
 	_harpee_song_player.bus = EFFECTS_BUS
 	_harpee_song_player.stream = _road_encounter_cues.get("harpee_song")
 	add_child(_harpee_song_player)
+	_ice_cave_player = AudioStreamPlayer.new()
+	_ice_cave_player.name = "IceCaveAmbience"
+	_ice_cave_player.bus = EFFECTS_BUS
+	_ice_cave_player.stream = _road_encounter_cues.get("ice_cave")
+	add_child(_ice_cave_player)
+	_queen_cry_player = AudioStreamPlayer.new()
+	_queen_cry_player.name = "IceQueenCrying"
+	_queen_cry_player.bus = EFFECTS_BUS
+	_queen_cry_player.stream = _road_encounter_cues.get("queen_cry")
+	add_child(_queen_cry_player)
 	_exsanguinate_sfx_stream = _load_mp3_stream(EXSANGUINATE_SFX_PATH)
 	for id in SKILL_SFX_PATHS:
 		_skill_sfx_streams[id] = _load_mp3_stream(SKILL_SFX_PATHS[id])
@@ -924,6 +991,10 @@ func cancel_combat_sfx(stop_active: bool = true) -> void:
 	_combat_sfx_generation += 1
 	if stop_active:
 		_road_encounter_cue_player.stop()
+		_stop_player_tween(_ice_cave_player)
+		_ice_cave_player.stop()
+		_stop_player_tween(_queen_cry_player)
+		_queen_cry_player.stop()
 		if _harpee_song_player.playing or _harpee_music_duck_db != 0.0:
 			_stop_harpee_song()
 			_fade_harpee_music_duck(0.0, HARPEE_MUSIC_RELEASE)
@@ -1075,7 +1146,13 @@ func _fade_out_player(player: AudioStreamPlayer, tween_property_name: String, fa
 
 
 func _stop_player_tween(player: AudioStreamPlayer) -> void:
-	if player == _rain_player and _rain_tween != null:
+	if player == _ice_cave_player and _ice_cave_tween != null:
+		_ice_cave_tween.kill()
+		_ice_cave_tween = null
+	elif player == _queen_cry_player and _queen_cry_tween != null:
+		_queen_cry_tween.kill()
+		_queen_cry_tween = null
+	elif player == _rain_player and _rain_tween != null:
 		_rain_tween.kill()
 		_rain_tween = null
 	elif player == _theme_player and _theme_tween != null:

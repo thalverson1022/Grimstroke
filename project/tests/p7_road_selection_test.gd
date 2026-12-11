@@ -41,9 +41,17 @@ func run() -> void:
 		tooltip.free()
 		await pointer(map.node_buttons["gormac"])
 		check(map.entry_button.disabled, "unreachable node cannot activate Accept")
+		await pointer(map.node_buttons["finale"])
+		check(map.entry_button.disabled and map.selected_id.is_empty(), "Frozen Summit can be inspected from town but cannot activate Accept")
+		await pointer(map.node_buttons["gormac"])
 		map.node_buttons["boarceratops"].grab_focus()
 		await process_frame
 		check(map.entry_button.disabled, "keyboard inspection does not select")
+		var keyboard_tip := first_dot.get_node_or_null("KeyboardTooltip") as Control
+		check(keyboard_tip != null and keyboard_tip.find_child("TooltipHeading", true, false).text == "Boarceratops",
+			"keyboard focus opens the same marker clue")
+		await shot("road_keyboard_tooltip_%d" % dimensions.x)
+		first_dot.release_focus()
 		await shot("centered_road_%d" % dimensions.x)
 		var motion := InputEventMouseMotion.new()
 		motion.position = map.node_buttons["gormac"].get_global_rect().get_center()

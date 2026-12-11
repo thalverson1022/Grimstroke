@@ -21,10 +21,13 @@ const ROUNDS := {"boarceratops": 1, "gormac": 1, "ezmerelda": 1, "yeti_chieftain
 const BRANCH_POINTS := ["boarceratops", "yeti_chieftain"]
 static var _skills: Dictionary = {}
 
-static func fresh(ascent_id: String, lives: int) -> Dictionary:
-	return {"ascent_id": ascent_id, "route_version": ROUTE_VERSION, "cleared_nodes": [],
+static func fresh(ascent_id: String, lives: int, summit_playtest: bool = false) -> Dictionary:
+	var mountain := {"ascent_id": ascent_id, "route_version": ROUTE_VERSION, "cleared_nodes": [],
 		"active_encounter": "", "checkpoints": {}, "fled_encounters": [], "receipts": [], "retired_mirror_id": "",
 		"departure_lives": lives, "withdrawals": 0, "withdrawal_receipts": []}
+	if summit_playtest: mountain["summit_playtest"] = true
+	return mountain
+
 
 static func round_entry(round_number: int = 1) -> Dictionary:
 	return {"round": round_number, "entry_signature": {}, "locked_offers": [], "selected_offerings": [],
@@ -58,7 +61,8 @@ static func metrics_valid(metrics: Dictionary) -> bool:
 	if healing > metrics.total_damage + metrics.total_health_removed: return false
 	return true
 
-static func reachable(cleared: Array) -> Array:
+static func reachable(cleared: Array, summit_playtest: bool = false) -> Array:
+	if summit_playtest and cleared.is_empty(): return [FINALE]
 	return NEXT.get("" if cleared.is_empty() else cleared.back(), [])
 
 static func offers(seed: int, ascent_id: String, entry: Dictionary) -> Array:
@@ -202,7 +206,12 @@ static func _entry_error(entry: Variant, encounter: String, phase: Dictionary, s
 		return ""
 	if not _valid_choices(entry.selected_offerings) or entry.selected_offerings.size() not in [entry.round - 1, entry.round]:
 		return "Invalid selected finale choices."
-	if not _valid_choices(entry.locked_offers) or entry.locked_offers.size() != 2 or entry.locked_offers != offers(seed, ascent_id, entry):
+	var standard_pair := offers(seed, ascent_id, entry)
+	# Accept the pair already committed by older summit saves.
+	var legacy_pair := standard_pair.duplicate()
+	if phase.mountain.get("summit_playtest", false) and entry.round == 1 and entry.mirror_eligible_at_reveal and MIRROR not in legacy_pair:
+		legacy_pair[1] = MIRROR
+	if entry.locked_offers != standard_pair and entry.locked_offers != legacy_pair:
 		return "Invalid locked finale offers."
 	if entry.selected_offerings.size() == entry.round and entry.selected_offerings.back() not in entry.locked_offers:
 		return "Selected finale choice is absent from the locked pair."
@@ -270,14 +279,30 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 	var expedition: Dictionary = phase.expedition
 	if mountain.is_empty():
 		return "Mountain expedition is missing its ascent." if expedition.get("kind", "") == "mountain" else ""
-	if not _record(mountain, fresh("", 1)) or expedition.get("kind", "") != "mountain":
+	var summit_playtest: bool = mountain.get("summit_playtest", false) == true
+	var template := fresh("", 1, summit_playtest)
+	if mountain.has("peak_reward"): template["peak_reward"] = {}
+	if not _record(mountain, template) or expedition.get("kind", "") != "mountain":
 		return "Invalid mountain ascent record."
+	if mountain.has("peak_reward"):
+		var reward: Dictionary = mountain.peak_reward
+		if not is_final_victory(phase.result) or not _record(reward, {"paths": [], "claimed": ""}):
+			return "Invalid Peak Deeps reward checkpoint."
+		var paths := LegendaryCatalog.all_paths()
+		if reward.paths.size() > 3 or (reward.claimed != "" and reward.claimed not in reward.paths):
+			return "Invalid Peak Deeps reward selection."
+		var seen := {}
+		for path in reward.paths:
+			if path not in paths or seen.has(path): return "Invalid Peak Deeps reward item."
+			seen[path] = true
 	if mountain.ascent_id != "%s/ascent/%d" % [phase.run_id, phase.next_ascent - 1] or phase.next_ascent < 2 or mountain.route_version != ROUTE_VERSION:
 		return "Invalid mountain ascent identity."
 	if expedition.route_version != mountain.route_version or expedition.cleared_nodes != mountain.cleared_nodes or expedition.entered_encounter != mountain.active_encounter:
 		return "Inconsistent mountain expedition checkpoint."
 	if not _valid_route(mountain.cleared_nodes) or FINALE in mountain.cleared_nodes: return "Invalid mountain route progress."
 	var cleared: Array = mountain.cleared_nodes
+	if summit_playtest and not cleared.is_empty(): return "Invalid summit playtest route."
+	var current_fork := reachable(cleared, summit_playtest)
 	var branches := {}
 	for index in cleared.size() - 1:
 		if cleared[index] in BRANCH_POINTS: branches[cleared[index]] = cleared[index + 1]
@@ -286,7 +311,7 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 	if mountain.departure_lives < 1 or mountain.departure_lives > phase.max_lives or mountain.withdrawals != mountain.withdrawal_receipts.size():
 		return "Invalid mountain life ledger."
 	var active: String = mountain.active_encounter
-	if active != "" and (active not in reachable(cleared) or not mountain.checkpoints.has(active)):
+	if active != "" and (active not in current_fork or not mountain.checkpoints.has(active)):
 		return "Unreachable active mountain encounter."
 	if expedition.attempt_sequence != mountain.receipts.size(): return "Invalid mountain attempt counter."
 	var checkpoints: Dictionary = mountain.checkpoints
@@ -299,7 +324,7 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 		previous_withdrawal_attempt = row.after_attempt
 		if not withdrawals_by_attempt.has(row.after_attempt): withdrawals_by_attempt[row.after_attempt] = []
 		withdrawals_by_attempt[row.after_attempt].append(row)
-		if row.encounter in reachable(cleared): expected_fled[row.encounter] = true
+		if row.encounter in current_fork: expected_fled[row.encounter] = true
 	if expedition.withdrawal_covered != withdrawals_by_attempt.has(expedition.attempt_sequence) or (expedition.withdrawal_covered and not phase.result.is_empty()):
 		return "Invalid paid mountain withdrawal coverage."
 	var fled := {}
@@ -320,7 +345,7 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 		if not _record(row, receipt("", "", round_entry(), 0, false, {}, 0, [], [], {})) or row.schema != 1:
 			return "Invalid mountain round receipt."
 		var encounter: String = row.encounter
-		var reachable_nodes := reachable(won_path)
+		var reachable_nodes := reachable(won_path, summit_playtest)
 		if encounter not in reachable_nodes: return "Unreachable mountain receipt."
 		var retreats: Array = withdrawals_by_attempt.get(index, [])
 		var error := _withdrawals_error(retreats, reachable_nodes, latest, phase, spent_potions)
@@ -352,14 +377,15 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 		if spent_lives > mountain.departure_lives: return "Invalid mountain life receipt."
 	if mountain.departure_lives - spent_lives != phase.lives: return "Inconsistent mountain lives."
 	var final_retreats: Array = withdrawals_by_attempt.get(expedition.attempt_sequence, [])
-	var retreat_error := _withdrawals_error(final_retreats, reachable(won_path), latest, phase, spent_potions)
+	var final_fork := reachable(won_path, summit_playtest)
+	var retreat_error := _withdrawals_error(final_retreats, final_fork, latest, phase, spent_potions)
 	if retreat_error != "": return retreat_error
-	if previous_encounter in reachable(won_path) and active != previous_encounter and not final_retreats.any(func(retreat: Dictionary) -> bool: return retreat.encounter == previous_encounter):
+	if previous_encounter in final_fork and active != previous_encounter and not final_retreats.any(func(retreat: Dictionary) -> bool: return retreat.encounter == previous_encounter):
 		return "Mountain encounter left without withdrawal."
 	if won_path != cleared:
 		if active == "" or won_path != cleared + [active]: return "Mountain route advanced without a victory."
 	for encounter in checkpoints:
-		if not encounter is String or encounter not in reachable(cleared): return "Unreachable mountain checkpoint."
+		if not encounter is String or encounter not in current_fork: return "Unreachable mountain checkpoint."
 		if encounter != active and not fled.has(encounter): return "Unentered mountain checkpoint."
 		var entry: Variant = checkpoints[encounter]
 		if not _record(entry, round_entry()): return "Invalid mountain checkpoint."
@@ -376,7 +402,7 @@ static func checkpoint_error(phase: Dictionary, seed: int) -> String:
 			if error != "": return error
 		if entry.mirror_instance_id != "": mirror_ids[entry.mirror_instance_id] = true
 	# Any current-fork receipt requires its checkpoint unless completion closed the fork.
-	for encounter in reachable(cleared):
+	for encounter in current_fork:
 		if latest.has(encounter) and not checkpoints.has(encounter): return "Missing fled mountain checkpoint."
 	if mirror_ids.size() > 1 or (mountain.retired_mirror_id != "" and not mirror_ids.has(mountain.retired_mirror_id)):
 		return "Inconsistent Frosted Mirror identity."

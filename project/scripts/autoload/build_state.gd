@@ -174,6 +174,8 @@ var completed_contract_count: int = 0
 var secondary_subclass_offer_ids: Array[String] = []
 var highest_run_dps: float = 0.0
 var run_encounter_history: Array[Dictionary] = []
+const RECAP_TOTALS := {"slain": 0, "biggest_hit": 0.0, "legendaries": 0, "rerolls": 0, "imbued": 0, "sacrificed": 0}
+var run_recap_totals: Dictionary = RECAP_TOTALS.duplicate()
 var contract_offer_index: int = 0
 var defeated_generated_boss_ids: Array[String] = []
 var mysterious_coin_unlocked := false
@@ -274,6 +276,7 @@ func reset(preserve_adventure_seed: bool = false) -> void:
 	secondary_subclass_offer_ids = []
 	highest_run_dps = 0.0
 	run_encounter_history = []
+	run_recap_totals = RECAP_TOTALS.duplicate()
 	contract_offer_index = 0
 	defeated_generated_boss_ids = []
 	mysterious_coin_unlocked = false
@@ -866,6 +869,8 @@ func record_fight_result(result: CombatResolver.CombatResult, monster: Monster) 
 	last_combat_result = result
 	record_fight_dps(result.dps)
 	var summary := CombatRecap.summarize(result, monster)
+	if result.is_win: run_recap_totals.slain += 1
+	run_recap_totals.biggest_hit = maxf(run_recap_totals.biggest_hit, summary.biggest_hit)
 	run_encounter_history.append({
 		"fight_number": run_encounter_history.size() + 1,
 		"contract_count": completed_contract_count + 1 if active_contract != null else 0,
@@ -1206,6 +1211,7 @@ func reroll_shop_offers() -> bool:
 	if not spend_gold(paid_cost):
 		return false
 	shop_reroll_count += 1
+	run_recap_totals.rerolls += 1
 	shop_reroll_used = true
 	shop_offers = _generate_tavern_shop_offers(shop_round_index, shop_reroll_count)
 	shop_reroll_cost = UPGRADE_CATALOG.reroll_price(town_services, shop_reroll_count)
@@ -2042,10 +2048,11 @@ func spend_gold(amount: int) -> bool:
 	return true
 
 
-func add_inventory_item(gear: GearItem) -> bool:
+func add_inventory_item(gear: GearItem, track_legendary: bool = true) -> bool:
 	if gear == null or not can_add_inventory_item() or not _legendary_claim_eligible(gear):
 		return false
 	_place_in_backpack(_detach_catalog_gear(gear), first_free_backpack_position())
+	if track_legendary and gear.tier == GearItem.Tier.LEGENDARY: run_recap_totals.legendaries += 1
 	build_changed.emit()
 	return true
 
@@ -2157,6 +2164,7 @@ func grant_gear(gear: GearItem, auto_equip: bool = false) -> bool:
 		return false
 	if auto_equip:
 		equip(gear)
+		if gear.tier == GearItem.Tier.LEGENDARY: run_recap_totals.legendaries += 1
 	else:
 		return add_inventory_item(gear)
 	return true
@@ -2565,7 +2573,7 @@ func is_mountain_ascent() -> bool:
 ## Effects remain while inspecting the route after fleeing; only ascent cleanup
 ## restores them. Return a detached view so previews cannot edit checkpoints.
 func finale_effect_context() -> Dictionary:
-	if is_test_mode or not is_mountain_ascent() or mountain_conquest_pending(): return {}
+	if is_test_mode or not is_mountain_ascent() or peak_victory_pending(): return {}
 	return phase7.mountain.get("checkpoints", {}).get(MOUNTAIN.FINALE, {}).duplicate(true)
 
 
@@ -2631,6 +2639,7 @@ func mountain_round_context() -> Dictionary:
 
 
 func can_begin_mountain_ascent() -> bool:
+	if not phase7.first_conquest.is_empty(): return false
 	if not can_visit_town() or selected_class == null or _cathedral_blocks_departure(): return false
 	if phase7.location != "town" or run_phase not in [RunPhase.PLANNING, RunPhase.CONTRACT_OFFER]: return false
 	return not introduction_pending and not ghit_introduction_pending
@@ -2660,7 +2669,7 @@ func can_enter_playable_mountain_encounter(encounter_id: String) -> bool:
 func _can_enter_mountain_encounter(encounter_id: String) -> bool:
 	if not _mountain_available() or run_phase != RunPhase.CONTRACT_ROUTE: return false
 	var mountain: Dictionary = phase7.mountain
-	return mountain.active_encounter == "" and encounter_id in MOUNTAIN.reachable(mountain.cleared_nodes)
+	return mountain.active_encounter == "" and encounter_id in MOUNTAIN.reachable(mountain.cleared_nodes, mountain.get("summit_playtest", false))
 
 
 ## The lifecycle can exercise all checkpoints before their combat is authored.
@@ -2741,8 +2750,14 @@ func commit_mountain_round_result(result: CombatResolver.CombatResult, signature
 	candidate.phase7.mountain.checkpoints[context.encounter].result = attempt
 	candidate.phase7.result = attempt
 	candidate.phase7.location = "result"
-	if MOUNTAIN.is_final_victory(attempt): candidate._record_mountain_conquest()
+	if MOUNTAIN.is_final_victory(attempt):
+		candidate._record_mountain_conquest()
+		candidate._lock_peak_reward()
 	candidate._record_mountain_history(attempt, result.effective_window_ms)
+	if result.is_win and context.entry.round == MOUNTAIN.ROUNDS[context.encounter]:
+		candidate.run_recap_totals.slain += 1
+	for cast: CombatResolver.CastEvent in result.cast_events:
+		candidate.run_recap_totals.biggest_hit = maxf(candidate.run_recap_totals.biggest_hit, cast.physical_damage)
 	candidate.set_locked(false)
 	if not result.is_win: candidate._spend_global_life("Defeat")
 	var success := _commit_mountain_candidate(candidate, expected_revision, action_id)
@@ -2751,34 +2766,78 @@ func commit_mountain_round_result(result: CombatResolver.CombatResult, signature
 
 
 func mountain_conquest_pending() -> bool:
+	return peak_victory_pending() and not phase7.mountain.get("summit_playtest", false)
+
+
+func peak_victory_pending() -> bool:
 	return is_mountain_ascent() and phase7.status == "alive" and MOUNTAIN.is_final_victory(phase7.result)
 
 
 func _record_mountain_conquest() -> void:
 	var mountain: Dictionary = phase7.mountain
+	if mountain.get("summit_playtest", false): return
 	if phase7.latest_conquest.get("ascent_id", "") == mountain.ascent_id: return
 	var conquest := MOUNTAIN.conquest_record(mountain.ascent_id, completed_contract_count + 1,
 		mountain.cleared_nodes + [MOUNTAIN.FINALE], phase7.result.entry.selected_offerings, phase7.lives)
-	if phase7.first_conquest.is_empty(): phase7.first_conquest = conquest.duplicate(true)
+	if phase7.first_conquest.is_empty():
+		phase7.first_conquest = conquest.duplicate(true)
 	phase7.latest_conquest = conquest
 
 
-## Pre-T7 suspensions can contain a settled Dragon win without a conquest record.
-func ensure_mountain_conquest_record() -> bool:
-	if not mountain_conquest_pending(): return false
-	if phase7.latest_conquest.get("ascent_id", "") == phase7.mountain.ascent_id: return true
+func _lock_peak_reward() -> void:
+	var mountain: Dictionary = phase7.mountain
+	if mountain.has("peak_reward"): return
+	var eligible := _unowned_shop_legendary_paths()
+	var rng := RunRng.rng_for_context(adventure_seed, "mountain.peak_reward", [mountain.ascent_id])
+	var paths: Array[String] = []
+	for index in mini(3, eligible.size()):
+		paths.append(eligible.pop_at(rng.randi_range(0, eligible.size() - 1)))
+	mountain["peak_reward"] = {"paths": paths, "claimed": ""}
+
+
+## Older suspensions may contain a settled win without its reward or conquest record.
+func ensure_peak_victory_result() -> bool:
+	if not peak_victory_pending(): return false
+	var have_record: bool = not mountain_conquest_pending() or phase7.latest_conquest.get("ascent_id", "") == phase7.mountain.ascent_id
+	if have_record and phase7.mountain.has("peak_reward"): return true
 	var candidate = SaveSystem.detached_candidate(self)
 	candidate._record_mountain_conquest()
+	candidate._lock_peak_reward()
+	return _commit_mountain_candidate(candidate, phase7.revision, next_adventure_action_id())
+
+
+func peak_reward_pending() -> bool:
+	var reward: Dictionary = phase7.mountain.get("peak_reward", {})
+	return peak_victory_pending() and not reward.is_empty() and not reward.paths.is_empty() and reward.claimed == ""
+
+
+func peak_reward_choices() -> Array[GearItem]:
+	var choices: Array[GearItem] = []
+	if not peak_reward_pending(): return choices
+	for path: String in phase7.mountain.peak_reward.paths:
+		choices.append(load(path) as GearItem)
+	return choices
+
+
+func claim_peak_reward(gear: GearItem) -> bool:
+	if not peak_reward_pending() or gear == null or gear.resource_path not in phase7.mountain.peak_reward.paths:
+		return false
+	var candidate = SaveSystem.detached_candidate(self)
+	if not candidate.add_inventory_item(gear):
+		candidate.free()
+		return false
+	candidate.phase7.mountain.peak_reward.claimed = gear.resource_path
 	return _commit_mountain_candidate(candidate, phase7.revision, next_adventure_action_id())
 
 
 func advance_mountain_round(expected_revision: int = -1, action_id: String = "") -> bool:
 	if not _mountain_available() or run_phase != RunPhase.RESULT or phase7.result.get("outcome", "") != "win": return false
+	if peak_reward_pending(): return false
 	var candidate = SaveSystem.detached_candidate(self)
 	var mountain: Dictionary = candidate.phase7.mountain
 	var encounter: String = mountain.active_encounter
 	var previous: Dictionary = mountain.checkpoints[encounter]
-	if candidate.mountain_conquest_pending():
+	if MOUNTAIN.is_final_victory(phase7.result):
 		candidate._record_mountain_conquest()
 		candidate._mountain_return_to_town()
 	elif previous.round < MOUNTAIN.ROUNDS[encounter]:
@@ -2829,7 +2888,7 @@ func flee_mountain_encounter(expected_revision: int = -1, action_id: String = ""
 
 
 func can_abandon_mountain_ascent() -> bool:
-	return _mountain_available() and not mountain_conquest_pending() and run_phase in [RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING, RunPhase.RESULT]
+	return _mountain_available() and not peak_victory_pending() and run_phase in [RunPhase.CONTRACT_ROUTE, RunPhase.PLANNING, RunPhase.RESULT]
 
 
 func abandon_mountain_ascent(expected_revision: int = -1, action_id: String = "") -> bool:
@@ -3066,6 +3125,7 @@ func commit_blacksmith(action: String, item_id: String, slot_token: String, fee:
 		SaveSystem.last_error = "Could not resolve this Blacksmith action."
 		return false
 	candidate.gold -= fee
+	if action == "forge": candidate.run_recap_totals.imbued += 1
 	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
 	candidate.free()
 	if committed and fee > 0 and action == "reroll": gold_spent.emit()
@@ -3108,6 +3168,7 @@ func commit_cathedral(item_id: String, level: int, fee: int, revision: int, acti
 	var draw := CATHEDRAL.draw_result(item.tier, level, rng)
 	var outcome := CATHEDRAL.resolve(candidate, item, draw.id, rng)
 	candidate.gold -= fee
+	candidate.run_recap_totals.sacrificed += 1
 	candidate._apply_cathedral_outcome(item, outcome, draw.block)
 	return _commit_town_candidate(candidate, true, false)
 
@@ -3169,6 +3230,8 @@ func _take_cathedral_reward(item_id: String, claim: bool) -> bool:
 			else:
 				var position := cathedral_return_position if cathedral_return_position >= 0 else first_free_backpack_position()
 				_place_in_backpack(gear, position)
+			if cathedral_return_position == -1 and gear.tier == GearItem.Tier.LEGENDARY:
+				run_recap_totals.legendaries += 1
 		cathedral_pending_gear.erase(gear)
 		cathedral_return_position = -1
 		return true

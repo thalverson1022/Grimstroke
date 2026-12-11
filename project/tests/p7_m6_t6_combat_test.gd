@@ -61,9 +61,9 @@ func auto_cast(skill: Skill, source: Skill) -> TriggeredSkillEffect:
 
 
 func fight(rotation: Array[Skill], player: PlayerStats, enemy: Monster, duration: int, offerings: Array,
-		signature: Dictionary = {}, potions: Array = []) -> CombatResolver.CombatResult:
+		signature: Dictionary = {}, potions: Array = [], round_number: int = 2) -> CombatResolver.CombatResult:
 	var result := CombatResolver.resolve_with_potions(rotation, player, enemy, duration, 7, true, potions, true,
-		{"round": 2, "selected_offerings": offerings, "entry_signature": signature})
+		{"round": round_number, "selected_offerings": offerings, "entry_signature": signature})
 	check(result.is_valid, "valid combat for %s: %s" % [str(offerings), str(result.failure)])
 	return result
 
@@ -81,6 +81,9 @@ func check_vial() -> void:
 	enemy.block = 10
 	enemy.absorb = 5
 	var entry := {"vial_physical": 500, "vial_elemental": 750}
+	var first_round := fight([attack], player, enemy, 1000, [VIAL], {}, [POISON], 1)
+	check(first_round.mountain_signature == {"vial_physical": 2, "vial_elemental": 1},
+		"the Vial begins accumulating both reductions in round one")
 	var comparison := fight([attack], player, enemy, 1000, [], {}, [POISON])
 	var impaired := fight([attack], player, enemy, 1000, [VIAL], entry, [POISON])
 	check(impaired.cast_events.size() == 6 and impaired.tick_events.size() == 1, "six physical executions and one Poison tick resolve")
@@ -116,6 +119,10 @@ func check_crown() -> void:
 	var player := PlayerStats.new()
 	player.crit_chance = 1.0
 	player.finders_keepers_rank = 1
+	var first_round := fight([attack], player, enemy, 1000, [CROWN], {}, [], 1)
+	check(first_round.cast_events.size() == 2 and first_round.mountain_signature.get("crown") == 2
+		and first_round.cast_events[1].stat_snapshot.effective_absorb == enemy.absorb + 1,
+		"Crown gains affect the next hit in the same first round")
 	var result := fight([attack], player, enemy, 10000, [CROWN], {"crown": 100},
 		[TEARS, {"id": "shatter_bomb", "rarity": "Basic"}, {"id": "smoke_bomb", "rarity": "Basic"}])
 	check(result.cast_events.size() == 20 and result.mountain_signature.get("crown", 0) == 120,

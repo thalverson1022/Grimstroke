@@ -2,7 +2,7 @@ class_name CombatPopupLayout
 extends RefCounted
 ## Bounded normal/tick lanes, separate from accepted echo lanes.
 ## Existing outcomes, colors, crit cross-out and numeric conventions stay intact.
-static func place(popup: Control, layer: Control, stage, tick: bool) -> float:
+static func place(popup: Control, layer: Control, stage, tick: bool, heal: bool = false) -> float:
 	var area := Rect2(Vector2.ZERO,layer.size)
 	if stage != null:
 		var global_area: Rect2 = stage.play_area_global_rect()
@@ -14,8 +14,8 @@ static func place(popup: Control, layer: Control, stage, tick: bool) -> float:
 	if not tick and is_instance_valid(footer) and footer.is_visible_in_tree():
 		var footer_top: float = (layer.get_global_transform().affine_inverse() * footer.get_global_rect().position).y
 		area.size.y = minf(area.size.y, footer_top - area.position.y - 8.0)
-	var lane := 2 if tick else int(layer.get_meta("popup_lane",0)) % 2
-	if not tick: layer.set_meta("popup_lane",lane+1)
+	var lane := 3 if heal else 2 if tick else int(layer.get_meta("popup_lane",0)) % 2
+	if not tick and not heal: layer.set_meta("popup_lane",lane+1)
 	# Normal messages use the left band; Poison has a dedicated right band.
 	# Give critical Poison enough width to retain its size emphasis after fit.
 	var critical_tick := tick and bool(popup.get_meta("critical_poison", false))
@@ -60,6 +60,11 @@ static func place(popup: Control, layer: Control, stage, tick: bool) -> float:
 			clampf(anchor.x + 32.0 - left, area.position.x + 8.0 - left, maxf(area.position.x + 8.0 - left, area.end.x - right - 8.0)),
 			clampf(anchor.y + 64.0 - bottom, area.position.y + 252.0 - top, maxf(area.position.y + 252.0 - top, area.end.y - bottom - 16.0)))
 
+	if heal and stage != null:
+		var enemy: Vector2 = layer.get_global_transform().affine_inverse() * stage.enemy_heal_popup_global_position()
+		popup.position = Vector2(
+			clampf(enemy.x - popup.size.x * 0.5, area.position.x + 12.0, area.end.x - popup.size.x - 12.0),
+			maxf(area.position.y + 154.0, enemy.y - popup.size.y - 12.0))
 	popup.set_meta("cue_lane",lane)
 	# A new message replaces the oldest message in its lane. Hidden old nodes
 	# finish their existing tweens so shared active-count bookkeeping stays exact.

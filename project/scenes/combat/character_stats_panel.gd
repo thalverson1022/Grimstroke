@@ -108,7 +108,8 @@ func _refresh() -> void:
 	lines.append("Weapon Damage: " + _weapon_damage_text(stats))
 	lines.append("Bonus Physical Damage: %+.0f" % stats.bonus_physical_damage)
 	lines.append("Physical Damage Increase: %+.0f%%" % ((stats.physical_damage_multiplier - 1.0) * 100.0))
-	lines.append("Attack Speed: %.0f%%" % (stats.attack_speed * 100.0))
+	var attack_speed_line := "Attack Speed: %.0f%%" % (stats.attack_speed * 100.0)
+	lines.append(CardStyle.suppressed_text(attack_speed_line) if FINALE_OFFERINGS.BERRIES in _selected_finale_offerings() else attack_speed_line)
 	var crit_chance_text := "0%" if stats.legendary_signet else "%.0f%%" % (stats.crit_chance * 100.0)
 	if stats.crit_chance_per_stolen_gold > 0.0 and not stats.legendary_signet:
 		crit_chance_text += " " + _gold_bonus_text("+%.0f%%" % (float(_state_combat_stolen_gold()) * stats.crit_chance_per_stolen_gold * 100.0))
