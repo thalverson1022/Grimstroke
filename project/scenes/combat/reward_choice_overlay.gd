@@ -81,6 +81,10 @@ func options_container() -> HBoxContainer:
 	return _options
 
 
+func set_skip_available(available: bool) -> void:
+	_skip_button.visible = available
+
+
 func set_status_text(text: String) -> void:
 	_status_label.text = text
 	_status_label.visible = text != ""

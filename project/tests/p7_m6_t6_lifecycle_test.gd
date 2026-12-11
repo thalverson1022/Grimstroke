@@ -127,7 +127,8 @@ func check_counter_lifecycle() -> void:
 	context = state.mountain_round_context()
 	result = state.resolve_mountain_round(context)
 	check(result.is_valid and result.is_win and result.mountain_signature.crown == 3, "third form carries and increments Crown")
-	check(state.commit_mountain_round_result(result, result.mountain_signature, context.revision, context.action_id) and state.advance_mountain_round(), "final victory cleans up ascent")
+	check(state.commit_mountain_round_result(result, result.mountain_signature, context.revision, context.action_id)
+		and state.claim_peak_reward(state.peak_reward_choices()[0]) and state.advance_mountain_round(), "final victory cleans up ascent after the reward")
 	check(state.finale_effect_context().is_empty() and state.phase7.first_conquest.offerings == ["frozen_crown", "frozen_vial", "haunting_song"], "conquest retains choice history but removes active burdens")
 	state.selected_class = original_class
 

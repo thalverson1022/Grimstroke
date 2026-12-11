@@ -211,6 +211,8 @@ func check_practice_screen(game, width: int) -> void:
 	check(screen._road_outcome.visible and screen._road_panel.visible and screen._combat_view._combat_stage.enemy_sprite_available(),
 		"authored result, effect panel and supplied sprite are visible")
 	var sprite := screen._combat_view._combat_stage.enemy_actor_anchor.get_node("EnemySprite") as TextureRect
+	if state.mountain_entry.round == 3:
+		check(sprite.texture.resource_path.ends_with("ice_dragon_fire.png"), "direct round-three Practice uses the fire form")
 	var alpha := Rect2(sprite.texture.get_image().get_used_rect())
 	alpha.position.x = sprite.size.x - alpha.end.x
 	var bounds := sprite.get_global_transform() * alpha

@@ -72,7 +72,7 @@ func run() -> void:
 	await screen_settled(game)
 	var state = root.get_node("BuildState")
 	await fresh_town(game)
-	check(state.gold == 1000, "new Adventure receives the purchase playtest allowance")
+	check(state.gold == 0, "new Adventure starts without a gold allowance")
 	var initial_stock := [state.town_shop_slots.duplicate(true), state.town_potion_offers.duplicate(true), state.town_upgrade_offers.duplicate(true)]
 	check(state.depart_adventure("tutorial",state.phase7.revision,state.next_adventure_action_id()), "enter tutorial")
 	check(state.choose_current_tavern_encounter(), "enter initial defeat fixture")

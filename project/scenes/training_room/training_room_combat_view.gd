@@ -116,6 +116,7 @@ var _playback_intro_duration_sec := 0.0
 ## Practice Room only measures damage dealt in a fixed window, it never
 ## tracks the target's remaining HP -- there's no "killing" it here at all).
 var _road_backgrounds := {}
+var _road_round := 0
 var _stage_background: TextureRect
 var _damage_icon: TextureRect
 var _enemy_healing := 0.0
@@ -521,11 +522,12 @@ func set_fight_window_ms(window_ms: int) -> void:
 		_refresh_fight_timer_badge()
 
 
-func set_target_preview(monster: Monster) -> void:
+func set_target_preview(monster: Monster, round_number: int = 0) -> void:
 	if monster == null:
 		return
 	if _playback != null:
 		return
+	_road_round = round_number
 	var road_changed := not dojo_presentation and (TrainingRoomState.ROAD.is_playable(monster.id) or
 		(_monster != null and TrainingRoomState.ROAD.is_playable(_monster.id)))
 	_monster = monster
@@ -560,7 +562,10 @@ func _configure_practice_scene(monster: Monster) -> void:
 			var floor_y: float = (inverse * Vector2(0.0, footer.get_global_rect().position.y)).y - 10.0
 			_combat_stage.road_actor_band = Vector2(ceiling, floor_y)
 	_damage_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png") if road else _damage_icon_texture()
-	_combat_stage.configure("Rogue", monster.display_name, "" if road else PRACTICE_TARGET_VISUAL_NAME, monster.combat_role)
+	var visual_name := "" if road else PRACTICE_TARGET_VISUAL_NAME
+	if monster.id == "finale" and _road_round == 3:
+		visual_name = CombatStage.FIRE_DRAGON_VISUAL_NAME
+	_combat_stage.configure("Rogue", monster.display_name, visual_name, monster.combat_role)
 	_combat_stage.reset_state()
 	_stage_background.flip_h = monster.id == "mysterious_hermit"
 	if not road:

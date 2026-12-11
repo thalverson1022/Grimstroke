@@ -131,7 +131,7 @@ static func _harpee_curse_rows(curses: Dictionary, sequence: Dictionary, round_n
 
 func present_finale(target: Monster, entry: Dictionary, signature: Dictionary, phase: Phase,
 		sequence: Array[Skill] = [], mirror_name: String = "", healed: float = -1.0,
-		song_locks: Array = [], starting_round: int = 1) -> void:
+		song_locks: Array = [], starting_round: int = 1, show_panel: bool = true) -> void:
 	heading.text = "Round %d of 3 · %s" % [entry.round, target.display_name]
 	_phase = phase
 	_kiss_rate = target.hp * 0.03
@@ -179,7 +179,7 @@ func present_finale(target: Monster, entry: Dictionary, signature: Dictionary, p
 	update_finale_healing(healed, false)
 	_update_song_row()
 	_finale_rows.visible = not _offering_rows.is_empty()
-	show()
+	visible = show_panel
 
 
 func update_finale_signature(signature: Dictionary) -> void:

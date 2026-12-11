@@ -54,6 +54,7 @@ var clock_frost: Control
 
 var _playback: CombatPlayback = null
 var _intro_remaining_sec := 0.0
+var _reserved_finisher: CombatResolver.CastEvent
 var _intro_duration_sec := 0.0
 var _intro_scales_with_playback_speed := true
 var _result: CombatResolver.CombatResult = null
@@ -142,6 +143,11 @@ func elapsed_ms() -> float:
 	return _playback.elapsed_ms() if _playback != null else 0.0
 
 
+func reserve_dragon_finisher(cast: CombatResolver.CastEvent) -> void:
+	_reserved_finisher = cast
+	_playback.end_at_last_event()
+
+
 func countdown_remaining_ms() -> float:
 	return _playback.countdown_remaining_ms() if _playback != null else 0.0
 
@@ -167,6 +173,7 @@ func set_speed(speed: float) -> void:
 ## text, or _playback_active -- see this class's header for why those stay
 ## with the caller.
 func start(result: CombatResolver.CombatResult, monster: Monster, wyvern_effect_active: bool, bandit_blade_effect_active: bool, play_intro_animation: bool, play_contract_traversal: bool = false, effective_slow: float = -1.0) -> void:
+	_reserved_finisher = null
 	_visual_frame_generation += 1
 	_visual_frames_held = false
 	_awaiting_first_visual_frame = false
@@ -311,9 +318,18 @@ func _update_macro_progress() -> void:
 func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 	if effect_icons != null:
 		effect_icons.advance_to(event.time_ms, event.sequence if event.sequence > 0 else 9223372036854775807)
+	if _reserved_finisher != null and event.cast == _reserved_finisher:
+		cast_played.emit(event.cast)
+		if event.cast.gold_stolen > 0: gold_stolen_played.emit(event.cast.gold_stolen)
+		_hp = maxf(_hp - event.total_health_loss(), 0.0)
+		_apply_hp(0.0)
+		return
 	if not event.healing.is_empty():
 		_hp = minf(float(_monster.hp), _hp + float(event.healing.amount))
 		_apply_hp(0.0)
+		if not skipping and _popup_layer != null:
+			_popup_layer.spawn("+%.0f" % float(event.healing.amount), CombatPopupLayer.Kind.HEAL,
+				Color.TRANSPARENT, CombatEffectIcons.reduced_motion)
 		return
 	if event.is_tick:
 		_stacks = event.tick.stacks_remaining
@@ -402,6 +418,7 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 
 
 func _on_cast_start(cast: CombatResolver.CastEvent) -> void:
+	if cast == _reserved_finisher: return
 	if _monster != null and _monster.interrupt_skip_count > 0:
 		_interrupt_repeat_count = cast.interrupt_repeat_count
 		_update_hud_readout()
@@ -420,6 +437,9 @@ func _update_interrupt_skill_lock(cast: CombatResolver.CastEvent) -> void:
 		return
 	var key := _skill_lock_key(cast.skill)
 	if key == "":
+		return
+	if cast.song_locked and cast.skill.cooldown_ms > 0:
+		_skill_build_panel.set_interrupt_locked_skill(cast.skill, true)
 		return
 	if cast.interrupt_triggered and cast.interrupt_skip_count_applied > 0:
 		_interrupt_skill_lock_counts[key] = cast.interrupt_skip_count_applied

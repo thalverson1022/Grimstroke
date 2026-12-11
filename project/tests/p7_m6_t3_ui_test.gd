@@ -224,3 +224,36 @@ func confirmation(screen: Control, dialog_name: String, accept: bool) -> void:
 	var button: Button = dialog.get_ok_button() if accept else dialog.get_cancel_button()
 	button.pressed.emit()
 	await settle()
+
+
+func drag_offering_gear(source: Control, target: Control) -> void:
+	var start := source.get_global_rect().get_center()
+	var finish := target.get_global_rect().get_center()
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = start
+	mouse.global_position = start
+	root.push_input(mouse, true)
+	var down := InputEventMouseButton.new()
+	down.position = start
+	down.global_position = start
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	root.push_input(down, true)
+	await process_frame
+	var previous := start
+	for position: Vector2 in [start.lerp(finish, 0.5), finish]:
+		var move := InputEventMouseMotion.new()
+		move.position = position
+		move.global_position = position
+		move.relative = position - previous
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(move, true)
+		previous = position
+		await process_frame
+	check(root.gui_is_dragging(), "the gear starts a native drag")
+	var up := InputEventMouseButton.new()
+	up.position = finish
+	up.global_position = finish
+	up.button_index = MOUSE_BUTTON_LEFT
+	root.push_input(up, true)
+	await settle()

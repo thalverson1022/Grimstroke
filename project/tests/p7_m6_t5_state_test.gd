@@ -238,6 +238,7 @@ func finish_dragons(state, chrono_id: String, second_pair: Array, mirror_id: Str
 		and state.cathedral_blessings[0].attempts == 1 and state.phase7.lives == 1,
 		"the final form has its own full HP and timer, and spends the final attempt's blessing charge")
 	roundtrip_mountain(state, "actual final Dragon result before conquest")
+	check(state.claim_peak_reward(state.peak_reward_choices()[0]), "claim a Legendary before returning to town")
 	var conquered: bool = state.advance_mountain_round()
 	check(conquered and not state.advance_mountain_round() and state.phase7.location == "town"
 		and state.phase7.mountain.is_empty() and state.phase7.first_conquest.offerings == [KISS, MIRROR, third_pair[0]]

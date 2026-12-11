@@ -23,7 +23,7 @@ const PopupLayout = preload("res://scripts/ui/combat_popup_layout.gd")
 ## of scope for it. Worth unifying onto this shared class later; see the
 ## tech-debt doc.
 
-enum Kind { NORMAL, CRIT, POISON_TICK, PROC }
+enum Kind { NORMAL, CRIT, POISON_TICK, PROC, HEAL }
 
 const RETRIGGER_OPACITY := 0.65
 const RETRIGGER_LIFETIME_SEC := 0.24
@@ -188,6 +188,10 @@ func spawn(text: String, kind: int, color_override: Color = Color.TRANSPARENT, s
 		Kind.PROC:
 			font_size = POPUP_PROC_FONT_SIZE
 			color = POPUP_PROC_COLOR
+		Kind.HEAL:
+			font_size = 36
+			color = Color("#7ef2a7")
+			label.name = "EnemyHealPopup"
 	if color_override.a > 0:
 		color = color_override
 		label.name = "CategoryFloatingText"
@@ -198,7 +202,7 @@ func spawn(text: String, kind: int, color_override: Color = Color.TRANSPARENT, s
 	add_child(label)
 	label.reset_size()
 	label.pivot_offset = label.size * 0.5
-	var fit := PopupLayout.place(label, self, _combat_stage, kind == Kind.POISON_TICK)
+	var fit := PopupLayout.place(label, self, _combat_stage, kind == Kind.POISON_TICK, kind == Kind.HEAL)
 	var spawn_position := label.position
 	var spawn_x := spawn_position.x
 	var spawn_y := spawn_position.y

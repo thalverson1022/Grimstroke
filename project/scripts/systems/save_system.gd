@@ -864,6 +864,13 @@ static func _valid_run_shapes(data: Dictionary, expected_item_schema: int = 0) -
 				return false
 	if typeof(data.get("highest_run_dps", 0.0)) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(data.get("highest_run_dps", 0.0))):
 		return false
+	if data.has("run_recap_totals"):
+		var totals: Variant = data.run_recap_totals
+		if not totals is Dictionary or totals.size() != 6: return false
+		for field in ["slain", "legendaries", "rerolls", "imbued", "sacrificed"]:
+			if typeof(totals.get(field)) != TYPE_INT or totals[field] < 0: return false
+		var hit: Variant = totals.get("biggest_hit")
+		if typeof(hit) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(hit)) or hit < 0: return false
 	for field in ["active_contract", "current_route_node"]:
 		if data.get(field) != null and typeof(data[field]) != TYPE_STRING:
 			return false
@@ -985,6 +992,7 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"completed_contract_count": state.completed_contract_count,
 		"secondary_subclass_offer_ids": state.secondary_subclass_offer_ids.duplicate(),
 		"highest_run_dps": state.highest_run_dps,
+		"run_recap_totals": state.run_recap_totals.duplicate(),
 		"run_encounter_history": _run_encounter_history_to_data(state.run_encounter_history),
 		"contract_offer_index": state.contract_offer_index,
 		"defeated_generated_boss_ids": state.defeated_generated_boss_ids.duplicate(),
@@ -1150,6 +1158,7 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.secondary_subclass_offer_ids.assign(data.get("secondary_subclass_offer_ids", []))
 	state.highest_run_dps = maxf(0.0, float(data.get("highest_run_dps", 0.0)))
 	state.run_encounter_history = _run_encounter_history_from_data(data.get("run_encounter_history", []))
+	state.run_recap_totals = data.run_recap_totals.duplicate() if data.has("run_recap_totals") else _legacy_recap_totals(state)
 	state.contract_offer_index = int(data.get("contract_offer_index", 0))
 	state.defeated_generated_boss_ids = _unique_string_array(data.get("defeated_generated_boss_ids", []))
 	state.current_encounter_index = int(data.get("current_encounter_index", 0))
@@ -2101,6 +2110,22 @@ static func _unique_string_array(list) -> Array[String]:
 		seen[text] = true
 		out.append(text)
 	return out
+
+
+static func _legacy_recap_totals(state) -> Dictionary:
+	var totals: Dictionary = state.RECAP_TOTALS.duplicate()
+	totals.rerolls = state.shop_reroll_count
+	var pending := {}
+	for row: Dictionary in state.run_encounter_history:
+		if not row.is_win: continue
+		if row.contract_name == "Mountain Road":
+			match row.enemy_name:
+				"Ice Queen": continue
+				"White Dragon", "Mysterious Hermit", "Pumacorn", "Banshee Harpee":
+					pending[row.enemy_name] = not pending.get(row.enemy_name, false)
+					if pending[row.enemy_name]: continue
+		totals.slain += 1
+	return totals
 
 
 static func _run_encounter_history_to_data(history: Array) -> Array:

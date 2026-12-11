@@ -100,6 +100,7 @@ func check_hermit(game, combat, state, width: int) -> void:
 	check(study != null and study.get_node("Icon").texture.resource_path.ends_with("hermit_study.png")
 		and study.tooltip_text == "Studying\nThe Hermit watches how you attack."
 		and not combat._mountain_round_panel.visible, "phase one shows only the study icon and a spoiler-free tooltip")
+	check_road_icon_size(combat, study)
 	var venom: Skill = state.unlocked_skills().filter(func(skill: Skill) -> bool: return skill.id == "skill.venom_jab").front()
 	var sequence: Array[Skill] = [venom, STAB]
 	# Give both skills and the first poison tick time to land with the Road playtest gear.
@@ -129,6 +130,7 @@ func check_hermit(game, combat, state, width: int) -> void:
 	var uses := "1 use" if count == 1 else "%d uses" % count
 	check(adaptation.get_node("Icon").texture.resource_path.ends_with("hermit_adaptation.png")
 		and rows.contains("Venom Jab") and rows.contains("Stab") and rows.contains("Poison · %s · −%d%% damage" % [uses, mini(count, 50)]), "phase two uses the adaptation icon with exact frozen reductions on hover")
+	check_road_icon_size(combat, adaptation)
 	var hover := InputEventMouseMotion.new()
 	hover.position = adaptation.get_global_rect().get_center()
 	hover.global_position = hover.position
@@ -273,6 +275,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 		if chip.get_meta("effect_id", "") == "elemental_dodge": dodge_chip = chip
 	check(dodge_chip != null and dodge_chip.get_node("Icon").material == combat._pumacorn_dodge_material()
 		and dodge_chip.tooltip_text == "Elemental Dodge: 30% chance to dodge both physical and elemental attacks.", "red dodge icon shows the requested tooltip")
+	check_road_icon_size(combat, dodge_chip)
 	var damage := winning_damage(state, sequence, [180.0, 120.0, 80.0, 50.0, 30.0, 15.0], func(signature: Dictionary) -> bool:
 		return int(signature.get("pumacorn_dodges", 0)) > 0)
 	if failed: return
@@ -291,6 +294,15 @@ func check_long_route(game, combat, state, width: int) -> void:
 		and combat._hud_effect_row.get_child_count() == 0, "the defense counters end on the authored values and the dodge icon is gone")
 	check(combat._hud_armor_icon.tooltip_text.contains("%d dodges granted +%d armor" % [dodges, 20 * dodges])
 		and combat._hud_resist_icon.tooltip_text.contains("+%d%% resistance" % mini(90, dodges)), "Pumacorn’s defenses explain adaptation on hover")
+	for defense: Control in [combat._hud_armor_icon, combat._hud_resist_icon]:
+		defense.grab_focus()
+		await process_frame
+		var keyboard_tip := defense.get_node_or_null("KeyboardTooltip") as Control
+		check(keyboard_tip != null and keyboard_tip.find_children("*", "Label", true, false).any(func(label: Label) -> bool:
+			return label.text.contains("Hardened Adaptation")
+		), "Pumacorn’s defense tooltip explains adaptation on keyboard focus")
+		if defense == combat._hud_resist_icon: await shot("pumacorn_keyboard_adaptation_%d" % width)
+		defense.release_focus()
 	await shot("pumacorn_adaptation_%d" % width)
 	await resolve_attempt(combat, state, sequence, 50000.0, true)
 	if failed: return
@@ -315,7 +327,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 		and first.tooltip_text == curse_copy and not combat._mountain_round_panel.visible,
 		"Harpee's Curse shows the supplied icon and short tooltip without a round panel")
 	if failed: return
-	check_harpee_icon_size(combat, first)
+	check_road_icon_size(combat, first)
 	if failed: return
 	await resolve_attempt(combat, state, sequence, 4000.0, true, true)
 	if failed: return
@@ -348,7 +360,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 	check(second != null and second.get_node("Icon").texture == combat._harpee_icon(true)
 		and second.tooltip_text == expected, "Corrupted Time shows the shortened copy and exact cooldown, excluding Stab")
 	if failed: return
-	check_harpee_icon_size(combat, second)
+	check_road_icon_size(combat, second)
 	var hover := InputEventMouseMotion.new()
 	hover.position = second.get_global_rect().get_center()
 	hover.global_position = hover.position
@@ -420,12 +432,13 @@ func harpee_chip(combat) -> Control:
 	return null
 
 
-func check_harpee_icon_size(combat, chip: Control) -> void:
+func check_road_icon_size(combat, chip: Control) -> void:
+	if chip == null: return
 	var icon := chip.get_node("Icon") as TextureRect
 	var image_size := icon.texture.get_size()
 	var visible_width := minf(icon.size.x, icon.size.y * image_size.x / image_size.y)
 	var armor_width: float = combat._hud_armor_icon.get_combined_minimum_size().x
-	check(absf(visible_width - armor_width) <= 1.0, "the hourglass artwork matches the standard defense icon width")
+	check(absf(visible_width - armor_width) <= 1.0, "%s matches the standard defense icon width" % chip.get_meta("effect_id"))
 
 
 func capture_defense_reveal(combat, width: int) -> void:

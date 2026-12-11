@@ -151,6 +151,7 @@ var _inventory_tween: Tween
 var _drawer_order: Array[Control] = []
 var _abandon_dialog: ConfirmationDialog
 var initial_destination := ""
+var arriving_from_peak := false
 var resume_dojo_first_visit := false
 var dojo_returning := false
 var _dojo_confirmation: ConfirmationDialog
@@ -341,6 +342,10 @@ func _ready() -> void:
 	_build_blacksmith_story()
 	_build_cathedral_story()
 	show_destination("Tavern" if BuildState.ghit_introduction_pending else initial_destination)
+	if arriving_from_peak and not CombatEffectIcons.reduced_motion:
+		_navigation_busy = true
+		_set_activity_opacity(0.0)
+		_set_road_zoom(1.0)
 	_build_introduction()
 
 func _build_stats_drawer() -> void:
@@ -732,8 +737,11 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 			var button := _button(DESTINATION_NAMES[place], func(): navigate_destination(place), grid)
 			button.clip_text = false
 			button.name = place.replace(" ", "") + "Destination"
-			button.custom_minimum_size.y = 44
 			button.tooltip_text = ""
+			if place == "Road" and not BuildState.phase7.first_conquest.is_empty():
+				button.disabled = true
+				button.tooltip_text = "Peak Deeps conquered."
+			button.custom_minimum_size.y = 44
 	else:
 		if value not in ["Tavern", "Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master", "Road"]:
 			_label(DESCRIPTIONS.get(value, "Service not yet available."))
@@ -1140,9 +1148,18 @@ func _animate_road_transition(value: String) -> void:
 		_activity_tween.tween_method(_set_activity_opacity, 0.0, 1.0, 0.25)
 	_activity_tween.tween_callback(_complete_activity_transition)
 
+
+func preparation_presentation_ready() -> void:
+	if not arriving_from_peak or CombatEffectIcons.reduced_motion: return
+	arriving_from_peak = false
+	_activity_tween = UI_MOTION.tween(self)
+	_activity_tween.tween_method(_set_road_zoom, 1.0, 0.0, 0.85)
+	_activity_tween.tween_method(_set_activity_opacity, 0.0, 1.0, 0.25)
+	_activity_tween.tween_callback(_complete_activity_transition)
+
 func _on_mountain_departure_requested() -> void:
 	if destination != "Road" or _leaving or _navigation_busy or _transaction_busy or not _ensure_saved(): return
-	if not is_instance_valid(_road_preview) or _road_preview.selected_id != "boarceratops": return
+	if not is_instance_valid(_road_preview) or not _road_preview.eligible(_road_preview.selected_id): return
 	if not BuildState.can_begin_mountain_ascent() or get_node_or_null("MountainDepartureConfirmation") != null: return
 	var revision: int = BuildState.phase7.revision
 	var action_id: String = BuildState.next_adventure_action_id()

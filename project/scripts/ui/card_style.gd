@@ -499,11 +499,7 @@ static func gear_comparison_lines(item: GearItem, theme_owner: Control) -> Packe
 	var lines: PackedStringArray = []
 	if item == null or is_unidentified_chaos(item):
 		return lines
-	var state = theme_owner.get_node_or_null("/root/BuildState")
-	for property in theme_owner.get_property_list():
-		if property.name in ["state", "_state"] and theme_owner.get(property.name) != null:
-			state = theme_owner.get(property.name)
-			break
+	var state = _tooltip_state(theme_owner)
 	if state == null or state.selected_class == null:
 		return lines
 	var equipped: Array[GearItem] = state.equipped_gear().duplicate()
@@ -690,6 +686,9 @@ static func _make_tooltip_box(theme_owner: Control, header: String, body: String
 
 static func _add_gear_tooltip_line_labels(vbox: VBoxContainer, theme_owner: Control, gear: GearItem) -> void:
 	var default_color := theme_owner.get_theme_color("font_color", "TooltipLabel")
+	var state = _tooltip_state(theme_owner)
+	var finale: Dictionary = state.finale_effect_context() if state != null and state.has_method("finale_effect_context") else {}
+	var suppress_stats: bool = gear.slot == GearItem.SlotType.WEAPON and "boiling_pool" in finale.get("selected_offerings", [])
 	if is_unidentified_chaos(gear):
 		for line in gear_tooltip_lines(gear):
 			_add_plain_tooltip_label(vbox, line, default_color)
@@ -704,18 +703,21 @@ static func _add_gear_tooltip_line_labels(vbox: VBoxContainer, theme_owner: Cont
 			if StatModifierFormatter.format(affix) != "":
 				legendary_affixes.append(affix)
 		legendary_affixes.sort_custom(_sort_affixes_for_display)
-		_add_affix_group_labels(vbox, "Stats:", legendary_affixes, gear, default_color)
+		_add_affix_group_labels(vbox, "Stats:", legendary_affixes, gear, default_color, suppress_stats)
 		var legendary_text := LegendaryCatalog.effect_text(gear)
 		if legendary_text != "":
 			_add_plain_tooltip_label(vbox, "Legendary Effect:", default_color)
-			_add_plain_tooltip_label(vbox, legendary_text, STAT_COLOR_SPECIAL)
+			if finale.get("mirror_instance_id", "") == gear.instance_id and not gear.instance_id.is_empty():
+				_add_rich_tooltip_label(vbox, suppressed_text(legendary_text), legendary_text, default_color)
+			else:
+				_add_plain_tooltip_label(vbox, legendary_text, STAT_COLOR_SPECIAL)
 		return
 	if gear.tier == GearItem.Tier.CHAOS:
 		var chaos_affixes: Array[StatModifier] = []
 		for affix: StatModifier in gear.affixes:
 			if StatModifierFormatter.format(affix) != "":
 				chaos_affixes.append(affix)
-		_add_affix_group_labels(vbox, "Stats:", chaos_affixes, gear, default_color)
+		_add_affix_group_labels(vbox, "Stats:", chaos_affixes, gear, default_color, suppress_stats)
 		return
 	var positive_affixes: Array[StatModifier] = []
 	var drawback_affixes: Array[StatModifier] = []
@@ -734,15 +736,16 @@ static func _add_gear_tooltip_line_labels(vbox: VBoxContainer, theme_owner: Cont
 	positive_affixes.sort_custom(_sort_affixes_for_display)
 	drawback_affixes.sort_custom(_sort_affixes_for_display)
 	special_affixes.sort_custom(_sort_affixes_for_display)
-	_add_affix_group_labels(vbox, "Stats:", positive_affixes, gear, default_color)
-	_add_affix_group_labels(vbox, "Drawbacks:", drawback_affixes, gear, default_color)
-	_add_affix_group_labels(vbox, "Special:", special_affixes, gear, default_color)
+	_add_affix_group_labels(vbox, "Stats:", positive_affixes, gear, default_color, suppress_stats)
+	_add_affix_group_labels(vbox, "Drawbacks:", drawback_affixes, gear, default_color, suppress_stats)
+	_add_affix_group_labels(vbox, "Special:", special_affixes, gear, default_color, suppress_stats)
 	for trigger in gear.triggered_skill_effects:
 		if trigger != null and trigger.skill != null:
 			_add_plain_tooltip_label(vbox, "%d%% chance to trigger %s" % [roundi(trigger.chance * 100.0), trigger.skill.display_name], default_color)
 
 
-static func _add_affix_group_labels(vbox: VBoxContainer, heading: String, affixes: Array, gear: GearItem, default_color: Color) -> void:
+static func _add_affix_group_labels(vbox: VBoxContainer, heading: String, affixes: Array, gear: GearItem,
+		default_color: Color, suppressed: bool = false) -> void:
 	if affixes.is_empty():
 		return
 	_add_plain_tooltip_label(vbox, heading, default_color)
@@ -762,7 +765,8 @@ static func _add_affix_group_labels(vbox: VBoxContainer, heading: String, affixe
 			row.add_theme_constant_override("separation", 1)
 			vbox.add_child(row)
 			parent = row
-		_add_rich_tooltip_label(parent, _bbcode_for_affix_line(gear, affix, line), line, default_color, _font_size_for_affix_line(gear, affix))
+		var formatted := suppressed_text(line) if suppressed else _bbcode_for_affix_line(gear, affix, line)
+		_add_rich_tooltip_label(parent, formatted, line, default_color, _font_size_for_affix_line(gear, affix))
 		if marker != null:
 			var icon := make_pixel_icon(marker, Vector2(16, 16))
 			icon.name = "ForgedStatIcon" if gear.forge_locked else "RerolledStatIcon"
@@ -833,6 +837,17 @@ static func _bbcode_for_affix_line(gear: GearItem, affix: StatModifier, line: St
 	if is_max_value_roll(gear, affix):
 		return "[font_size=%d][b]%s[/b][/font_size]" % [TOOLTIP_RICH_MAX_ROLL_FONT_SIZE, colored]
 	return colored
+
+
+static func suppressed_text(text: String) -> String:
+	return "[color=#f28e86][s]%s[/s][/color]" % _escape_bbcode(text)
+
+
+static func _tooltip_state(theme_owner: Control) -> Object:
+	for property in theme_owner.get_property_list():
+		if property.name in ["state", "_state"] and theme_owner.get(property.name) != null:
+			return theme_owner.get(property.name)
+	return theme_owner.get_node_or_null("/root/BuildState")
 
 
 static func _font_size_for_affix_line(gear: GearItem, affix: StatModifier) -> int:
