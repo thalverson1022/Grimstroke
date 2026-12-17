@@ -83,6 +83,7 @@ var _hud_resist_label: Label
 var _clear_status_chips: Callable
 var _add_status_chip: Callable
 var _flash_status_chips: Callable
+var _refresh_defense_tooltips: Callable
 var _pending_cleanse_status_flash := false
 var _awaiting_first_visual_frame := false
 var _visual_frames_held := false
@@ -125,7 +126,7 @@ func set_popup_layer(layer: CombatPopupLayer) -> void:
 ## _clear_hud_status_chips()/_add_hud_status_chip() signatures exactly --
 ## shared with the pre/post-fight HUD render, so they stay owned there
 ## rather than duplicated here.
-func set_hud_widgets(hp_text_label: Label, health_bar: ProgressBar, info_label: Label, resist_label: Label, clear_chips: Callable, add_chip: Callable, flash_chips: Callable = Callable()) -> void:
+func set_hud_widgets(hp_text_label: Label, health_bar: ProgressBar, info_label: Label, resist_label: Label, clear_chips: Callable, add_chip: Callable, flash_chips: Callable = Callable(), defense_tooltips: Callable = Callable()) -> void:
 	_hud_hp_text_label = hp_text_label
 	_hud_health_bar = health_bar
 	_hud_info_label = info_label
@@ -133,6 +134,7 @@ func set_hud_widgets(hp_text_label: Label, health_bar: ProgressBar, info_label: 
 	_clear_status_chips = clear_chips
 	_add_status_chip = add_chip
 	_flash_status_chips = flash_chips
+	_refresh_defense_tooltips = defense_tooltips
 
 
 func is_active() -> bool:
@@ -215,6 +217,8 @@ func start(result: CombatResolver.CombatResult, monster: Monster, wyvern_effect_
 		_skill_build_panel.clear_combat_highlight()
 	if _skill_build_panel != null and _skill_build_panel.has_method("clear_interrupt_locks"):
 		_skill_build_panel.clear_interrupt_locks()
+	if _skill_build_panel != null and _skill_build_panel.has_method("set_cooldown_skills_interrupted"):
+		_skill_build_panel.set_cooldown_skills_interrupted(result.song_enabled)
 	if _skill_build_panel != null and _skill_build_panel.has_method("set_slow_effect_active"):
 		_skill_build_panel.set_slow_effect_active(slow > 0.0)
 	if _skill_build_panel != null and _skill_build_panel.has_method("clear_stun_effect"):
@@ -389,7 +393,7 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 			_shred_stacks = 0
 			_decay_stacks = 0
 			_resist = _monster.poison_resistance
-			_stacks = 0
+			_stacks = int(cast.status_snapshot.get("poison", 0))
 			if _combat_stage != null:
 				_combat_stage.set_poison_stacks(_stacks, not skipping and not CombatEffectIcons.reduced_motion)
 				_combat_stage.play_cleanse_effect(not skipping and not CombatEffectIcons.reduced_motion)
@@ -398,7 +402,8 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 			_combat_stage.play_stun_effect(cast.stun_duration_ms, not skipping and not CombatEffectIcons.reduced_motion, event.chain_count > 1 and event.chain_index > 1)
 		if cast.stun_duration_ms > 0 and _skill_build_panel != null and _skill_build_panel.has_method("play_stun_effect"):
 			_skill_build_panel.play_stun_effect(cast.stun_duration_ms, not skipping and not CombatEffectIcons.reduced_motion, _playback.speed)
-		_interrupt_repeat_count = cast.interrupt_repeat_count_after
+		if not cast.cooldown_blocked and not cast.resource_unavailable:
+			_interrupt_repeat_count = cast.interrupt_repeat_count_after
 		_update_interrupt_skill_lock(cast)
 		_apply_hp(PLAYBACK_HP_TWEEN_SEC)
 		if event.chain_count <= 1 or event.chain_index == 1:
@@ -419,7 +424,7 @@ func _on_event(event: CombatPlayback.PlaybackEvent) -> void:
 
 func _on_cast_start(cast: CombatResolver.CastEvent) -> void:
 	if cast == _reserved_finisher: return
-	if _monster != null and _monster.interrupt_skip_count > 0:
+	if _monster != null and _monster.interrupt_skip_count > 0 and cast.interrupt_repeat_count > 0:
 		_interrupt_repeat_count = cast.interrupt_repeat_count
 		_update_hud_readout()
 	if skipping:
@@ -437,9 +442,6 @@ func _update_interrupt_skill_lock(cast: CombatResolver.CastEvent) -> void:
 		return
 	var key := _skill_lock_key(cast.skill)
 	if key == "":
-		return
-	if cast.song_locked and cast.skill.cooldown_ms > 0:
-		_skill_build_panel.set_interrupt_locked_skill(cast.skill, true)
 		return
 	if cast.interrupt_triggered and cast.interrupt_skip_count_applied > 0:
 		_interrupt_skill_lock_counts[key] = cast.interrupt_skip_count_applied
@@ -551,6 +553,8 @@ func _update_hud_readout() -> void:
 		_hud_info_label.text = "%d" % _armor
 	if _hud_resist_label != null:
 		_hud_resist_label.text = ("%.1f%%" if _monster != null and _monster.id == "finale" else "%.0f%%") % (_resist * 100.0)
+	if _refresh_defense_tooltips.is_valid():
+		_refresh_defense_tooltips.call(_armor, _resist)
 	if _clear_status_chips.is_valid():
 		_clear_status_chips.call()
 	if _add_status_chip.is_valid():
@@ -558,8 +562,9 @@ func _update_hud_readout() -> void:
 		_add_status_chip.call("x%d" % _stacks, UIColors.TEXT_POISON, HUD_POISON_ICON)
 		_add_status_chip.call("x%d" % _shred_stacks, UIColors.TEXT_WARNING, HUD_SHRED_ICON)
 		_add_status_chip.call("x%d" % _decay_stacks, UIColors.TEXT_MAGIC, HUD_DECAY_ICON)
-		if _monster != null and _monster.interrupt_skip_count > 0:
-			_add_status_chip.call("%d/%d" % [_interrupt_repeat_count, CombatResolver.INTERRUPT_REPEAT_THRESHOLD], UIColors.TEXT_MAGIC, MECHANIC_INTERRUPT_ICON)
+		var strength := _monster.interrupt_skip_count if _monster != null else 0
+		_add_status_chip.call(CombatStatusIcons.interrupt_counter(_interrupt_repeat_count, strength),
+			UIColors.TEXT_MAGIC, MECHANIC_INTERRUPT_ICON, CombatStatusIcons.interrupt_tooltip(strength))
 	if _pending_cleanse_status_flash:
 		_pending_cleanse_status_flash = false
 		if _flash_status_chips.is_valid():

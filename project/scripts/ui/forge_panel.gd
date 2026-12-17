@@ -8,7 +8,6 @@ const DICE = preload("res://assets/ui/icons/shop_reroll_dice.png")
 const ACTION_LABELS := {"reroll": "Temper", "forge": "Imbue"}
 signal selection_changed(item_id: String)
 
-const PREFERENCES_PATH := "user://forge_preferences.cfg"
 const DRAWER_WIDTH := 300.0
 const DRAWER_GAP := 12.0
 
@@ -31,7 +30,6 @@ var _drawer_tween: Tween
 var _stat_list: VBoxContainer
 var _stat_rows: Dictionary = {}
 var _buttons: Dictionary = {}
-var _skip_modify_confirmation := false
 var _icon: TextureRect
 var _feedback := ""
 var _actions: Dictionary = {}
@@ -81,9 +79,6 @@ func _ready() -> void:
 		_compact_button_padding(button, 8.0)
 		_actions[action] = button
 
-	var preferences := ConfigFile.new()
-	if preferences.load(PREFERENCES_PATH) == OK:
-		_skip_modify_confirmation = bool(preferences.get_value("forge", "skip_modify_confirmation", false))
 	_build_drawer()
 	BuildState.build_changed.connect(_refresh)
 	BuildState.run_state_changed.connect(_refresh)
@@ -444,7 +439,7 @@ func _open_confirmation() -> void:
 		return
 	var revision: int = BuildState.phase7.revision
 	var action_id: String = BuildState.next_adventure_action_id()
-	if action == "reroll" and _skip_modify_confirmation:
+	if action == "reroll" and BuildState.skip_temper_confirmation:
 		_commit_offer(action, instance_id, token, quote.fee, revision, action_id)
 		return
 	var dialog := CONFIRMATION.new()
@@ -475,11 +470,7 @@ func _open_confirmation() -> void:
 		if _confirmation != dialog: return
 		var remember := skip != null and skip.button_pressed
 		close_confirmation()
-		if _commit_offer(action, instance_id, token, quote.fee, revision, action_id) and remember:
-			_skip_modify_confirmation = true
-			var preferences := ConfigFile.new()
-			preferences.set_value("forge", "skip_modify_confirmation", true)
-			preferences.save(PREFERENCES_PATH))
+		_commit_offer(action, instance_id, token, quote.fee, revision, action_id, remember))
 	dialog.canceled.connect(func():
 		if _confirmation == dialog: close_confirmation())
 	add_child(dialog)
@@ -487,9 +478,9 @@ func _open_confirmation() -> void:
 	dialog.popup_compact()
 
 
-func _commit_offer(action: String, item_id: String, token: String, fee: int, revision: int, action_id: String) -> bool:
+func _commit_offer(action: String, item_id: String, token: String, fee: int, revision: int, action_id: String, remember_skip: bool = false) -> bool:
 	if not is_inside_tree() or not can_transact.call(): return false
-	var committed: bool = commit_transaction.call(action, item_id, token, fee, revision, action_id)
+	var committed: bool = commit_transaction.call(action, item_id, token, fee, revision, action_id, remember_skip)
 	if committed: _feedback = ""
 	_refresh()
 	if not committed:

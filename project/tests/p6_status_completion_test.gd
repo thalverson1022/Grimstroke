@@ -123,12 +123,15 @@ func _beguiling() -> void:
 	# (10 + (3 Beguiling + 0.3 negative absorb bonus) * 2) * 0.5 = 8.3, rounded to 8.
 	check(result.tick_events[1].damage == 8.0, "Beguiling base bonus scales once and combines with negative absorb")
 	var zero := CombatResolver.resolve([beguiling], stats, target, 500, 4, true)
-	for row in zero.trace.records:
-		check(not (row.kind == "effect_lifecycle" and row.lifecycle_reason == "granted"), "zero fuel grants no bonus or Death Pact")
+	var grants := zero.trace.records.filter(func(row): return row.kind == "effect_lifecycle" and row.lifecycle_reason == "granted")
+	check(grants.size() == 1 and grants[0].payload.effect_id == "beguiling_presence"
+		and grants[0].payload.after.magnitude == 0.0 and grants[0].payload.after.crit_chance_bonus == 0.0,
+		"zero fuel grants only the Beguiling Presence immunity")
 
 func _bribery() -> void:
 	var stats: PlayerStats = Contracts.apply_passives(PlayerStats.new(), 0, false, 2)
-	stats.bonus_shred_stacks = 2
+	stats.bonus_penetration_stacks = 2
+	stats.bonus_potency_stacks = 1
 	stats.special_effects = {"double_applied_stacks": true}
 	var pocket := _utility("skill.pick_pocket")
 	var theft := Theft.new()
@@ -137,11 +140,13 @@ func _bribery() -> void:
 	var target := _monster()
 	target.dodge_chance = 1.0
 	target.cleanse_threshold = 1
-	var result := CombatResolver.resolve([pocket], stats, target, 1000, 4)
-	check(result.cast_events[0].shred_stacks_applied == 12 and result.gold_stolen == 100, "Pick Pocket applies one Bribery grant regardless of gold amount")
+	var result := CombatResolver.resolve([pocket], stats, target, 1000, 4, true)
+	check(_bribery_stacks(result) == {"penetration": 12, "potency": 10} and result.gold_stolen == 100,
+		"Pick Pocket applies one of each Bribery debuff with its own stack bonuses")
+	check(result.cast_events[0].shred_stacks_applied == 0, "Bribery leaves Armor intact")
 	check(not result.cast_events[0].cleanse_triggered, "theft Debuff keeps category rules")
 	theft.amount = 0
-	check(CombatResolver.resolve([pocket], stats, target, 1000, 4).cast_events[0].shred_stacks_applied == 0, "zero theft grants no Bribery")
+	check(_bribery_stacks(CombatResolver.resolve([pocket], stats, target, 1000, 4, true)).is_empty(), "zero theft grants no Bribery")
 	var steal := _skill("test.steal")
 	var critical := StealGoldOnCritEffect.new()
 	critical.amount = 1
@@ -149,9 +154,17 @@ func _bribery() -> void:
 	target.dodge_chance = 0.0
 	target.cleanse_threshold = 0
 	stats.crit_chance = 0.0
-	check(CombatResolver.resolve([steal], stats, target, 1000, 4).cast_events[0].shred_stacks_applied == 0, "noncritical Steal grants no Bribery")
+	check(_bribery_stacks(CombatResolver.resolve([steal], stats, target, 1000, 4, true)).is_empty(), "noncritical Steal grants no Bribery")
 	stats.crit_chance = 1.0
-	check(CombatResolver.resolve([steal], stats, target, 1000, 4).cast_events[0].shred_stacks_applied == 12, "critical successful Steal grants Bribery")
+	check(_bribery_stacks(CombatResolver.resolve([steal], stats, target, 1000, 4, true)) == {"penetration": 12, "potency": 10},
+		"critical successful Steal grants both Bribery debuffs")
+
+func _bribery_stacks(result: CombatResolver.CombatResult) -> Dictionary:
+	var stacks := {}
+	for row in result.trace.records:
+		if row.kind == "effect_lifecycle" and row.payload.effect_id in ["penetration", "potency"] and row.payload.stacks_after > 0:
+			stacks[row.payload.effect_id] = row.payload.stacks_after
+	return stacks
 
 func _integration_boundaries() -> void:
 	var stats := PlayerStats.new()

@@ -13,7 +13,7 @@ func _init(player: PlayerStats, block: float, absorb: float, trace = null, halve
 	if player.finders_keepers_rank < 0 or player.finders_keepers_rank > 2 or player.death_pact_rank < 0 or player.death_pact_rank > 3:
 		initialization_error = "Invalid Finders Keepers or Death Pact rank."
 		return
-	starting_block = block * (1.0 - 0.5 * player.finders_keepers_rank)
+	starting_block = block * (1.0 - 0.25 * player.finders_keepers_rank)
 	starting_absorb = absorb
 	var timer := TimerMath.scaled_duration(3000 + 1000 * player.death_pact_rank, player.increased_buff_duration)
 	if timer.error != "":

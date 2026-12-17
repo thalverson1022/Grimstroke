@@ -46,8 +46,7 @@ func set_enabled(value: bool) -> void:
 	screen._popup_layer.clear_transient_effects()
 	screen._combat_stage.clear_transient_effects()
 	_refresh_palette(screen)
-	screen._log_overlay.category_preview = value and screen.get_node("/root/BuildState").is_test_mode
-	screen._log_overlay.refresh_category_preview()
+	screen.combat_log_preview_changed.emit(value and screen.get_node("/root/BuildState").is_test_mode)
 func _refresh_palette(node: Node) -> void:
 	if node.get_script() == load("res://scenes/combat/available_skills_panel.gd"):
 		node._shown_ids = []

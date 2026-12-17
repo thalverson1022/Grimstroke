@@ -47,9 +47,9 @@ func _caps_and_transactions() -> void:
 	for stash in [0, 100, 499, 500, 501, 10000]:
 		var value := Gold.crit_values(player, stash, 0)
 		check(value.gilded_counted_gold == mini(stash, 500), "Gilded counted stash cap")
-		check(is_equal_approx(value.crit_multiplier, 2.5 + mini(stash, 500) * 0.01), "Gilded contribution does not cap other crit damage")
+		check(is_equal_approx(value.crit_multiplier, 2.5 + mini(stash, 500) * 0.005), "Gilded contribution does not cap other crit damage")
 	player.crit_multiplier_per_current_gold = 0.001
-	check(Gold.crit_values(player, 10000, 0).crit_multiplier == 17.5, "legacy gold scaling remains separate from Gilded cap")
+	check(Gold.crit_values(player, 10000, 0).crit_multiplier == 15.0, "legacy gold scaling remains separate from Gilded cap")
 	var transaction := Gold.theft(3, 1.3, 499, 0, "skill.steal", player)
 	check(transaction.credited_amount == 3 and transaction.stash_after == 502 and transaction.stolen_after == 3, "baseline floor and separate gold counters")
 	check(transaction.stats_before.gilded_counted_gold == 499 and transaction.stats_after.gilded_counted_gold == 500, "transaction records cap crossing")
@@ -58,7 +58,7 @@ func _caps_and_transactions() -> void:
 	talent.id = "talent.gilded_blade"
 	talent.gilded_blade_enabled = true
 	var built := BuildResolver.resolve_stats(load("res://data/classes/rogue.tres"), [], [talent], [], 10000)
-	check(built.gilded_blade_enabled and Gold.crit_values(built, 10000, 0).gilded_crit_bonus == 5.0, "explicit passive reaches resolved stats")
+	check(built.gilded_blade_enabled and Gold.crit_values(built, 10000, 0).gilded_crit_bonus == 2.5, "explicit passive reaches resolved stats")
 
 func _resolution_and_reset() -> void:
 	var player := PlayerStats.new()
@@ -96,7 +96,7 @@ func _resolution_and_reset() -> void:
 	state.add_gold(10)
 	check(state.gold == 525 and state.combat_stolen_gold == 0, "reward credit does not become theft")
 	check(state.spend_gold(425) and state.gold == 100, "spending updates current stash")
-	check(Gold.crit_values(player, state.gold, 0).gilded_crit_bonus == 1.0, "spending below cap reduces Gilded contribution")
+	check(Gold.crit_values(player, state.gold, 0).gilded_crit_bonus == 0.5, "spending below cap reduces Gilded contribution")
 	check(not state.spend_gold(101) and state.gold == 100, "failed purchase preserves gold")
 	state.reset()
 
@@ -142,11 +142,11 @@ func _thief_skills() -> void:
 	stats.silvered_edge_rank = 0
 	stats.crit_chance = 1.0
 	stats.crit_multiplier = 3.0
-	check(CombatResolver.resolve([big], stats, _monster(), 1800, 7).total_damage == 1620, "Big Score multiplies full current crit multiplier by six")
-	check(big.critical_damage_factor == 6.0 and SkillTooltipFormatter.conditions_for(big, null).contains("by 6x"), "Big Score live descriptor and tooltip agree")
+	check(CombatResolver.resolve([big], stats, _monster(), 1800, 7).total_damage == 1350, "Big Score multiplies full current crit multiplier by five")
+	check(big.critical_damage_factor == 5.0 and SkillTooltipFormatter.conditions_for(big, null).contains("by 5x"), "Big Score live descriptor and tooltip agree")
 	stats.gilded_blade_enabled = true
 	stats.current_gold = 500
-	check(CombatResolver.resolve([big], stats, _monster(), 1800, 7).total_damage == 4320, "Big Score factor includes Gilded Blade: (3+5)*6")
+	check(CombatResolver.resolve([big], stats, _monster(), 1800, 7).total_damage == 2475, "Big Score factor includes Gilded Blade at its cap")
 	stats.gilded_blade_enabled = false
 	stats.current_gold = 0
 	stats.crit_chance = 0.0
@@ -222,7 +222,7 @@ func _practice_and_gear() -> void:
 	var resolved := BuildResolver.resolve_ranked_build(registry.classes["class.rogue"], model, [gear], 500)
 	check(is_equal_approx(resolved.stats.gold_reward_multiplier, 1.8), "gear gold bucket combines with additive primary intrinsic")
 	resolved.stats.gilded_blade_enabled = true
-	check(is_equal_approx(Gold.crit_values(resolved.stats, 500, 0).crit_multiplier, registry.classes["class.rogue"].base_stats.crit_multiplier + 1.0 + 0.5 + 5.0), "Gilded leaves Cloak and gear crit contributions intact")
+	check(is_equal_approx(Gold.crit_values(resolved.stats, 500, 0).crit_multiplier, registry.classes["class.rogue"].base_stats.crit_multiplier + 1.0 + 0.5 + 2.5), "Gilded leaves Cloak and gear crit contributions intact")
 	var credited := CombatResolver.resolve([Contracts.skill("pick_pocket")], resolved.stats, _monster(), 1800, 7)
 	check(credited.gold_stolen == 18, "resolved gear plus intrinsic determines credited theft")
 	var bandit: GearItem = load("res://data/gear/bandit_blade.tres")

@@ -14,12 +14,13 @@ const GEAR_DROP_ICON_PATHS := {
 	GearItem.Tier.CRUDE: "res://assets/ui/icons/gear_drop_helm_basic.png",
 	GearItem.Tier.BASIC: "res://assets/ui/icons/gear_drop_helm_basic.png",
 	GearItem.Tier.MASTER: "res://assets/ui/icons/gear_drop_helm_master.png",
-	GearItem.Tier.EPIC: "res://assets/ui/icons/gear_drop_helm_master.png",
 	GearItem.Tier.CURSED: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.CHAOS: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.UNIQUE: "res://assets/ui/icons/gear_drop_helm_legendary.png",
 	GearItem.Tier.LEGENDARY: "res://assets/ui/icons/gear_drop_helm_legendary.png",
 }
+
+const PALETTE_HELM_TIERS := [GearItem.Tier.EPIC, GearItem.Tier.CHAOS, GearItem.Tier.UNIQUE]
+# The Basic helm's main green tone provides the reference for its pixel shading.
+const HELM_MIDTONE_GREEN := 172.0
 
 static var _gear_drop_icon_cache: Dictionary = {}
 
@@ -112,14 +113,9 @@ static func _contract_reward_icon_entries(reward: EncounterReward) -> Array[Dict
 	var entries: Array[Dictionary] = []
 	if reward == null:
 		return entries
-	var gear_tier := _contract_reward_gear_tier(reward)
-	if gear_tier >= 0:
-		entries.append({
-			"icon": _gear_drop_icon_for_tier(gear_tier),
-			"text": "x %d" % _contract_reward_gear_count(reward),
-			"color": _tier_color_for_contract_reward(gear_tier),
-			"name": "ContractGearReward",
-		})
+	var gear := gear_reward_badge(reward)
+	if not gear.is_empty():
+		entries.append(gear)
 	if reward.talent_points > 0:
 		entries.append({
 			"icon": CardStyle.talent_point_icon(),
@@ -135,6 +131,18 @@ static func _contract_reward_icon_entries(reward: EncounterReward) -> Array[Dict
 			"name": "ContractGoldReward",
 		})
 	return entries
+
+
+static func gear_reward_badge(reward: EncounterReward) -> Dictionary:
+	var tier := _contract_reward_gear_tier(reward)
+	if tier < 0:
+		return {}
+	return {
+		"icon": _gear_drop_icon_for_tier(tier),
+		"text": "x %d" % _contract_reward_gear_count(reward),
+		"color": _tier_color_for_contract_reward(tier),
+		"name": "ContractGearReward",
+	}
 
 
 static func _contract_reward_summary_text(reward: EncounterReward) -> String:
@@ -214,13 +222,28 @@ static func _contract_reward_gear_count(reward: EncounterReward) -> int:
 
 
 static func _gear_drop_icon_for_tier(tier: int) -> Texture2D:
-	var normalized_tier := tier if GEAR_DROP_ICON_PATHS.has(tier) else GearItem.Tier.BASIC
+	var use_palette := tier in PALETTE_HELM_TIERS
+	var normalized_tier := tier if use_palette or GEAR_DROP_ICON_PATHS.has(tier) else GearItem.Tier.BASIC
 	if _gear_drop_icon_cache.has(normalized_tier):
 		return _gear_drop_icon_cache[normalized_tier]
-	var texture := load(GEAR_DROP_ICON_PATHS[normalized_tier]) as Texture2D
+	var path: String = GEAR_DROP_ICON_PATHS[GearItem.Tier.BASIC if use_palette else normalized_tier]
+	var texture := load(path) as Texture2D
 	if texture == null:
 		return null
-	texture.resource_name = GEAR_DROP_ICON_PATHS[normalized_tier]
+	if use_palette:
+		var pixels := texture.get_image()
+		var color := GearGenerator.tier_color(normalized_tier)
+		for y in pixels.get_height():
+			for x in pixels.get_width():
+				var pixel := pixels.get_pixel(x, y)
+				var shade := pixel.g8 / HELM_MIDTONE_GREEN
+				var shaded := color.darkened(1.0 - shade) if shade <= 1.0 else color.lightened((shade - 1.0) * 0.5)
+				shaded.a = pixel.a
+				pixels.set_pixel(x, y, shaded)
+		texture = ImageTexture.create_from_image(pixels)
+		texture.resource_name = "%s reward helmet" % GearGenerator.tier_name(normalized_tier)
+	else:
+		texture.resource_name = path
 	_gear_drop_icon_cache[normalized_tier] = texture
 	return texture
 

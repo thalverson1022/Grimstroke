@@ -413,11 +413,24 @@ func exercise_cathedral_rewards(town, state, width: String) -> void:
 		"temporary blessing shows its icon, attempt count and exact effect")
 	await shot("cathedral_blessing_" + width)
 	await pointer(altar.slot)
-	check(state.cathedral_pending_blessing.is_empty() and state.cathedral_blessings.size() == 1 and altar._buff_row.visible,
-		"clicking a blessing activates it and adds it to the player buff area")
-	check(altar._buff_row.get_child(0).tooltip_text == damage_tooltip, "collected buff shows the same blessing tooltip")
+	var blessing_bar: HFlowContainer = town.shared_drawers.blessing_bar
+	check(state.cathedral_pending_blessing.is_empty() and state.cathedral_blessings.size() == 1 and blessing_bar.visible,
+		"clicking a blessing activates it in the upper-left Adventure bar")
+	check(blessing_bar.get_child(0).tooltip_text == damage_tooltip
+		and blessing_bar.get_child(0).get_node("FightsRemaining").text == "10",
+		"the collected blessing keeps its tooltip and displays remaining fights")
 	await shot("cathedral_blessing_collected_" + width)
 	await exercise_cathedral_reveal_variants(town, state, width)
+	town.show_destination("")
+	await settle()
+	check(blessing_bar.is_visible_in_tree() and blessing_bar.global_position == Vector2(16, 82),
+		"Town keeps the active blessing row in the upper-left")
+	await shot("town_blessings_" + width)
+	town.show_destination("Shop")
+	await settle()
+	check(blessing_bar.is_visible_in_tree() and blessing_bar.get_child(0).get_node("FightsRemaining").text == "10",
+		"Shop keeps the same blessing row and remaining fights")
+	await shot("shop_blessings_" + width)
 
 
 func exercise_cathedral_reveal_variants(town, state, width: String) -> void:

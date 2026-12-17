@@ -230,7 +230,7 @@ static func effects(talent: Talent, rank: int) -> String:
 	if data.dusk_strike_enabled:
 		parts.append("Positive Decay applications also apply 1 base Shred, independently modified by Shred stack bonuses and doubling.")
 	if data.umbral_presence_enabled:
-		parts.append("Raises the Poison stack cap to 80.")
+		parts.append("Poison cannot be cleansed. Raises the Poison stack cap from 20 to 80.")
 	for augment in data.skill_augments:
 		if augment.poison_stacks_applied > 0:
 			parts.append("Stab and Heavy Slash apply %d base Poison on connected hits. Stack bonuses apply; Death Blade suppresses all Stab Poison." % augment.poison_stacks_applied)
@@ -245,11 +245,11 @@ static func effects(talent: Talent, rank: int) -> String:
 	if data.shred_cleanse_immune:
 		parts.append("Your Shred cannot be cleansed. Bonus stacks increase each eligible application, not the 500-stack cap.")
 	if data.bribery_base_stacks > 0:
-		parts.append("Each theft that credits gold applies %d base Shred stacks, regardless of gold amount. Stack bonuses apply." % data.bribery_base_stacks)
+		parts.append("Each successful theft applies %d base stacks each of Penetration and Potency. Stack bonuses apply." % data.bribery_base_stacks)
 	if data.finders_keepers_rank > 0:
-		parts.append("Enemies begin combat with %d%% less block. Later Penetration can reduce it further." % (50 * data.finders_keepers_rank))
+		parts.append("Enemies begin combat with %d%% less Block. Later Penetration can reduce it further." % (25 * data.finders_keepers_rank))
 	if data.gilded_blade_enabled:
-		parts.append("Each gold in your stash adds 1% crit damage, counting up to 500 gold.")
+		parts.append("Each gold in your stash adds 0.5% crit damage, up to +250%.")
 	if data.silvered_edge_rank > 0:
 		parts.append("Each gold stolen this fight adds 1%% crit chance, up to %d%% from this talent. Starting gold and rewards do not count." % (25 * data.silvered_edge_rank))
 	if talent.id == "talent.sticky_fingers":
@@ -320,7 +320,7 @@ func bonus_summary(tree: SubclassTree, primary: bool) -> String:
 		return "Bonus: NONE"
 	var parts: PackedStringArray = []
 	for modifier in tree.primary_point_modifiers:
-		parts.append(tree_modifier_text(modifier) + " per invested point" + ("" if tree.id in ["tree.thief","tree.assassin","tree.shadow"] else " (primary only)"))
+		parts.append(tree_modifier_text(modifier) + " per invested point")
 	return preload("res://scripts/ui/presentation_keywords.gd").normalize("Bonus: " + ", ".join(parts))
 
 func unlock_tooltip(skill: Skill) -> String:

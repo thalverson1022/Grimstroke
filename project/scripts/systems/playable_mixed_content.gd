@@ -43,7 +43,7 @@ static func extend_registry(registry: BuildContentRegistry) -> void:
 	thief.display_name = "Thief"
 	thief.ranked_content_ready = true
 	thief.innate_modifiers = [modifier(StatCatalog.INCREASED_GOLD, 0.1)]
-	thief.primary_point_modifiers = [modifier(StatCatalog.INCREASED_GOLD, 0.02)]
+	thief.primary_point_modifiers = [modifier(StatCatalog.INCREASED_GOLD, 0.01)]
 	var keen := Talent.new()
 	keen.id = "talent.keen_eye"
 	keen.display_name = "Keen Eye"

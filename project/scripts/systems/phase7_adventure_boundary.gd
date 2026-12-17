@@ -2,7 +2,7 @@ class_name Phase7AdventureBoundary
 extends RefCounted
 ## Explicit release initialization. Probes never call this mutating boundary.
 const MARKER_PATH := "user://phase7_adventure_epoch.json"
-const RELEASE_EPOCH := 3
+const RELEASE_EPOCH := 4
 const RETIRED_ITEM_SCHEMA := 1
 const ITEM_LISTS := ["inventory", "shop_offers", "pending_reward_choices"]
 static var marker_path := MARKER_PATH
@@ -67,7 +67,13 @@ static func initialize(confirmed_replacement_source: String = "") -> bool:
 				return false
 			var data: Dictionary = parsed.data
 			if path == SaveSystem.save_path and SaveSystem._full_data_error(data) == "": continue
-			var recognized: bool = _recognizable_pre_m5(data) if path == SaveSystem.save_path else (typeof(data.get("save_version")) == TYPE_INT and data.save_version >= 1 and data.save_version <= 5 and _recognizable_old(data))
+			var recognizable_legacy: bool = typeof(data.get("save_version")) == TYPE_INT and data.save_version >= 1 and data.save_version <= 5
+			var recognized: bool
+			if path == SaveSystem.save_path:
+				var recognizable_envelope: bool = data.get("ruleset") in [SaveSystem.M5_RULESET, SaveSystem.M6_RULESET]
+				recognized = (recognizable_envelope and SaveSystem._full_data_error(data, true) == "") or _recognizable_pre_m5(data)
+			else:
+				recognized = recognizable_legacy and _recognizable_old(data)
 			if not recognized:
 				if confirmed: continue
 				last_error = "Unidentified or future Adventure preserved: " + candidate + ". Use confirmed New Adventure to replace it."
@@ -83,7 +89,7 @@ static func initialize(confirmed_replacement_source: String = "") -> bool:
 	if not marked:
 		last_error = "Adventure release marker could not be saved; retry startup."
 		return false
-	if not pending.is_empty(): last_notice = "Older Adventures were retired for the M5 release. Practice and settings were preserved."
+	if not pending.is_empty(): last_notice = "Older Adventures were retired for the M8 release. Practice and settings were preserved."
 	return true
 
 

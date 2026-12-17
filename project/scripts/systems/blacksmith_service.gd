@@ -7,20 +7,20 @@ const FORGE := "forge"
 const PREFERRED_PERCENT := 80
 const MAX_FEE := 9223372036854775807
 const REROLL_FEES := {
-	GearItem.Tier.BASIC: 20,
-	GearItem.Tier.MASTER: 30,
-	GearItem.Tier.EPIC: 40,
-	GearItem.Tier.CURSED: 40,
-	GearItem.Tier.UNIQUE: 60,
+	GearItem.Tier.BASIC: 35,
+	GearItem.Tier.MASTER: 55,
+	GearItem.Tier.EPIC: 75,
+	GearItem.Tier.CURSED: 75,
+	GearItem.Tier.UNIQUE: 110,
 }
 const FORGE_FEES := {
-	GearItem.Tier.BASIC: 60,
-	GearItem.Tier.MASTER: 90,
-	GearItem.Tier.EPIC: 120,
-	GearItem.Tier.CURSED: 120,
-	GearItem.Tier.CHAOS: 150,
-	GearItem.Tier.UNIQUE: 180,
-	GearItem.Tier.LEGENDARY: 240,
+	GearItem.Tier.BASIC: 90,
+	GearItem.Tier.MASTER: 130,
+	GearItem.Tier.EPIC: 170,
+	GearItem.Tier.CURSED: 170,
+	GearItem.Tier.CHAOS: 220,
+	GearItem.Tier.UNIQUE: 265,
+	GearItem.Tier.LEGENDARY: 350,
 }
 
 
@@ -31,11 +31,14 @@ static func blocked(reason: String) -> Dictionary:
 ## Returns zero for an unsupported or unrepresentable price.
 static func reroll_fee(tier: int, reroll_count: int) -> int:
 	var fee: int = REROLL_FEES.get(tier, 0)
-	if fee == 0 or reroll_count < 0 or reroll_count >= 63:
+	if fee == 0 or reroll_count < 0 or reroll_count >= 64:
 		return 0
-	if fee > (MAX_FEE >> reroll_count):
+	if reroll_count == 0:
+		return fee >> 1
+	var shift := reroll_count - 1
+	if fee > (MAX_FEE >> shift):
 		return 0
-	return fee << reroll_count
+	return fee << shift
 
 
 static func quote(item: GearItem, action: String, slot_token: String, gold: int) -> Dictionary:
@@ -202,7 +205,7 @@ static func _apply_forge(item: GearItem, slot_token: String, targets: Array, rng
 	for modifier in item.affixes:
 		if modifier.slot_token != result_token:
 			continue
-		var bounds := Ranges.forge_range_for(item, modifier)
+		var bounds := Ranges.forge_range_for(item, modifier, false, true)
 		if bounds.is_empty():
 			return false
 		var units := 1 if bounds.step == 1.0 else 100

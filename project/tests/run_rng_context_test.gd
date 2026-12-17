@@ -177,17 +177,13 @@ func _check_reward_upgrade_chain(build_state) -> void:
 	build_state.set_adventure_seed(master_seed)
 	assert(build_state._upgraded_reward_tier(GearItem.Tier.MASTER, "master_to_epic", 0) == GearItem.Tier.EPIC)
 
-	var high_seed := _find_high_tier_seed(build_state)
-	build_state.set_adventure_seed(high_seed)
-	var high_tier: GearItem.Tier = build_state._upgraded_reward_tier(GearItem.Tier.EPIC, "epic_to_high", 0)
-	assert(build_state._is_reward_upgrade_high_tier(high_tier))
-	assert(not build_state._reward_upgrade_high_tier_options().has(GearItem.Tier.LEGENDARY))
-	assert(not build_state._reward_upgrade_high_tier_options().has(GearItem.Tier.CRUDE))
-
-	for expected_high_tier in build_state._reward_upgrade_high_tier_options():
-		var high_tier_seed := _find_high_tier_seed_for_tier(build_state, expected_high_tier)
-		build_state.set_adventure_seed(high_tier_seed)
-		assert(build_state._upgraded_reward_tier(GearItem.Tier.EPIC, "high_tier_%d" % expected_high_tier, 0) == expected_high_tier)
+	for edge in [[GearItem.Tier.MASTER, GearItem.Tier.CURSED], [GearItem.Tier.EPIC, GearItem.Tier.UNIQUE],
+			[GearItem.Tier.CURSED, GearItem.Tier.CHAOS], [GearItem.Tier.CHAOS, GearItem.Tier.LEGENDARY],
+			[GearItem.Tier.UNIQUE, GearItem.Tier.LEGENDARY]]:
+		var edge_context := "upgrade_%d_%d" % [edge[0], edge[1]]
+		var edge_seed := _find_upgrade_seed(build_state, edge[0], edge[1], edge_context)
+		build_state.set_adventure_seed(edge_seed)
+		assert(build_state._upgraded_reward_tier(edge[0], edge_context, 0) == edge[1])
 
 	var independent_seed := _find_independent_choice_seed(build_state)
 	build_state.set_adventure_seed(independent_seed)
@@ -203,7 +199,7 @@ func _check_reward_upgrade_chain(build_state) -> void:
 	build_state.set_adventure_seed(_find_materialized_high_tier_seed(build_state, "encounter:0"))
 	var choices: Array[GearItem] = build_state._gear_choices_for_reward(reward)
 	assert(choices.size() == 1)
-	assert(build_state._is_reward_upgrade_high_tier(choices[0].tier))
+	assert(choices[0].tier == GearItem.Tier.UNIQUE)
 	assert(choices[0].reward_base_tier == GearItem.Tier.EPIC)
 	assert(choices[0].reward_tier_steps.size() == 2)
 	assert(choices[0].reward_tier_steps[0] == GearItem.Tier.EPIC)
@@ -217,22 +213,15 @@ func _check_reward_upgrade_chain(build_state) -> void:
 	assert(int(magic_story["final_tier"]) == GearItem.Tier.MASTER)
 	assert(bool(magic_story["magic_find_upgraded"]))
 
-	for seed in range(1, 2000):
-		build_state.set_adventure_seed(seed)
-		for base_tier in [GearItem.Tier.BASIC, GearItem.Tier.MASTER, GearItem.Tier.EPIC]:
-			var upgraded: GearItem.Tier = build_state._upgraded_reward_tier(base_tier, "no_legendary", 0)
-			assert(upgraded != GearItem.Tier.LEGENDARY)
-			assert(upgraded != GearItem.Tier.CRUDE)
-
 
 func _check_shop_rarity_curve(build_state) -> void:
 	build_state.reset()
 	build_state.active_contract = ContractDef.new()
 	_check_shop_weights(build_state._shop_rarity_weights_for_depth(1), [65, 23, 6, 2, 3, 1, 1])
-	_check_shop_weights(build_state._shop_rarity_weights_for_depth(6), [54, 26, 10, 4, 4, 2, 2])
-	_check_shop_weights(build_state._shop_rarity_weights_for_depth(12), [41, 29, 15, 7, 5, 3, 3])
+	_check_shop_weights(build_state._shop_rarity_weights_for_depth(6), [55, 26, 10, 4, 4, 2, 1])
+	_check_shop_weights(build_state._shop_rarity_weights_for_depth(12), [43, 29, 15, 7, 5, 3, 1])
 	_check_shop_weights(build_state._shop_rarity_weights_for_depth(-20), [65, 23, 6, 2, 3, 1, 1])
-	_check_shop_weights(build_state._shop_rarity_weights_for_depth(99), [41, 29, 15, 7, 5, 3, 3])
+	_check_shop_weights(build_state._shop_rarity_weights_for_depth(99), [43, 29, 15, 7, 5, 3, 1])
 
 	var depth_three: Dictionary = build_state._shop_rarity_weights_for_depth(3)
 	_require(int(depth_three[GearItem.Tier.BASIC]) < 65, "Expected interpolated shop Basic weight to decline after depth 1.")
@@ -309,11 +298,11 @@ func _check_reward_upgrade_depth_scaling(build_state) -> void:
 	_require(build_state._current_contract_reward_depth() == 12, "Expected later live contracts to stay clamped at reward depth 12.")
 
 	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_BASIC_TO_MASTER_BP, 1) == 1500, "Expected depth 1 Basic upgrade chance to use base odds.")
-	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_MASTER_TO_EPIC_BP, 1) == 800, "Expected depth 1 Master upgrade chance to use base odds.")
-	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_EPIC_TO_HIGH_TIER_BP, 1) == 300, "Expected depth 1 Epic upgrade chance to use base odds.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_MASTER_SPLIT_BP, 1) == 800, "Expected depth 1 Master upgrade chance to use base odds.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_BRANCH_BP, 1) == 300, "Expected depth 1 Epic upgrade chance to use base odds.")
 	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_BASIC_TO_MASTER_BP, 12) == 2250, "Expected depth 12 Basic upgrade chance to gain the max relative bonus.")
-	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_MASTER_TO_EPIC_BP, 12) == 1200, "Expected depth 12 Master upgrade chance to gain the max relative bonus.")
-	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_EPIC_TO_HIGH_TIER_BP, 12) == 450, "Expected depth 12 Epic upgrade chance to gain the max relative bonus.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_MASTER_SPLIT_BP, 12) == 1200, "Expected depth 12 Master upgrade chance to gain the max relative bonus.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(build_state.REWARD_UPGRADE_BRANCH_BP, 12) == 450, "Expected depth 12 Epic upgrade chance to gain the max relative bonus.")
 
 	var previous := 0
 	for depth in range(1, 13):
@@ -372,26 +361,6 @@ func _find_depth_sensitive_seed(build_state) -> int:
 	return 0
 
 
-func _find_high_tier_seed(build_state) -> int:
-	for seed in range(1, 100000):
-		build_state.set_adventure_seed(seed)
-		var tier: GearItem.Tier = build_state._upgraded_reward_tier(GearItem.Tier.EPIC, "epic_to_high", 0)
-		if build_state._is_reward_upgrade_high_tier(tier):
-			return seed
-	assert(false, "Expected to find deterministic high-tier reward upgrade seed.")
-	return 0
-
-
-func _find_high_tier_seed_for_tier(build_state, expected_tier: GearItem.Tier) -> int:
-	var context := "high_tier_%d" % expected_tier
-	for seed in range(1, 250000):
-		build_state.set_adventure_seed(seed)
-		if build_state._upgraded_reward_tier(GearItem.Tier.EPIC, context, 0) == expected_tier:
-			return seed
-	assert(false, "Expected to find deterministic high-tier seed for tier %d." % expected_tier)
-	return 0
-
-
 func _find_independent_choice_seed(build_state) -> int:
 	for seed in range(1, 50000):
 		build_state.set_adventure_seed(seed)
@@ -417,7 +386,7 @@ func _find_materialized_high_tier_seed(build_state, context: String) -> int:
 	for seed in range(1, 100000):
 		build_state.set_adventure_seed(seed)
 		var tier: GearItem.Tier = build_state._upgraded_reward_tier(GearItem.Tier.EPIC, context, 0)
-		if build_state._is_reward_upgrade_high_tier(tier):
+		if tier == GearItem.Tier.UNIQUE:
 			return seed
 	assert(false, "Expected to find materialized high-tier reward seed.")
 	return 0

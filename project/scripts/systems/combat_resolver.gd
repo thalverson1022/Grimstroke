@@ -20,7 +20,9 @@ const ApplyDefenseEffect = preload("res://scripts/resources/apply_defense_debuff
 const ConsumeEffect = preload("res://scripts/resources/consume_status_effect.gd")
 const Effects = preload("res://scripts/systems/combat_effect_state.gd")
 const KISS_DELAY_MS := 500
-const KISS_HEAL_PER_MS := 0.03 / 1000.0
+const KISS_HEAL_PER_SECOND := 0.05
+const VIAL_PERCENT_PER_EVENT := 0.5
+const CROWN_DEFENSE_PER_CRIT := 10
 const VIAL_PHYSICAL := "vial_physical"
 const VIAL_ELEMENTAL := "vial_elemental"
 const POISON_TICK_INTERVAL_MS: int = 1000
@@ -411,7 +413,7 @@ static func resolve_with_potions(rotation: Array[Skill], player: PlayerStats, mo
 		var cast_player: PlayerStats = _legendary_live(result, LegendaryLive.resolve(result.talent_buffs.live_player(player), player.current_gold + result.gold_stolen, result.gold_stolen, result.self_buffs.values()), cast_time_ms)
 		var skill: Skill = rotation[rotation_index % rotation.size()]
 		var cooldown_deadline: int = result.scheduler.available_at(skill.id)
-		var song_locked: bool = result.scheduler.is_locked(skill.id)
+		var song_locked: bool = (result.song_enabled and skill.cooldown_ms > 0)
 		var used_min_cast_time: bool = not song_locked and cast_time_ms >= cooldown_deadline and player.min_cast_time_proc_chance > 0.0 and rng.randf() <= player.min_cast_time_proc_chance
 		var plan := MacroScheduler.plan(skill, cast_player, effective_enemy_slow(player, monster),
 			cast_time_ms, duration_ms, used_min_cast_time, result.effect_lifecycle, cooldown_deadline, song_locked)
@@ -457,13 +459,10 @@ static func resolve_with_potions(rotation: Array[Skill], player: PlayerStats, mo
 				result.rng_final_state = rng.state
 				return result
 			event.cooldown_available_at_ms = result.scheduler.available_at(skill.id)
-			event.song_locked = result.scheduler.is_locked(skill.id)
 			var cooldown_data := {
 				"cooldown_available_at_ms": event.cooldown_available_at_ms,
 				"cooldown_ms": event.cooldown_available_at_ms - cast_end_ms,
 				"authored_cooldown_ms": skill.cooldown_ms, "cooldown_factor": cast_player.cooldown_factor}
-			if event.song_locked:
-				cooldown_data["song_locked"] = true
 			result.trace.record("cooldown_started", cast_end_ms, _event_context(event), cooldown_data)
 
 
@@ -550,7 +549,7 @@ static func harpee_cooldown_ms(skill: Skill, prior_stacks: int, round_number: in
 
 static func _start_cooldown(result: CombatResult, event: CastEvent, cooldown_factor: float) -> String:
 	if result.mountain_encounter != "banshee_harpee":
-		return result.scheduler.start(event.skill, event.time_ms, cooldown_factor, result.song_enabled)
+		return result.scheduler.start(event.skill, event.time_ms, cooldown_factor)
 	var curses: Dictionary = result.mountain_signature.get("harpee_curses", {})
 	var previous_stacks: int = curses.get(event.skill.id, 0)
 	var duration := harpee_cooldown_ms(event.skill, previous_stacks, result.mountain_round, cooldown_factor)
@@ -569,7 +568,7 @@ static func _advance_kiss(result: CombatResult, time_ms: int) -> void:
 	result.healing_updated_ms = time_ms
 	if time_ms <= start_ms:
 		return
-	var rate := float(result.immediate_victory_hp) * KISS_HEAL_PER_MS
+	var rate := float(result.immediate_victory_hp) * KISS_HEAL_PER_SECOND / 1000.0
 	var amount := minf(result.total_health_loss(), float(time_ms - start_ms) * rate)
 	if amount <= 0.0:
 		return
@@ -595,7 +594,15 @@ static func _record_finale_damage(result: CombatResult, time_ms: int, amount: fl
 static func _vial_factor(result: CombatResult, counter: String) -> float:
 	if result == null or not result.vial_enabled:
 		return 1.0
-	return float(maxi(0, 1000 - int(result.mountain_signature.get(counter, 0)))) / 1000.0
+	return (100.0 - vial_reduction_percent(int(result.mountain_signature.get(counter, 0)))) / 100.0
+
+
+static func vial_reduction_percent(count: int) -> float:
+	return minf(100.0, count * VIAL_PERCENT_PER_EVENT)
+
+
+static func crown_defense_gain(count: int) -> int:
+	return count * CROWN_DEFENSE_PER_CRIT
 
 
 static func hermit_reduction_percent(count: int) -> int:
@@ -918,16 +925,16 @@ static func _finalize_cast_event(result: CombatResult, event: CastEvent, player:
 				event.status_transactions.back()["consumed"] = consumed
 				event.status_transactions.back()["requested_consumption"] = effect.amount
 				event.status_transactions.back()["keyword_consume"] = true
+				if effect.grants_touch_of_darkness and consumed > 0:
+					var error: String = result.talent_buffs.grant_touch(consumed, event.time_ms, _event_context(event))
+					if error != "":
+						_fail_effect_lifecycle(result, error)
+				if effect.elemental_per_consumed > 0.0:
+					var units := Effects.stack_amount(consumed, result.poem_enabled)
+					var error: String = result.self_buffs.grant("beguiling_presence", event.time_ms, _event_context(event), units * effect.elemental_per_consumed, units)
+					if error != "":
+						_fail_effect_lifecycle(result, error)
 				if consumed > 0:
-					if effect.grants_touch_of_darkness:
-						var error: String = result.talent_buffs.grant_touch(consumed, event.time_ms, _event_context(event))
-						if error != "":
-							_fail_effect_lifecycle(result, error)
-					if effect.elemental_per_consumed > 0.0:
-						var units := Effects.stack_amount(consumed, result.poem_enabled)
-						var error: String = result.self_buffs.grant("beguiling_presence", event.time_ms, _event_context(event), units * effect.elemental_per_consumed, units)
-						if error != "":
-							_fail_effect_lifecycle(result, error)
 					if player.death_pact_rank > 0:
 						for status in ["penetration", "potency"]:
 							var grant: Dictionary = result.defense_debuffs.grant(status, consumed, player, event.time_ms, _event_context(event), true)
@@ -968,21 +975,22 @@ static func _finalize_cast_event(result: CombatResult, event: CastEvent, player:
 		event.cleanse_counter = cleanse_counter
 		if cleanse_counter >= monster.cleanse_threshold:
 			cleanse_counter = 0
-			_status_transaction(event, "poison", "cleansed", active_stacks, 0, 0)
-			if not player.shred_cleanse_immune:
-				_status_transaction(event, "shred", "cleansed", current_shred_stacks, 0, 0)
-			_status_transaction(event, "decay", "cleansed", result.active_decay_stacks, 0, 0)
-			result.active_decay_stacks = 0
-			active_stacks = 0
-			if not player.shred_cleanse_immune:
-				current_shred_stacks = 0
-				current_armor = monster.armor
-			var cleanse_error: String = result.defense_debuffs.cleanse(event.time_ms, _event_context(event))
-			if cleanse_error != "":
-				_fail_effect_lifecycle(result, cleanse_error)
-			current_poison_resistance = monster.poison_resistance
-			event.cleanse_triggered = true
 			event.cleanse_counter = 0
+			if not result.self_buffs.prevents_cleanse(event.time_ms):
+				if not player.poison_cleanse_immune:
+					_status_transaction(event, "poison", "cleansed", active_stacks, 0, 0)
+					active_stacks = 0
+				if not player.shred_cleanse_immune:
+					_status_transaction(event, "shred", "cleansed", current_shred_stacks, 0, 0)
+					current_shred_stacks = 0
+					current_armor = monster.armor
+				_status_transaction(event, "decay", "cleansed", result.active_decay_stacks, 0, 0)
+				result.active_decay_stacks = 0
+				var cleanse_error: String = result.defense_debuffs.cleanse(event.time_ms, _event_context(event))
+				if cleanse_error != "":
+					_fail_effect_lifecycle(result, cleanse_error)
+				current_poison_resistance = monster.poison_resistance
+				event.cleanse_triggered = true
 	if _legendary(player, "samurai") and event.origin_kind in ["random_repeat", "guaranteed_repeat", "lightning_repeat"] and not event.was_dodged and not event.was_interrupted:
 		_legendary_grant(result, player, "meditation", event.time_ms, _event_context(event))
 	event.status_snapshot.merge({"armor": current_armor, "poison_resistance": current_poison_resistance,
@@ -1051,6 +1059,9 @@ static func _resolve_retrigger_chain(source_event: CastEvent, result: CombatResu
 		if not trigger.source_origin_kinds.is_empty() and not trigger.source_origin_kinds.has(source_event.origin_kind):
 			_trigger_decision(result, source_event, candidate_index, "origin_filtered", {
 				"target_skill_id": trigger.skill.id, "allowed_origins": trigger.source_origin_kinds})
+			continue
+		if result.song_enabled and trigger.skill.cooldown_ms > 0:
+			_trigger_decision(result, source_event, candidate_index, "haunting_song", {"target_skill_id": trigger.skill.id})
 			continue
 		var cathedral_repeat: bool = candidate.origin == "cathedral_repeat"
 		var guaranteed: bool = candidate.origin == "guaranteed_repeat" or cathedral_repeat
@@ -1215,13 +1226,13 @@ static func _attempt_defenses(result: CombatResult, player: PlayerStats, monster
 		defenses.block -= result.defense_debuffs.starting_block
 		defenses.absorb -= result.defense_debuffs.starting_absorb
 		if monster != result.suppressed_monster and not player.cathedral_defense_suppression:
-			var crown: int = result.mountain_signature.get("crown", 0)
+			var crown := crown_defense_gain(int(result.mountain_signature.get("crown", 0)))
 			if not _denies_enemy_block(player):
-				defenses.block += (monster.block + crown) * (1.0 - 0.5 * player.finders_keepers_rank)
+				defenses.block += (monster.block + crown) * (1.0 - 0.25 * player.finders_keepers_rank)
 			if not _denies_enemy_absorb(player):
 				defenses.absorb += monster.absorb + crown
 	elif monster == result.suppressed_monster:
-		defenses.block -= _effective_enemy_block(player, result.unsuppressed_monster) * (1.0 - 0.5 * player.finders_keepers_rank)
+		defenses.block -= _effective_enemy_block(player, result.unsuppressed_monster) * (1.0 - 0.25 * player.finders_keepers_rank)
 		defenses.absorb -= _effective_enemy_absorb(player, result.unsuppressed_monster)
 	defenses.block -= result.potion_block
 	defenses.absorb -= result.potion_absorb
@@ -1645,15 +1656,13 @@ static func _apply_skill_effects(skill: Skill, event: CastEvent, player: PlayerS
 			if result != null and result.crown_enabled and amount > 0.0 and hit.is_crit:
 				defenses = _attempt_defenses(result, player, monster)
 				negative_block_bonus = NEGATIVE_DEFENSE_BASE_PER_POINT * maxf(0.0, -float(defenses.block))
-	if player.bribery_base_stacks > 0 and not _ignores_armor_without_shred(player):
+	if player.bribery_base_stacks > 0 and result != null and result.defense_debuffs != null:
 		for theft in theft_events:
-			var applied := _apply_shred_stacks(player.bribery_base_stacks + player.bonus_shred_stacks, active_shred_stacks, player, event, "bribery", poem)
-			active_shred_stacks = int(applied.stacks)
-			current_armor = _armor_after_shred(monster.armor, active_shred_stacks, player)
-			event.shred_stacks_applied += int(applied.applied)
-			event.shred_value = player.shred_value
-			event.armor_reduction_applied += int(applied.applied) * player.shred_value
-			contribution_armor_reduction += int(applied.applied) * player.shred_value
+			for status in ["penetration", "potency"]:
+				var grant: Dictionary = result.defense_debuffs.grant(status, player.bribery_base_stacks,
+					player, event.time_ms, _event_context(event))
+				if grant.error != "":
+					_fail_effect_lifecycle(result, grant.error)
 	event.gold_stolen += contribution_gold_stolen
 	var poison_stacks := effect_poison_stacks if effect_poison_stacks > 0 else skill.poison_stacks_applied
 	var applied_poison_stacks := 0

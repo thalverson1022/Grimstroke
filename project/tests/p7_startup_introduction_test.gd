@@ -43,7 +43,8 @@ func run() -> void:
 		var town = game._current_screen
 		check(town.get_script().resource_path.ends_with("town_screen.gd") and town._introduction.visible and not town._content_margin.visible, "primary selection opens Ponesville narrative before destination menu")
 		check(town._introduction._story_label.text == load("res://scenes/combat/story_overlay.gd").INTRO_STORY_TEXT, "original narrative is reused exactly")
-		check(town._background.texture.resource_path == "res://assets/backgrounds/Ponesville.jpg", "introduction uses original town art")
+		check(town._background.texture.resource_path == "res://assets/backgrounds/Ponesville.jpg"
+			and town._background.scale.x > 2.0, "introduction frames the sign in the original town art")
 		fits(town._introduction._proceed_button, "introduction Proceed")
 		await shot("startup_introduction_" + str(dimensions.x))
 		var revision: int = state.phase7.revision
@@ -74,7 +75,8 @@ func run() -> void:
 		game._on_continue_pressed()
 		await screen_settled(game)
 		town = game._current_screen
-		check(state.introduction_pending and town._introduction.visible, "Resume restores pending narrative before destination list")
+		check(state.introduction_pending and town._introduction.visible and town._background.scale.x > 2.0,
+			"Resume restores the pending narrative and sign close-up")
 		revision = state.phase7.revision
 		var stock := stock_signature(state)
 		var background = town._background.texture
@@ -92,8 +94,12 @@ func run() -> void:
 		town._introduction_tween.custom_step(0.10)
 		check(town._introduction.modulate.a > 0 and town._introduction.modulate.a < 1 and not town._content_margin.visible and town._background.texture == background, "narrative fades first over steady town background")
 		await shot("startup_narrative_fade_" + str(dimensions.x))
-		town._introduction_tween.custom_step(0.15)
-		check(not town._introduction.visible and town._content_margin.visible and town._main_panel.modulate.a > 0 and town._main_panel.modulate.a < 1, "destination menu fades in after narrative disappears")
+		town._introduction_tween.custom_step(0.65)
+		check(not town._introduction.visible and not town._town_map.visible
+			and town._background.scale.x > 1.0, "the background pulls back after the narrative disappears")
+		town._introduction_tween.custom_step(0.52)
+		check(town._background.scale == Vector2.ONE and town._content_margin.visible
+			and town._town_map.modulate.a > 0 and town._town_map.modulate.a < 1, "destination signs fade into the full town")
 		await shot("startup_destination_reveal_" + str(dimensions.x))
 		town._introduction_tween.play()
 		if dimensions.x == 960:
@@ -105,7 +111,7 @@ func run() -> void:
 			check(not state.introduction_pending and not town._introduction.visible and town._content_margin.visible, "savequit during intro fade safely resumes acknowledged town")
 		else:
 			await create_timer(0.40).timeout
-		check(not town._introduction.visible and town._content_margin.visible and town._main_panel.modulate.a == 1, "Proceed finishes at Pick Your Destination")
+		check(not town._introduction.visible and town._content_margin.visible and town._town_map.modulate.a == 1, "Proceed finishes at the Ponesville map")
 		await shot("startup_town_revealed_" + str(dimensions.x))
 		var loaded = state.get_script().new()
 		check(SaveSystem.load_run_result(loaded).status == "loaded" and not loaded.introduction_pending, "acknowledged narrative remains complete after reload")

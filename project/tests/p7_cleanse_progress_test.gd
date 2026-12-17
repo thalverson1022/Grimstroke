@@ -50,7 +50,7 @@ func run() -> void:
 	combat._set_enemy_hud_display("Cleanse progress target",enemy.hp,enemy.hp,enemy.armor,enemy.poison_resistance)
 	combat._refresh_enemy_effect_chips(enemy)
 	var chip: Control
-	for child in combat._hud_effect_row.get_children():
+	for child in combat._hud_control_row.get_children():
 		if child.get_meta("effect_id","")=="cleanse_threshold": chip=child
 	check(chip!=null and chip.get_node("Text").text=="0/3","mounted initial Cleanse label is zero over threshold")
 	presenter.cleanse_progress_changed.connect(combat._set_cleanse_progress)

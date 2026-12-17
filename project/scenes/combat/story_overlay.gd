@@ -15,6 +15,7 @@ const STORY_BACKGROUND_TEXTURE := preload("res://assets/backgrounds/Ponesville.j
 var narrative_text := INTRO_STORY_TEXT
 var action_text := FLOW_TEXT.ACTION_PROCEED
 var use_parent_background := false
+var parent_story_top := 0.0
 var _proceed_button: Button
 var _error_label: Label
 var _story_content: VBoxContainer
@@ -30,6 +31,7 @@ func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var center := CenterContainer.new()
 		center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		center.anchor_top = parent_story_top
 		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(center)
 		panel = PanelContainer.new()
@@ -58,7 +60,7 @@ func _ready() -> void:
 
 	var content := VBoxContainer.new()
 	_story_content = content
-	content.custom_minimum_size = Vector2(900, 420)
+	content.custom_minimum_size = Vector2(900, 0 if use_parent_background and parent_story_top > 0.0 else 420)
 	content.add_theme_constant_override("separation", 24)
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(content)
@@ -72,6 +74,9 @@ func _ready() -> void:
 	if use_parent_background:
 		_story_label.custom_minimum_size.x = 0
 		_story_label.add_theme_font_size_override("font_size", 26)
+		if parent_story_top > 0.0:
+			_story_label.add_theme_color_override("font_outline_color", Color("#16120f"))
+			_story_label.add_theme_constant_override("outline_size", 7)
 
 	content.add_child(_story_label)
 

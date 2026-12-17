@@ -29,5 +29,7 @@ static func apply(stats: PlayerStats, talent: Talent) -> String:
 			"dusk_strike_enabled":
 				stats.special_effects["decay_applies_shred"] = true
 				stats.independent_decay_shred = true
-			"umbral_presence_enabled": stats.poison_stack_cap = maxi(80, stats.poison_stack_cap)
+			"umbral_presence_enabled":
+				stats.poison_stack_cap = maxi(80, stats.poison_stack_cap)
+				stats.poison_cleanse_immune = true
 	return ""

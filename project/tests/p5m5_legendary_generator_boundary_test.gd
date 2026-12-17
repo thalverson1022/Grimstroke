@@ -12,9 +12,10 @@ func _initialize() -> void:
 	_check_owned_shop_legendary_falls_back_to_generated_cursed(build_state)
 	_check_generated_offers_do_not_roll_legendary()
 	_check_legendary_reward_choices_use_fixed_pool(build_state)
-	_check_generated_reward_upgrades_do_not_roll_legendary(build_state)
+	_check_generated_reward_upgrades_use_legendary_catalog(build_state)
+	_check_cursed_reward_ladder(build_state)
 	build_state.reset(true)
-	print("P5M5 Legendary generator boundary check: OK")
+	print("P5M5 Legendary generator boundary: PASS")
 	quit(0)
 
 
@@ -114,19 +115,63 @@ func _check_legendary_reward_choices_use_fixed_pool(build_state) -> void:
 	build_state.reset(true)
 
 
-func _check_generated_reward_upgrades_do_not_roll_legendary(build_state) -> void:
+func _check_generated_reward_upgrades_use_legendary_catalog(build_state) -> void:
 	build_state.reset(true)
-	_require(not build_state._reward_upgrade_high_tier_options().has(GearItem.Tier.LEGENDARY), "Expected generated reward high-tier upgrades to exclude Legendary.")
-	_require(not build_state._reward_upgrade_high_tier_options().has(GearItem.Tier.CRUDE), "Expected generated reward high-tier upgrades to exclude Crude.")
+	var reward := EncounterReward.new()
+	reward.generated_gear_choice_count = 1
+	reward.generated_gear_tier = GearItem.Tier.UNIQUE
+	var context: String = build_state._current_reward_context_key()
 	for seed in range(1, 5000):
 		build_state.adventure_seed = seed
-		for choice_index in range(0, 3):
-			var tier: GearItem.Tier = build_state._upgraded_reward_tier(GearItem.Tier.EPIC, "legendary_boundary", choice_index)
-			_require(tier != GearItem.Tier.LEGENDARY, "Expected generated reward upgrade not to produce Legendary.")
-			_require(tier != GearItem.Tier.CRUDE, "Expected generated reward upgrade not to produce Crude.")
-			if tier != GearItem.Tier.EPIC:
-				_require(build_state._is_reward_upgrade_high_tier(tier), "Expected upgraded high-tier reward to use the P5M7 high-tier option list.")
-	build_state.reset(true)
+		if build_state._upgraded_reward_tier(GearItem.Tier.UNIQUE, context, 0) != GearItem.Tier.LEGENDARY:
+			continue
+		var choices: Array[GearItem] = build_state._gear_choices_for_reward(reward)
+		_require(choices.size() == 1 and choices[0].tier == GearItem.Tier.LEGENDARY, "Expected a catalog Legendary reward.")
+		_require(choices[0].source_kind != GearItem.SourceKind.GENERATED, "Expected an authored Legendary.")
+		_require(choices[0].reward_tier_steps == [GearItem.Tier.UNIQUE, GearItem.Tier.LEGENDARY], "Expected full reward provenance.")
+		var restored := SaveSystem._gear_from_save_entry(SaveSystem._gear_entry_to_data(choices[0]))
+		_require(restored != null and restored.reward_tier_steps == choices[0].reward_tier_steps, "Expected saved Legendary provenance.")
+		for path in build_state.shop_legendary_paths():
+			build_state.inventory.append(load(path))
+		choices = build_state._gear_choices_for_reward(reward)
+		_require(choices.size() == 1 and choices[0].tier == GearItem.Tier.UNIQUE, "Expected the prior tier when the catalog is exhausted.")
+		build_state.reset(true)
+		return
+	_require(false, "Expected a seed that upgrades Unique to Legendary.")
+
+
+func _check_cursed_reward_ladder(build_state) -> void:
+	build_state.reset()
+	build_state.completed_contract_count = 9
+	build_state.active_contract = ContractDef.new()
+	var node := ContractRouteNode.new()
+	node.id = "cursed_check"
+	node.monster = Monster.new()
+	build_state.current_route_node = node
+	build_state.run_phase = build_state.RunPhase.PLANNING
+	var reward := EncounterReward.new()
+	reward.generated_gear_choice_count = 2
+	reward.generated_gear_tier = GearItem.Tier.CURSED
+	var saw_elite_premium_unique := false
+	for role in [ContractRouteNode.NodeType.ELITE, ContractRouteNode.NodeType.BOSS]:
+		node.node_type = role
+		var saw_chaos := false
+		for seed in range(1, 301):
+			build_state.adventure_seed = seed
+			var choices: Array[GearItem] = build_state._gear_choices_for_reward(reward)
+			_require(choices.size() == 2, "Expected both reward choices.")
+			for index in choices.size():
+				var choice := choices[index]
+				if role == ContractRouteNode.NodeType.ELITE and index == 0 and choice.tier == GearItem.Tier.UNIQUE:
+					saw_elite_premium_unique = true
+					continue
+				_require(choice.tier in [GearItem.Tier.CURSED, GearItem.Tier.CHAOS, GearItem.Tier.LEGENDARY],
+					"Expected Cursed rewards to follow the shared ladder outside the Elite premium roll.")
+				_require(not GearItem.Tier.UNIQUE in choice.reward_tier_steps,
+					"Expected the reveal history to follow the shared ladder.")
+				saw_chaos = saw_chaos or choice.tier == GearItem.Tier.CHAOS
+		_require(saw_chaos, "Expected the Cursed-to-Chaos upgrade in both encounter types.")
+	_require(saw_elite_premium_unique, "Expected the existing Elite premium Unique roll.")
 
 
 func _require(condition: bool, message: String) -> void:

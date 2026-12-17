@@ -205,7 +205,7 @@ static func _indent_line(text: String, depth: int) -> String:
 static func _cast_line(event: CombatResolver.CastEvent) -> String:
 	if event.cooldown_blocked:
 		if event.song_locked:
-			return "[%.1fs] %s skipped · Haunting Song locked this skill for the round" % [event.time_ms / 1000.0, event.skill.display_name]
+			return "[%.1fs] %s skipped · Haunting Song disabled this cooldown skill" % [event.time_ms / 1000.0, event.skill.display_name]
 		return "[%.1fs] %s on cooldown; spent 0.1s with no effect" % [event.time_ms / 1000.0, event.skill.display_name]
 	if event.resource_unavailable:
 		return "[%.1fs] %s had no Readiness at cast start; no effect" % [event.time_ms / 1000.0, event.skill.display_name]
@@ -343,6 +343,4 @@ static func _tick_line(tick: CombatResolver.TickEvent, record: Dictionary = {}) 
 		detail += " (Serpent's Scales preserved %d Poison; %d-stack damage fuel; 0 consumed)" % [tick.legendary_fuel,tick.legendary_fuel]
 	elif bool(record.get("keyword_consume", false)):
 		detail += " (Consume %d stacks)" % tick.stacks_consumed
-	else:
-		detail += " (%d stacks depleted; not Consume)" % tick.stacks_consumed
 	return "[%.1fs] DOT       Poison ticks for %.1f%s%s -- %s" % [tick.time_ms / 1000.0, tick.damage, absorb_note, detail, stacks_note]

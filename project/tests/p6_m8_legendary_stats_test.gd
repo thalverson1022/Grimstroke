@@ -173,10 +173,10 @@ func signet_coin() -> void:
 	gold.crit_multiplier_per_current_gold = 0.001
 	var ga := Live.resolve(gold, 100, 10, {"crit_chance": 0.2})
 	near(ga.attack_speed, 4.5, "Gold legacy theft Silvered and Beguiling all feed Signet")
-	near(ga.physical_damage_multiplier, 5.05, "Gold Gilded and legacy stash feed Signet")
+	near(ga.physical_damage_multiplier, 4.30, "Gold Gilded and legacy stash feed Signet")
 	var gb := Live.resolve(ga, 200, 30)
 	near(gb.attack_speed, 4.8, "Live stash theft conversion is replacement not accumulation")
-	near(gb.physical_damage_multiplier, 6.7, "Live stash replacement physical conversion")
+	near(gb.physical_damage_multiplier, 5.2, "Live stash replacement physical conversion")
 	witnesses.signet_coin = {"raw_crit": raw.crit_chance, "ias": live.attack_speed, "physical": live.physical_damage_multiplier, "magic_find": raw.magic_find, "fill_your_pockets_elemental": raw.elemental_damage_multiplier, "baseline_crit": base.crit_chance}
 func live_engine() -> void:
 	var p := PlayerStats.new()
@@ -370,7 +370,7 @@ func live_sources() -> void:
 	near(theft.cast_events[0].stat_snapshot.attack_speed, 0.0, "Signet initial no theft IAS")
 	near(theft.cast_events[1].stat_snapshot.attack_speed, 0.3, "Actual theft Silvered and legacy crit feed next IAS")
 	near(theft.cast_events[0].physical_damage, 25.0, "Signet inherent x2 gives actual +150% physical")
-	near(theft.cast_events[1].physical_damage, 27.0, "Actual Gilded stash changes next-hit physical conversion")
+	near(theft.cast_events[1].physical_damage, 26.0, "Actual Gilded stash changes next-hit physical conversion")
 	var mythril: GearItem = load("res://data/gear/mithril_karambit.tres")
 	var built := BuildResolver.resolve_stats(null, [], [rule_talent("double_dip", 1.0)], [mythril], 0, [], {"signet": true})
 	near(built.retrigger_chance, 0.0, "Mithril local 50 points excluded from global numeric retrigger")

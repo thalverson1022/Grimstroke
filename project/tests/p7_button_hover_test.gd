@@ -9,8 +9,8 @@ func hover_focused(button: Button, label: String) -> void:
 	root.push_input(motion, true)
 	await settle()
 	check(button.has_focus() and button.get_draw_mode() == BaseButton.DRAW_HOVER, label + " retains focus while hovered")
-	var focus := button.get_theme_stylebox("focus") as StyleBoxFlat
-	check(focus != null and not focus.draw_center and focus.border_width_left > 0, label + " focus outlines without covering hover fill")
+	var focus := button.get_theme_stylebox("focus")
+	check(focus is StyleBoxEmpty or (focus is StyleBoxFlat and not focus.draw_center and focus.border_width_left > 0), label + " focus leaves the hover treatment visible")
 	check(button.focus_mode == Control.FOCUS_ALL, label + " remains keyboard accessible")
 
 func run() -> void:

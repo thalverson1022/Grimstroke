@@ -65,12 +65,12 @@ func run() -> void:
 	check(not SaveSystem.suspend_run(state), "incomplete release bookkeeping blocks Save & Quit")
 	Phase7AdventureBoundary.marker_write_override = Callable()
 	check(Phase7AdventureBoundary.initialize() and Phase7AdventureBoundary.is_ready(), "retry marks M5 ready")
-	check(StrictSaveJson.read(FileAccess.get_file_as_string(marker)).data == {"phase7_adventure_epoch": 3}, "write release epoch three")
+	check(StrictSaveJson.read(FileAccess.get_file_as_string(marker)).data == {"phase7_adventure_epoch": Phase7AdventureBoundary.RELEASE_EPOCH}, "write the current release epoch")
 	check(not SaveSystem.has_saved_file() and state.gold != old.gold, "retirement imports no M4 run progress")
 	check(SaveSystem.suspend_run(state), "write a current M6 suspension")
 	var current := FileAccess.get_file_as_string(save)
 	var envelope: Dictionary = StrictSaveJson.read(current).data
-	check(envelope.save_version == 9 and envelope.ruleset == "grimstroke.phase7.m6", "current writer uses M6 without changing release epoch")
+	check(envelope.save_version == SaveSystem.SAVE_VERSION and envelope.ruleset == SaveSystem.RULESET, "current writer uses the release envelope")
 	for suffix in COMPANIONS: put(save + suffix, current)
 	put(marker, "corrupt epoch")
 	Phase7AdventureBoundary.marker_write_override = func(_path): return false

@@ -70,8 +70,20 @@ func check_finale(game, state, width: int) -> void:
 	var combat = game._current_screen
 	var crown_tip: String = combat._finale_offering_tooltip("frozen_crown", {}, {"crown": 7})
 	var vial_tip: String = combat._finale_offering_tooltip("frozen_vial", {}, {"vial_physical": 5, "vial_elemental": 8})
-	check(crown_tip.ends_with("+7 Block\n+7 Absorb") and vial_tip.ends_with("0.5% physical damage reduction\n0.8% elemental damage reduction"),
+	check(crown_tip.ends_with("+70 Block\n+70 Absorb") and vial_tip.ends_with("2.5% physical damage reduction\n4.0% elemental damage reduction"),
 		"active Crown and Vial tooltips report the exact current values")
+	var song_tip: String = combat._finale_offering_tooltip("haunting_song", {}, {})
+	check(song_tip.contains("Singing the song causes all skills with cooldowns to be locked out"),
+		"Song tooltip explains the immediate interrupt")
+	var macro_panel = combat._skill_build_panel
+	var cooldown_skill := Skill.new()
+	cooldown_skill.cooldown_ms = 1000
+	var free_skill := Skill.new()
+	macro_panel.set_cooldown_skills_interrupted(true)
+	check(macro_panel._shows_interrupt_lock(cooldown_skill) and not macro_panel._shows_interrupt_lock(free_skill),
+		"Song displays the Interrupt state on cooldown skills only")
+	macro_panel.set_cooldown_skills_interrupted(false)
+	check(not macro_panel._shows_interrupt_lock(cooldown_skill), "leaving Song clears the Interrupt state")
 	combat.instant_playback = true
 	await pointer(combat._mountain_map.node_buttons["finale"])
 	await pointer(combat._mountain_map.entry_button)
@@ -95,7 +107,7 @@ func check_finale(game, state, width: int) -> void:
 	for chip: Control in combat._hud_effect_row.get_children():
 		if chip.get_meta("effect_id", "") == Mirror: mirror_chip = chip
 	check(mirror_chip != null and mirror_chip.tooltip_text.contains(weapon.display_name)
-		and mirror_chip.tooltip_text.contains("Legendary"), "the active Mirror icon shows the exact item and its rule")
+		and mirror_chip.tooltip_text.contains("legendary affix"), "the active Mirror icon shows the exact item and its rule")
 	if failed: return
 	var tooltip = mirror_chip._make_custom_tooltip(mirror_chip.tooltip_text)
 	check(tooltip is PanelContainer and tooltip.get_child_count() > 0, "active offering builds the standard rich tooltip")
@@ -105,7 +117,7 @@ func check_finale(game, state, width: int) -> void:
 	await fight(combat, state, true)
 	await pointer(combat._continue_button)
 	await take_offering(combat, Kiss)
-	check(round_panel._offering_rows[Kiss].text.contains("7200 HP/s"), "prepared Dragon advertises Kiss from its modified HP")
+	check(round_panel._offering_rows[Kiss].text.contains("12000 HP/s"), "prepared Dragon advertises Kiss from its modified HP")
 	check(combat._hud_resist_label.text == "66.7%", "prepared Dragon shows fractional resistance")
 
 	var rotation: Array[Skill] = [preload("res://data/skills/stab.tres"), preload("res://data/skills/hold.tres")]
@@ -116,7 +128,7 @@ func check_finale(game, state, width: int) -> void:
 	combat.instant_playback = false
 	var base: PlayerStats = state.selected_class.base_stats
 	var saved_damage := base.physical_damage_multiplier
-	base.physical_damage_multiplier = 5.0
+	base.physical_damage_multiplier = 20.0
 	var probe: CombatResolver.CombatResult = state.resolve_mountain_round(state.mountain_round_context())
 	check(probe.is_valid and not probe.is_win and probe.enemy_healing > 0.0,
 		"Kiss fixture resolves a timed loss with healing (duration %d, damage %.1f, healed %.1f)" %
@@ -139,8 +151,8 @@ func check_finale(game, state, width: int) -> void:
 	combat.set_process(false)
 	var presenter: CombatPlaybackPresenter = combat._playback_presenter
 	var healed_seen := false
-	for frame in 400:
-		presenter.advance(0.01)
+	for frame in 8000:
+		presenter.advance(0.001)
 		if round_panel._offering_rows[Kiss].text.contains("Regenerating"):
 			healed_seen = true
 			break
@@ -228,8 +240,9 @@ func check_offering_hover(row: Control, width: int) -> void:
 
 
 func check_healing_log(combat, width: int) -> void:
-	var log = combat._log_overlay
-	await pointer(combat._view_log_button)
+	var menu = combat.get_parent()._settings_menu_layer
+	var log = menu._adventure_log
+	await pointer(menu._navigation_buttons["log"])
 	check(log.visible and log._inspector._summary_row.visible, "Combat Log opens with the healing summary")
 	var names := PackedStringArray()
 	for chip in log._inspector._summary_row.get_children():
@@ -238,11 +251,11 @@ func check_healing_log(combat, width: int) -> void:
 	fits(log._inspector._summary_row, "combat log healing summary")
 	log._tabs.current_tab = 1
 	await shot("t6_kiss_combat_log_%d" % width)
-	await pointer(log.find_child("CombatLogClose", true, false))
+	await pointer(menu._navigation_buttons["log"])
 
 
 func find_offering_tooltip(node: Node) -> Control:
-	if node.name == "TooltipHeading" and node is Label and node.text == "Gaze into the Frosted Mirror" and node.is_visible_in_tree():
+	if node.name == "TooltipHeading" and node is Label and node.text == "Frosted Mirror" and node.is_visible_in_tree():
 		return node
 	for child in node.get_children(true):
 		var found := find_offering_tooltip(child)

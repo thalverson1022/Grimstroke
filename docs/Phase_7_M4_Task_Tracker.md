@@ -23,10 +23,10 @@ The Pwn Shop sells gear. Potions & Curios sells potions and presents permanent r
 
 Approved 2026-11-29:
 
-1. **Potion resale:** Potions & Curios buys back carried potions at a provisional 50% of undiscounted base price, rounded down. Selling frees the belt slot and preserves existing offers. M7 tunes the ratio.
+1. **Potion resale:** Potions & Curios buys back carried potions at a provisional 50% of undiscounted base price, rounded down. Selling frees the belt slot and preserves existing offers. M8 tunes the ratio.
 2. **Purchase discounts:** Keep the existing purchase discount on gear at The Pwn Shop and potions at Potions & Curios. Relics and life restoration use their own prices. The separate gear reroll discount still applies to gear rerolls.
 3. **Existing Adventure saves:** Retire all pre-M4 Adventure saves and their recovery copies at the M4 release boundary. New Adventures start with three gear offers. Preserve separate Practice saves and settings.
-4. **Relic purchase behavior:** Apply each permanent upgrade immediately for the current run. Keep life restoration in the same rotating pool as a service. Use the agreed level-price relationships and provisional prices for M4, with final tuning in M7.
+4. **Relic purchase behavior:** Apply each permanent upgrade immediately for the current run. Keep life restoration in the same rotating pool as a service. Use the agreed level-price relationships and provisional prices for M4, with final tuning in M8.
 
 ## T2 delivery and verification — 2026-11-29
 
@@ -47,7 +47,7 @@ All tests used a fresh disposable copy, redirected APPDATA/LOCALAPPDATA and veri
 
 T3 is complete. The Pwn Shop now presents gear only. Potions & Curios presents three purchasable potion cards with actual prices, intended-effect tooltips, sold-out slots and an open Inventory drawer. Potion Belt storage starts at one slot; each carried copy has its own stable identity and ordered slot. Buying charges and transfers once, while full-belt, insufficient-gold, stale and duplicate actions preserve state. Clicking or right-clicking a carried potion at Potions & Curios opens a confirmed sale; cancellation retains it, and successful sale frees its slot without replenishing offers. Gear buying, confirmed selling and paid rerolls remain functional. Relic purchases and combat use remain T4/T5.
 
-Provisional potion prices are 20/40/80/160 gold for Basic/Master/Epic/Legendary. Gear and potion purchases share the additive build/run discount and one-gold floor. Potion resale is 50% of undiscounted base price, rounded down. These values are recorded in the plan and remain subject to M7 tuning.
+Provisional potion prices are 20/40/80/160 gold for Basic/Master/Epic/Legendary. Gear and potion purchases share the additive build/run discount and one-gold floor. Potion resale is 50% of undiscounted base price, rounded down. These values are recorded in the plan and remain subject to M8 tuning.
 
 Explicit suspension preserves exact carried copies and sold-out stock. M4-T2 snapshots without the new ownership field restore an empty belt without a new reset. Invalid type/rarity, duplicate or foreign identities, gear/potion identity collisions, excess capacity and unknown potion fields are rejected before publication. Trading remains unavailable during expeditions; no combat potion effects were added.
 
@@ -82,7 +82,7 @@ Evidence: `project/reports/p7_alchemist_layout_final/summary.json` covers Alchem
 
 Complete. Separate framed relic/potion windows sit near the center, with larger relic cards above three smaller potion cards. All eleven supplied icons were copied unchanged and mapped to the exact approved names and levels. Potion-stock upgrades are removed; the pool now contains seven relic types. Bag of Holding opens all six Backpack slots; both named belts open two/three Potion Belt slots; Guild Coins append gear offers to six/nine while retaining old and sold slots. Shopping/reroll discounts, two Eagle Feathers and four Blood Rubies use the original immediate-effect and finite-allowance rules. Each purchase atomically charges, applies the effect, marks its exact offer sold and updates owned-relic order. Later levels wait for a stock refresh. Restoration at full lives, stale/duplicate purchases, insufficient gold, zero-life/ended Adventures and Practice cannot purchase.
 
-The bottom-left owned display persists across Adventure screens. Higher-level upgrades remove the older icon and appear at the newest position. Feather/Ruby entries retain their first-purchase position and increment their `× count` labels. Exact levels/order/counters survive explicit suspension and consuming Resume. These are current-Adventure upgrades, not cross-Adventure unlocks. Provisional base fees are 50 gold per type (100 at second levels), with a fixed 50 per Ruby; M7 owns tuning. Existing pre-purchase M4 snapshots remain readable: only the retired potion-stock offer is replaced, without rerolling other stock. Its reserved zero-level state field remains for compatibility.
+The bottom-left owned display persists across Adventure screens. Higher-level upgrades remove the older icon and appear at the newest position. Feather/Ruby entries retain their first-purchase position and increment their `× count` labels. Exact levels/order/counters survive explicit suspension and consuming Resume. These are current-Adventure upgrades, not cross-Adventure unlocks. Provisional base fees are 50 gold per type (100 at second levels), with a fixed 50 per Ruby; M8 owns tuning. Existing pre-purchase M4 snapshots remain readable: only the retired potion-stock offer is replaced, without rerolling other stock. Its reserved zero-level state field remains for compatibility.
 
 The new wizard story now belongs to the Alchemist. The earlier dwarf/Min Max story has moved to the Blacksmith, with an independent saved introduction and Forge/Inventory reveal. Both preserve the user's exact text and three Proceed beats; completed introductions do not repeat. Forge transactions remain M5.
 

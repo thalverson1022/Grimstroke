@@ -22,7 +22,7 @@ M5 makes the Blacksmith and Cathedral usable town services. The [milestone track
 
 - Use focused checks for rejected or repeated confirmations, exact committed outcomes, and save validation. Verify equipped and carried gear, full reward storage, and release compatibility under the agreed policy.
 - Run engine checks in disposable copies with redirected `APPDATA` and `LOCALAPPDATA` and verified user-data paths. Review rendered service screens at 1280×720 and 960×540.
-- M7 owns final fees, forge bonus ranges, and blessing balance. The Crude hidden interaction remains deferred until its design is agreed.
+- M8 owns final fees, forge bonus ranges, and blessing balance. The Crude hidden interaction remains deferred until its design is agreed.
 
 ## T1 audit — 2026-11-30
 
@@ -45,7 +45,7 @@ Static inspection only. No production changes, engine runs, player-profile acces
 
 ### Provisional fees and forge ranges — accepted 2026-11-30
 
-The user approved the provisional fee/range package and requested T1 completion. The plan now owns the exact [service fees](Phase_7_Project_Plan.md#m5-t1-provisional-service-fees--accepted-2026-11-30) and [forge ranges](Phase_7_Project_Plan.md#m5-t1-provisional-forge-ranges--accepted-2026-11-30), including Cathedral base tithes, separate unscaled bonuses, authored singleton original ranges and beneficial-only preferred Chaos targets. M7 retains final economic tuning. The static enumeration of 20 authored Legendary definitions informs the required T2 catalog coverage checks; it does not constitute runtime verification.
+The user approved the provisional fee/range package and requested T1 completion. The plan now owns the exact [service fees](Phase_7_Project_Plan.md#m5-t1-provisional-service-fees--accepted-2026-11-30) and [forge ranges](Phase_7_Project_Plan.md#m5-t1-provisional-forge-ranges--accepted-2026-11-30), including Cathedral base tithes, separate unscaled bonuses, authored singleton original ranges and beneficial-only preferred Chaos targets. M8 retains final economic tuning. The static enumeration of 20 authored Legendary definitions informs the required T2 catalog coverage checks; it does not constitute runtime verification.
 
 ### M5 release reset — accepted 2026-11-30
 
@@ -73,7 +73,7 @@ Use fresh disposable project copies, redirected `APPDATA`/`LOCALAPPDATA`, verifi
 
 ### T1 completion and next action — 2026-11-30
 
-**T1 complete with explicit user approval.** The focused audit records existing support, implementation gaps, dependencies and verification boundaries. The user accepted the pre-M5 Adventure release reset and then approved the provisional fee/range package, including its authored-range and Chaos-target semantics. The plan owns these accepted rules. No T1 decisions remain open; the separately deferred Crude interaction and M7 balancing retain their owners.
+**T1 complete with explicit user approval.** The focused audit records existing support, implementation gaps, dependencies and verification boundaries. The user accepted the pre-M5 Adventure release reset and then approved the provisional fee/range package, including its authored-range and Chaos-target semantics. The plan owns these accepted rules. No T1 decisions remain open; the separately deferred Crude interaction and M8 balancing retain their owners.
 
 Documentation checks verified local link targets and status consistency; `git diff --check` passed. This was static audit/design work: no engine tests, production edits or player-save access. Game Scope remains unchanged because implemented behavior is unchanged.
 
@@ -106,7 +106,7 @@ Earlier reports are diagnostic only: `p7_m5_t2_a` caught a missing helper return
 
 ### Remaining scope and next action
 
-T2 supplies item-state, range and reset foundations; its modified items and transformations are synthetic fixtures passed through production validation/persistence, not player-accessible service actions. Blacksmith fees/target selection/transactions/UI remain T3; Cathedral rituals and their new town reward queue remain T4; blessings and inheritance/retrigger integration remain T5/T6. M7 retains tuning. The approved reset will execute through normal M5 startup initialization, not through a separate manual deletion in this task.
+T2 supplies item-state, range and reset foundations; its modified items and transformations are synthetic fixtures passed through production validation/persistence, not player-accessible service actions. Blacksmith fees/target selection/transactions/UI remain T3; Cathedral rituals and their new town reward queue remain T4; blessings and inheritance/retrigger integration remain T5/T6. M8 retains tuning. The approved reset will execute through normal M5 startup initialization, not through a separate manual deletion in this task.
 
 **Next action at T2 closeout:** M5-T3 — deliver the Blacksmith against this validated item-state foundation.
 
@@ -136,7 +136,7 @@ Reports: `project/reports/p7_m5_t3_b/summary.json` (four regression suites passe
 
 Fresh imports retained the known font/theme ordering diagnostics and required a successful second import. Certificate-store and shutdown ObjectDB/resource diagnostics remain recorded; this is not a blanket engine-health claim. Generated UID sidecars were retained for the new scripts without opening the real project in Godot.
 
-**Next action:** M5-T4 — Cathedral rituals, item transformations and exact pending rewards. Blessings remain T5, inheritance/retriggers T6, combined service acceptance T7 and final economic tuning M7. M5 is 3 of 7 tasks complete.
+**Next action:** M5-T4 — Cathedral rituals, item transformations and exact pending rewards. Blessings remain T5, inheritance/retriggers T6, combined service acceptance T7 and final economic tuning M8. M5 is 3 of 7 tasks complete.
 
 ## Gear drag and drop — 2026-12-01
 
@@ -253,4 +253,8 @@ Four isolated suites passed 879 checks. Run B passed gear drag and altar UI (409
 
 One seeded Adventure ran through mounted Temper, Imbue, two Cathedral offers, Save & Quit, Resume, and collection. The saved altar held the same transformed Master helm while a three-attempt blessing was active. Resume preserved the gold, exact affixes, Temper history, separate Imbue component, permanent lock, and original Backpack position. Repeated confirmations charged once. Training left the blessing at three attempts. A real resolved Stab dealt more physical damage with the blessing at the same combat seed, and the committed attempt spent exactly one charge.
 
-Seven suites passed 1,318 checks in fresh disposable projects with redirected user-data roots. The connected journey passed 27 checks in `project/reports/p7_m5_t7_journey`. The other six suites passed 1,291 checks in `project/reports/p7_m5_t7_services`, covering rejected and repeated actions, full Backpack and Potion Belt recovery, pending reward restrictions, release compatibility, drag and drop, tooltip markers, and service audio routing. `forge_review.png` and `cathedral_review.png` record the inspected layouts at 1280×720 and 960×540. Real player saves were outside these runs. This closes M5. M6 Mountain Road and victory is next. M7 owns final pricing and balance.
+Seven suites passed 1,318 checks in fresh disposable projects with redirected user-data roots. The connected journey passed 27 checks in `project/reports/p7_m5_t7_journey`. The other six suites passed 1,291 checks in `project/reports/p7_m5_t7_services`, covering rejected and repeated actions, full Backpack and Potion Belt recovery, pending reward restrictions, release compatibility, drag and drop, tooltip markers, and service audio routing. `forge_review.png` and `cathedral_review.png` record the inspected layouts at 1280×720 and 960×540. Real player saves were outside these runs. This closes M5. M6 Mountain Road and victory is next. M8 owns final pricing and balance.
+
+2026-12-14 — **Blessing persistence rechecked.** Collecting Legendary Shop Discount lowered a shop quote and retained the discount and tooltip through combat and Save & Quit/Resume. The Cathedral and combat screens show blessing icons. Town and Shop have no copy of that row. Timed blessing checks covered wins, losses, retry, instant potion victory, Road rounds, independent counters and expiry. Training preserved charges. The isolated Cathedral and upper-mountain suites passed 416 checks in `project/reports/p7_cathedral_blessings_20261214_a`. The check used synthetic profiles. The regression test was extended to cover the reported discount.
+
+2026-12-14 — **Shared blessing display.** The upper-left Adventure HUD now shows collected Cathedral blessings across town, shops, and combat. Timed badges show remaining fights and update after playback. Hover text lists effects grouped by icon and remaining duration. The altar collection animation targets the new row. The focused UI and Cathedral suites passed 291 checks in `project/reports/p7_shared_blessing_bar_20261214_final` with rendered review at 1280×720 and 960×540. The broader gear-drag suite stopped at its older hard-coded 10/20/40 tithe check after the economy changes.

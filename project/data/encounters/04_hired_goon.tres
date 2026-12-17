@@ -12,6 +12,6 @@ talent_points = 3
 [resource]
 script = ExtResource("1_encounter")
 monster = ExtResource("2_monster")
-duration_ms = 30000
+duration_ms = 34000
 reward = SubResource("Resource_hired_goon_reward")
 is_boss = false

@@ -35,7 +35,7 @@ func check_profiles() -> void:
 			and target.display_name == ("Ice Queen" if queen else "White Dragon"),
 			"round %d binds its form to the finale encounter identity" % round_number)
 		if target == null: continue
-		check(target.hp == (192000 if queen else 240000) and target.armor == (400 if queen else 800)
+		check(target.hp == (192000 if queen else 240000) and target.armor == (950 if queen else 1600)
 			and is_equal_approx(target.poison_resistance, 0.6 if queen else 2.0 / 3.0),
 			"round %d has the accepted HP, armor and resistance" % round_number)
 		check(target.block == 0.0 and target.absorb == 0.0 and target.crit_negation == 0.0
@@ -95,7 +95,7 @@ func check_round_reset() -> void:
 	for round_number in [2, 3]:
 		var result := resolve_round(round_number, attack, player)
 		check(result.is_valid and result.is_win and result.immediate_victory_hp == 240000
-			and result.nominal_duration_ms == ROUND_MS and result.presentation_initial.armor == 800
+			and result.nominal_duration_ms == ROUND_MS and result.presentation_initial.armor == 1600
 			and result.presentation_initial.poison == 0 and result.presentation_initial.shred == 0,
 			"Dragon round %d starts at full HP with a fresh timer and ordinary stacks" % round_number)
 		check(result.cast_events.size() == 1 and result.cast_events[0].time_ms == 500
@@ -131,8 +131,15 @@ func check_playable_rounds() -> void:
 		check(won and result.mountain_round == round_number and result.duration_ms < ROUND_MS,
 			"BuildState resolves round %d at its killing event" % round_number)
 		if not won: return
-		var advanced: bool = state.commit_mountain_round_result(result, result.mountain_signature,
-			context.revision, context.action_id) and state.advance_mountain_round()
+		var committed: bool = state.commit_mountain_round_result(result, result.mountain_signature,
+			context.revision, context.action_id)
+		check(committed, "commit the round %d result" % round_number)
+		if not committed: return
+		if round_number == 3 and state.peak_reward_pending():
+			var reward: GearItem = state.peak_reward_choices()[0]
+			check(state.claim_peak_reward(reward), "claim the final Dragon reward before returning to town")
+			if failed: return
+		var advanced: bool = state.advance_mountain_round()
 		check(advanced, "commit and advance from round %d: %s" % [round_number, SaveSystem.last_error])
 		if not advanced: return
 	check(not state.is_mountain_ascent() and state.phase7.latest_conquest.offerings.size() == 3,

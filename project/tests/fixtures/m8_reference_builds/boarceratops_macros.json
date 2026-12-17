@@ -1,0 +1,229 @@
+{
+  "target": {
+    "absorb": 60.0,
+    "armor": 600,
+    "block": 60.0,
+    "hp": 100000,
+    "id": "boarceratops",
+    "resistance": 0.642857142857143,
+    "window_ms": 60000
+  },
+  "screen_seed": 83299,
+  "tuning_seeds": [
+    83311,
+    83339,
+    83341,
+    83357
+  ],
+  "holdout_seeds": [
+    83401,
+    83407,
+    83417,
+    83423,
+    83431,
+    83437,
+    83443,
+    83449,
+    83459,
+    83471,
+    83477,
+    83497,
+    83507,
+    83521,
+    83527,
+    83543,
+    83549,
+    83557,
+    83561,
+    83563
+  ],
+  "profiles": {
+    "assassin": {
+      "fixture": "middle_assassin.json",
+      "fixture_sha256": "dd89eb52fb47b88f67e2042a432a114cc7bb54d1e18d9633796c3ee6eb8ac593",
+      "basic_macro": [
+        "skill.venom_jab",
+        "skill.poison_strike",
+        "skill.stab"
+      ],
+      "tailored_macro": [
+        "skill.poison_strike",
+        "skill.venom_jab",
+        "skill.virulent_poison",
+        "skill.toxic_flurry",
+        "skill.stab",
+        "skill.touch_of_darkness"
+      ],
+      "sequences_screened": 594,
+      "finalists_calibrated": 22,
+      "basic_holdout": {
+        "mean_dps": 998.5,
+        "dps_range": [
+          809.9,
+          1161.5
+        ],
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 4335.4,
+        "dps_range": [
+          3686.0,
+          5073.1
+        ],
+        "clears": 20,
+        "median_clear_ms": 24450.0,
+        "clear_range_ms": [
+          16420,
+          30226
+        ]
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 20,
+      "paired_median_ms_saved_on_shared_clears": null
+    },
+    "bladedancer": {
+      "fixture": "middle_bladedancer.json",
+      "fixture_sha256": "d52671b61fdd2bd184af3498463f45c679fc047ac49e50bf00632faca9e225f6",
+      "basic_macro": [
+        "skill.rending_thrust",
+        "skill.quick_cut"
+      ],
+      "tailored_macro": [
+        "skill.dance_of_death",
+        "skill.quick_cut",
+        "skill.heavy_slash",
+        "skill.touch_of_darkness"
+      ],
+      "sequences_screened": 536,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 635.9,
+        "dps_range": [
+          554.1,
+          723.1
+        ],
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 3807.7,
+        "dps_range": [
+          3211.4,
+          4459.5
+        ],
+        "clears": 20,
+        "median_clear_ms": 27804.0,
+        "clear_range_ms": [
+          16264,
+          37147
+        ]
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 20,
+      "paired_median_ms_saved_on_shared_clears": null
+    },
+    "shadow": {
+      "fixture": "middle_shadow.json",
+      "fixture_sha256": "c2b4a0b52eec066e13e96202256750355858d4ef5a4125ac801396f53d74d1b7",
+      "basic_macro": [
+        "skill.toxic_flurry",
+        "skill.stab",
+        "skill.killers_mark"
+      ],
+      "tailored_macro": [
+        "skill.heavy_slash",
+        "skill.heavy_slash",
+        "skill.killers_mark",
+        "skill.killers_mark",
+        "skill.venom_jab",
+        "skill.killers_mark",
+        "skill.heavy_slash",
+        "skill.touch_of_darkness",
+        "skill.beguiling_presence",
+        "skill.killers_mark"
+      ],
+      "sequences_screened": 593,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 243.3,
+        "dps_range": [
+          109.2,
+          385.9
+        ],
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 4085.4,
+        "dps_range": [
+          3434.3,
+          4822.6
+        ],
+        "clears": 20,
+        "median_clear_ms": 25086.0,
+        "clear_range_ms": [
+          20836,
+          46990
+        ]
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 20,
+      "paired_median_ms_saved_on_shared_clears": null
+    },
+    "thief": {
+      "fixture": "middle_thief.json",
+      "fixture_sha256": "f56589849c9639c4903b6e64ace22ffd010276e43858c5b68e4fef97553a2128",
+      "basic_macro": [
+        "skill.pick_pocket",
+        "skill.steal",
+        "skill.quick_cut",
+        "skill.big_score"
+      ],
+      "tailored_macro": [
+        "skill.pick_pocket",
+        "skill.steal",
+        "skill.big_score",
+        "skill.big_score",
+        "skill.big_score",
+        "skill.big_score",
+        "skill.big_score",
+        "skill.big_score"
+      ],
+      "sequences_screened": 478,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 3909.0,
+        "dps_range": [
+          3324.8,
+          4518.4
+        ],
+        "clears": 20,
+        "median_clear_ms": 30907.0,
+        "clear_range_ms": [
+          25656,
+          37621
+        ]
+      },
+      "tailored_holdout": {
+        "mean_dps": 6107.8,
+        "dps_range": [
+          5452.6,
+          6949.2
+        ],
+        "clears": 20,
+        "median_clear_ms": 25457.5,
+        "clear_range_ms": [
+          18660,
+          28703
+        ]
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 0,
+      "paired_median_ms_saved_on_shared_clears": 6431.0
+    }
+  }
+}

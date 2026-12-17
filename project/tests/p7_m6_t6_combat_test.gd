@@ -3,7 +3,6 @@ extends "res://tests/p7_m6_t2_fixture.gd"
 const ForcedTick = preload("res://scripts/resources/forced_poison_tick_effect.gd")
 const DefenseGrant = preload("res://scripts/resources/apply_defense_debuff_effect.gd")
 const Consume = preload("res://scripts/resources/consume_status_effect.gd")
-const Scheduler = preload("res://scripts/systems/combat_macro_scheduler.gd")
 const Encounters = preload("res://scripts/systems/mountain_encounter_catalog.gd")
 const POISON := {"id": "poison_potion", "rarity": "Basic"}
 const TEARS := {"id": "fallen_angel", "rarity": "Legendary"}
@@ -80,7 +79,7 @@ func check_vial() -> void:
 	enemy.poison_resistance = 0.5
 	enemy.block = 10
 	enemy.absorb = 5
-	var entry := {"vial_physical": 500, "vial_elemental": 750}
+	var entry := {"vial_physical": 100, "vial_elemental": 150}
 	var first_round := fight([attack], player, enemy, 1000, [VIAL], {}, [POISON], 1)
 	check(first_round.mountain_signature == {"vial_physical": 2, "vial_elemental": 1},
 		"the Vial begins accumulating both reductions in round one")
@@ -89,31 +88,31 @@ func check_vial() -> void:
 	check(impaired.cast_events.size() == 6 and impaired.tick_events.size() == 1, "six physical executions and one Poison tick resolve")
 	if impaired.cast_events.size() != 6 or impaired.tick_events.is_empty(): return
 	for index in impaired.cast_events.size():
-		var factor := 0.5 if index < 3 else 0.499
+		var factor := 0.5 if index < 3 else 0.495
 		check(is_equal_approx(impaired.cast_events[index].physical_damage, comparison.cast_events[index].physical_damage * factor),
 			"originally physical packet %d takes one post-mitigation Vial multiplier despite both conversions" % index)
 	check(impaired.tick_events[0].damage == comparison.tick_events[0].damage * 0.25,
 		"converted Poison uses its original elemental multiplier after mitigation")
-	check(impaired.mountain_signature == {"vial_physical": 502, "vial_elemental": 751} and entry == {"vial_physical": 500, "vial_elemental": 750},
+	check(impaired.mountain_signature == {"vial_physical": 102, "vial_elemental": 151} and entry == {"vial_physical": 100, "vial_elemental": 150},
 		"only damaging same-skill retriggers and Poison ticks increment their own counters")
 	var forced := probe("test.vial_forced", 0.0, 500)
 	forced.effects = [ForcedTick.new()]
 	player.special_effects = {"legendary": {"coil": true}}
 	player.retrigger_chance = 1.0
-	var stopped := fight([forced], player, target(), 1000, [VIAL], {"vial_elemental": 999}, [POISON])
+	var stopped := fight([forced], player, target(), 1000, [VIAL], {"vial_elemental": 199}, [POISON])
 	check(stopped.tick_events.size() > 3 and stopped.tick_events[0].origin_kind == "forced_tick"
-		and stopped.tick_events[0].damage > 0.0 and stopped.mountain_signature.vial_elemental == 1000
+		and stopped.tick_events[0].damage > 0.0 and stopped.mountain_signature.vial_elemental == 200
 		and stopped.tick_events.slice(1).all(func(tick): return tick.damage == 0.0),
 		"the qualifying forced tick reaches 100% and repeated or natural ticks never get minimum damage back")
 	player.retrigger_chance = 0.0
-	var shutdown := fight([attack], player, target(), 1000, [VIAL], {"vial_physical": 999})
-	check(shutdown.mountain_signature.vial_physical == 1000 and shutdown.cast_events.slice(3).all(func(event): return event.physical_damage == 0.0),
+	var shutdown := fight([attack], player, target(), 1000, [VIAL], {"vial_physical": 199})
+	check(shutdown.mountain_signature.vial_physical == 200 and shutdown.cast_events.slice(3).all(func(event): return event.physical_damage == 0.0),
 		"a qualifying physical retrigger reaches complete shutdown for subsequent casts and procs")
 
 
 func check_crown() -> void:
 	var attack := probe("test.crown", 100.0, 500)
-	var enemy := target()
+	var enemy := target(1000000)
 	enemy.block = 10.0
 	enemy.absorb = 20.0
 	var player := PlayerStats.new()
@@ -121,8 +120,9 @@ func check_crown() -> void:
 	player.finders_keepers_rank = 1
 	var first_round := fight([attack], player, enemy, 1000, [CROWN], {}, [], 1)
 	check(first_round.cast_events.size() == 2 and first_round.mountain_signature.get("crown") == 2
-		and first_round.cast_events[1].stat_snapshot.effective_absorb == enemy.absorb + 1,
+		and first_round.cast_events[1].stat_snapshot.effective_absorb == enemy.absorb + 10,
 		"Crown gains affect the next hit in the same first round")
+	(attack.effects[0] as PhysicalDamageEffect).amount = 2000.0
 	var result := fight([attack], player, enemy, 10000, [CROWN], {"crown": 100},
 		[TEARS, {"id": "shatter_bomb", "rarity": "Basic"}, {"id": "smoke_bomb", "rarity": "Basic"}])
 	check(result.cast_events.size() == 20 and result.mountain_signature.get("crown", 0) == 120,
@@ -130,7 +130,7 @@ func check_crown() -> void:
 	if result.cast_events.size() != 20: return
 	check(result.cast_events[0].stat_snapshot.effective_block == -10.0 and result.cast_events[0].stat_snapshot.effective_absorb == -10.0,
 		"Tears suppress base and Crown, retaining negative defense from bombs")
-	check(result.cast_events[19].stat_snapshot.effective_block == 54.5 and result.cast_events[19].stat_snapshot.effective_absorb == 129.0,
+	check(result.cast_events[19].stat_snapshot.effective_block == 890.0 and result.cast_events[19].stat_snapshot.effective_absorb == 1200.0,
 		"Crown returns at the exact Tear deadline and combines with base before Finders Keepers and flats")
 	player.special_effects = {"enemy_denial": {"block": true}}
 	var denied := fight([attack], player, enemy, 500, [CROWN], {"crown": 100})
@@ -138,7 +138,7 @@ func check_crown() -> void:
 		"individual block denial does not stop Crown gains")
 	player.special_effects.clear()
 	player.finders_keepers_rank = 0
-	player.poison_damage_per_tick = 75.0
+	player.poison_damage_per_tick = 2000.0
 	player.critical_poison_enabled = true
 	var shutdown := fight([attack], player, enemy, 1000, [VIAL, CROWN], {"crown": 100, "vial_physical": 1000}, [POISON])
 	check(shutdown.mountain_signature.crown == 101 and shutdown.mountain_signature.get("vial_elemental", 0) == 1
@@ -164,24 +164,24 @@ func check_crown() -> void:
 func check_kiss() -> void:
 	var hit := probe("test.kiss_start", 100, 100)
 	var blank := probe("test.kiss_zero", 0, 700)
-	var finish := probe("test.kiss_finish", 930, 800)
+	var finish := probe("test.kiss_finish", 950, 800)
 	var player := PlayerStats.new()
 	var won := fight([hit, blank, finish], player, target(1000), 1600, [KISS])
-	check(won.is_win and won.duration_ms == 1600 and is_equal_approx(won.enemy_healing, 30.0)
+	check(won.is_win and won.duration_ms == 1600 and is_equal_approx(won.enemy_healing, 50.0)
 		and is_equal_approx(won.total_health_loss(), 1000.0), "Kiss heals from exactly +500ms, ignoring zero damage, before a lethal deadline hit")
 	if not won.enemy_healing_events.is_empty():
 		check(won.enemy_healing_events[0].start_ms == 600 and won.enemy_healing_events.back().time_ms == 1600
 			and won.enemy_healing_events.back().sequence < won.cast_events.back().sequence,
 			"healing timeline precedes same-time cast damage and stops at victory")
 	var finishing_hit := finish.effects[0] as PhysicalDamageEffect
-	finishing_hit.amount = 929.0
+	finishing_hit.amount = 949.0
 	var lost := fight([hit, blank, finish], player, target(1000), 1600, [KISS])
-	check(not lost.is_win and lost.total_damage == 1029.0 and is_equal_approx(lost.total_health_loss(), 999.0),
+	check(not lost.is_win and lost.total_damage == 1049.0 and is_equal_approx(lost.total_health_loss(), 999.0),
 		"timeout uses remaining HP even if cumulative damage exceeded max HP")
 	var tiny := probe("test.kiss_tiny", 1, 100)
 	var clipped := fight([tiny, probe("test.kiss_wait", 0, 5000)], player, target(1000), 2000, [KISS])
 	check(clipped.enemy_healing == 1.0 and clipped.total_health_loss() == 0.0 and clipped.enemy_healing_events.size() == 1
-		and is_equal_approx(clipped.enemy_healing_events[0].end_ms, 600.0 + 100.0 / 3.0), "Kiss clips to max HP and records when it fills")
+		and is_equal_approx(clipped.enemy_healing_events[0].end_ms, 620.0), "Kiss clips to max HP and records when it fills")
 	player.poison_damage_per_tick = 1000.0
 	var due := probe("test.kiss_due", 5000, 1000)
 	var poison_first := fight([due], player, target(1000), 1000, [KISS, VIAL], {}, [POISON])
@@ -194,16 +194,16 @@ func check_kiss() -> void:
 	var death_potion := {"id": "death_potion", "rarity": "Legendary"}
 	var wait := probe("test.kiss_mushroom", 0.0, 5000)
 	var scaled := fight([wait], player, modified, 1000, [KISS, "glowing_mushroom"], {}, [death_potion])
-	check(modified.hp == 480000 and is_equal_approx(scaled.enemy_healing, 7200.0),
-		"Kiss heals 3% per second from Mushroom's once-modified maximum HP")
+	check(modified.hp == 480000 and is_equal_approx(scaled.enemy_healing, 12000.0),
+		"Kiss heals 5% per second from Mushroom's once-modified maximum HP")
 	var filled := fight([wait], player, modified, 2500, [KISS, "glowing_mushroom"], {}, [death_potion])
 	check(filled.enemy_healing == 25000.0 and filled.total_health_loss() == 0.0,
 		"Mushroom increases the healing rate while Kiss clips the restored health at max HP")
 	var shutoff := probe("test.kiss_vial", 10000.0, 100)
 	player.triggered_skill_effects = [auto_cast(shutoff, shutoff)]
-	var impaired := fight([shutoff], player, target(1000), 1000, [KISS, VIAL], {"vial_physical": 999})
-	check(impaired.total_damage == 20.0 and is_equal_approx(impaired.enemy_healing, 12.0)
-		and impaired.mountain_signature.vial_physical == 1000, "repeated zero-damage Vial hits do not restart the Kiss delay")
+	var impaired := fight([shutoff], player, target(1000), 1000, [KISS, VIAL], {"vial_physical": 199})
+	check(is_equal_approx(impaired.total_damage, 100.0) and is_equal_approx(impaired.enemy_healing, 20.0)
+		and impaired.mountain_signature.vial_physical == 200, "repeated zero-damage Vial hits do not restart the Kiss delay")
 
 
 func check_song() -> void:
@@ -214,32 +214,22 @@ func check_song() -> void:
 	player.cooldown_factor = 0.0
 	player.triggered_skill_effects = [auto_cast(active, free)]
 	var result := fight([active, active.duplicate() as Skill, free], player, target(), 1000, [SONG])
-	var paid := result.cast_events.filter(func(event): return event.skill.id == active.id and event.origin_kind == "macro" and not event.cooldown_blocked)
-	var skipped := result.cast_events.filter(func(event): return event.skill.id == active.id and event.cooldown_blocked)
+	var skipped := result.cast_events.filter(func(event): return event.skill.id == active.id)
 	var zero := result.cast_events.filter(func(event): return event.skill.id == free.id and event.physical_damage > 0.0)
-	var repeats := result.cast_events.filter(func(event): return event.skill.id == active.id and event.origin_kind != "macro" and event.physical_damage > 0.0)
-	check(paid.size() == 1 and skipped.size() > 1 and zero.size() > 1 and repeats.size() == zero.size(),
-		"Song locks across duplicate slots and zero reduced cooldown, retaining native-zero and free triggers")
-	var scheduler := Scheduler.new()
-	var started := scheduler.start(active, 100, 1.0, true)
-	check(started.is_empty() and scheduler.reduce_running_cooldowns(100, 5000).is_empty() and scheduler.is_locked(active.id),
-		"running-cooldown recovery cannot change a Song lock")
-	var fresh := fight([active], player, target(), 100, [SONG])
-	check(fresh.cast_events.size() == 1 and fresh.cast_events[0].physical_damage > 0.0 and fresh.cast_events[0].song_locked,
-		"a new round starts available and the deadline cast can use the skill")
-	var parry := probe("skill.parry_strike", 10, 100)
-	parry.cooldown_ms = 500
-	player.readiness_enabled = true
-	var no_resource := fight([parry], player, target(), 100, [SONG])
-	check(no_resource.cast_events.size() == 1 and no_resource.cast_events[0].resource_unavailable and not no_resource.cast_events[0].song_locked,
-		"missing Readiness does not spend the Song use")
-	var dodge := target()
-	dodge.dodge_chance = 1.0
-	var dodged := fight([active], player, dodge, 100, [SONG])
-	check(dodged.cast_events[0].was_dodged and dodged.cast_events[0].song_locked,
-		"a completed attack still spends its Song use when dodged")
+	check(skipped.size() > 1 and zero.size() > 1 and skipped.all(func(event):
+		return event.song_locked and event.cooldown_blocked and event.origin_kind == "macro" and event.physical_damage == 0.0),
+		"Song disables duplicate slots and cooldown procs while zero-base-cooldown skills still fire")
+	check(not result.trace.counts.has("cooldown_started"), "disabled skills never start a cooldown")
+	var fresh := fight([active], player, target(), 100, [SONG], {}, [], 3)
+	check(fresh.cast_events.size() == 1 and fresh.cast_events[0].song_locked
+		and fresh.cast_events[0].cooldown_blocked and fresh.cast_events[0].physical_damage == 0.0,
+		"Song interrupts the first attempt from the start of the next round")
+	var normal := fight([active], player, target(), 100, [])
+	check(normal.cast_events.size() == 1 and normal.cast_events[0].physical_damage > 0.0,
+		"the same cooldown skill works when Song is absent")
 	var clipped := fight([active], player, target(), 99, [SONG])
-	check(clipped.cast_events.is_empty() and not clipped.trace.counts.has("cooldown_started"), "clipped windup never starts a cooldown")
+	check(clipped.cast_events.is_empty() and not clipped.trace.counts.has("cooldown_started"),
+		"an interrupted slot still uses the ordinary 100 ms skipped-cast interval")
 
 
 func check_poem() -> void:

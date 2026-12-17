@@ -8,14 +8,14 @@ signal close_requested
 
 const ROUTE = preload("res://scripts/systems/mountain_adventure_state.gd")
 const NODES := {
-	"boarceratops": ["Boarceratops", "The road is open. He disagrees.", Vector2(0.00, 0.50)],
-	"gormac": ["Gormac", "Many have tried to knock some sense into him. His opinions remain remarkably firm.", Vector2(0.20, 0.20)],
-	"ezmerelda": ["Ezmerelda", "Her Majesty welcomes dazzling displays. She has seen better.", Vector2(0.20, 0.80)],
-	"yeti_chieftain": ["Yeti Chieftain", "Visitors are encouraged to take their time. Most find they have little choice.", Vector2(0.40, 0.50)],
-	"mysterious_hermit": ["Mysterious Hermit", "The shack looks empty, but a faint light burns inside.", Vector2(0.60, 0.20)],
-	"pumacorn": ["Pumacorn", "Every narrow escape seems to thicken its hide—and its self-confidence.", Vector2(0.60, 0.80)],
+	"boarceratops": ["Boarceratops", "The beast that is said to guard the road forward is rumored to be impervious to both blade and element.", Vector2(0.00, 0.50)],
+	"gormac": ["Gormac", "He is said to have stone skin and a thick hide but a weak constitution.", Vector2(0.20, 0.20)],
+	"ezmerelda": ["Ezmerelda", "Don’t let her frail body fool you. The magic of the forest gives her strength.", Vector2(0.20, 0.80)],
+	"yeti_chieftain": ["Yeti Chieftain", "You may find yourself frozen with fear.", Vector2(0.40, 0.50)],
+	"mysterious_hermit": ["Mysterious Hermit", "It is rumored that he was once a professor with a dizzying intellect.", Vector2(0.60, 0.20)],
+	"pumacorn": ["Pumacorn", "Every narrow escape seems to thicken its hide. What misses today may trouble you tomorrow.", Vector2(0.60, 0.80)],
 	"banshee_harpee": ["Banshee Harpee", "She insists you pause between verses. Longer, this time.", Vector2(0.80, 0.80)],
-	"finale": ["Ice Queen / White Dragon", "Two names are whispered at the summit. The wind brings neither voice back.", Vector2(1.00, 0.50)],
+	"finale": ["The White Dragon", "???????????", Vector2(1.00, 0.50)],
 }
 const NODE_WIDTH := 128.0
 const NODE_HEIGHT := 74.0

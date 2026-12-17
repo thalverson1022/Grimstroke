@@ -4,7 +4,8 @@ extends VBoxContainer
 ## Gantt-like skill timeline, and ranked damage-by-skill bars.
 
 
-const SUMMARY_FONT_SIZE := 18
+const SUMMARY_VALUE_FONT_SIZE := 24
+const SUMMARY_LABEL_FONT_SIZE := 20
 const SECTION_FONT_SIZE := 16
 const InspectorData := preload("res://scripts/systems/combat_log_inspector_data.gd")
 
@@ -17,6 +18,7 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 8)
 
 	_summary_row = HBoxContainer.new()
+	_summary_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_summary_row.add_theme_constant_override("separation", 8)
 	add_child(_summary_row)
 
@@ -80,19 +82,21 @@ func _set_summary(inspector: Dictionary, practice_mode: bool) -> void:
 
 func _summary_chip(label_text: String, value_text: String) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox())
+	var style := CardStyle.make_stylebox(10)
+	style.set_content_margin(SIDE_TOP, 4)
+	style.set_content_margin(SIDE_BOTTOM, 6)
+	panel.add_theme_stylebox_override("panel", style)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(row)
 	var label := Label.new()
 	label.text = label_text
-	label.add_theme_font_size_override("font_size", SUMMARY_FONT_SIZE - 2)
+	label.add_theme_font_size_override("font_size", SUMMARY_LABEL_FONT_SIZE)
 	row.add_child(label)
 	var value := Label.new()
 	value.text = value_text
-	value.add_theme_font_size_override("font_size", SUMMARY_FONT_SIZE)
+	value.add_theme_font_size_override("font_size", SUMMARY_VALUE_FONT_SIZE)
 	value.add_theme_color_override("font_color", UIColors.TEXT_GOLD)
 	row.add_child(value)
 	return panel
@@ -147,7 +151,10 @@ class TimelineChart:
 			var detail := ""
 			if entry.get("origin_kind", "") == "lightning_repeat": detail = " | Hands of the Lightning Lord Retrigger"
 			if row.kind == InspectorData.KIND_POISON:
-				detail = " | Free Retrigger; current buffs; no Consume" if entry.get("free_retrigger", false) else (" | Consume %d" if entry.get("keyword_consume", false) else " | %d depleted, not Consume") % int(entry.get("stacks_depleted", 0))
+				if entry.get("free_retrigger", false):
+					detail = " | Free Retrigger; current buffs; no Consume"
+				elif entry.get("keyword_consume", false):
+					detail = " | Consume %d" % int(entry.get("stacks_depleted", 0))
 				if entry.get("origin_kind", "") == "lightning_poison_repeat": detail += " | Hands of the Lightning Lord"
 				if entry.get("stacks_preserved", false): detail = " | Serpent's Scales: preserved %d stacks; damage fuel %d; 0 consumed" % [int(entry.get("damage_fuel",0)),int(entry.get("damage_fuel",0))]
 			lines.append("%.3fs: %s%s" % [int(entry.get("contact_ms", entry.get("time_ms", 0))) / 1000.0, amount, detail])

@@ -84,10 +84,10 @@ func _lifetimes() -> void:
 		check(defense.grant("potency", 3, stats, 0, {}).error == "", "normal debuff application valid")
 		check(defense.values().absorb == 0.0, "normal application adds bonuses then doubles once")
 		check(defense.grant("penetration", 15, stats, 0, {}, true).error == "", "Death Pact grant valid")
-		check(defense.values().block == -5.0, "Finders first then exact Death Pact count")
+		check(defense.values().block == 0.0, "Finders first then exact Death Pact count")
 		var expiry := 3000 + 1000 * rank
-		check(defense.state.advance(expiry - 1) == "" and defense.values().block == -5.0, "debuff survives before expiry")
-		check(defense.state.advance(expiry) == "" and defense.values().block == 10.0, "exact expiry restores baseline")
+		check(defense.state.advance(expiry - 1) == "" and defense.values().block == 0.0, "debuff survives before expiry")
+		check(defense.state.advance(expiry) == "" and defense.values().block == 15.0, "exact expiry restores baseline")
 		check(defense.grant("potency", 200, stats, expiry, {}).error == "", "cap grant")
 		check(defense.state.snapshot("potency").stacks == 50, "50-stack cap")
 		check(defense.grant("potency", 1, stats, expiry + 1, {}).error == "", "application at cap")
@@ -104,7 +104,7 @@ func _damage_order() -> void:
 	target.block = 20.0
 	target.absorb = 4.0
 	var debuff := _utility("test.pen")
-	debuff.effects = [_apply("penetration", 15)]
+	debuff.effects = [_apply("penetration", 20)]
 	var hit := _skill("test.hit") # 10 base, not weapon-scaled.
 	var result := CombatResolver.resolve([debuff, hit], stats, target, 2000, 3, true)
 	check(result.cast_events[1].physical_damage == 21.0, "(10 base +0.5 from negative block) times 2")
@@ -113,7 +113,7 @@ func _damage_order() -> void:
 	check(converted.cast_events[1].physical_damage == 17.0, "original physical base bonus then conversion then positive absorb")
 	stats.special_effects = {"enemy_denial": {"block": true}}
 	var denied := CombatResolver.resolve([debuff, hit], stats, target, 2000, 3)
-	check(denied.cast_events[1].physical_damage == 23.0, "gear denial zeroes baseline, preserves negative-block bonus")
+	check(denied.cast_events[1].physical_damage == 24.0, "gear denial zeroes baseline, preserves negative-block bonus")
 	stats.finders_keepers_rank = 2
 	var redundant := CombatResolver.resolve([debuff, hit], stats, target, 2000, 3)
 	check(redundant.total_damage == denied.total_damage, "Finders rank two redundant with gear")
@@ -203,6 +203,22 @@ func _cleanse_and_mirroring() -> void:
 	check(after.shred == 3 and after.armor == 70 and after.decay == 0 and after.poison == 0, "Virulent Corruption protects Shred only")
 	check(after.defenses.block == 0.0 and after.defenses.absorb == 0.0, "cleanse removes both timed debuffs")
 	check(CombatRecap.summarize(result, target).final_armor == 70, "recap preserves immune Shred")
+	stats.shred_cleanse_immune = false
+	stats.poison_cleanse_immune = true
+	var immune := CombatResolver.resolve([debuff, _skill("test.cleanse")], stats, target, 2000, 3, true)
+	var cleanse_event := immune.cast_events[1]
+	var immune_after: Dictionary = cleanse_event.status_snapshot
+	check(cleanse_event.cleanse_triggered and immune_after.poison > 0, "Umbral protects active Poison during enemy Cleanse")
+	check(immune_after.shred == 0 and immune_after.decay == 0 and immune_after.defenses.block == 0.0
+		and immune_after.defenses.absorb == 0.0, "Umbral still lets Cleanse remove other debuffs")
+	var consume := _utility("test.consume_protected_poison")
+	consume.effects = [_consume("poison", -1)]
+	var consumed := CombatResolver.resolve([debuff, _skill("test.cleanse"), consume], stats, target, 3000, 3, true)
+	check(consumed.cast_events.size() == 3 and consumed.cast_events[2].status_snapshot.poison == 0,
+		"Umbral still lets skills consume Poison")
+	if consumed.cast_events.size() == 3:
+		check(consumed.cast_events[2].status_transactions.any(func(row):
+			return row.status == "poison" and row.get("consumed", 0) > 0), "Consume spends protected Poison stacks")
 	for row in result.trace.records:
 		if row.kind == "effect_lifecycle" and row.lifecycle_reason == "cleansed":
 			check(not row.payload.has("consumed"), "cleanse not consumption")

@@ -6,7 +6,7 @@
 [sub_resource type="Resource" id="effect1"]
 script = ExtResource("effect")
 stat_id = "increased_gold"
-value = 0.10000000
+value = 0.05000000
 
 [sub_resource type="Resource" id="rank1"]
 script = ExtResource("rank")
@@ -15,7 +15,7 @@ stat_modifiers = Array[ExtResource("effect")]([SubResource("effect1")])
 [sub_resource type="Resource" id="effect2"]
 script = ExtResource("effect")
 stat_id = "increased_gold"
-value = 0.20000000
+value = 0.10000000
 
 [sub_resource type="Resource" id="rank2"]
 script = ExtResource("rank")
@@ -24,7 +24,7 @@ stat_modifiers = Array[ExtResource("effect")]([SubResource("effect2")])
 [sub_resource type="Resource" id="effect3"]
 script = ExtResource("effect")
 stat_id = "increased_gold"
-value = 0.30000000
+value = 0.15000000
 
 [sub_resource type="Resource" id="rank3"]
 script = ExtResource("rank")
@@ -33,7 +33,7 @@ stat_modifiers = Array[ExtResource("effect")]([SubResource("effect3")])
 [sub_resource type="Resource" id="effect4"]
 script = ExtResource("effect")
 stat_id = "increased_gold"
-value = 0.40000000
+value = 0.20000000
 
 [sub_resource type="Resource" id="rank4"]
 script = ExtResource("rank")
@@ -42,7 +42,7 @@ stat_modifiers = Array[ExtResource("effect")]([SubResource("effect4")])
 [sub_resource type="Resource" id="effect5"]
 script = ExtResource("effect")
 stat_id = "increased_gold"
-value = 0.50000000
+value = 0.25000000
 
 [sub_resource type="Resource" id="rank5"]
 script = ExtResource("rank")

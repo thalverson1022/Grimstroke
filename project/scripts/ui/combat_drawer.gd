@@ -7,6 +7,8 @@ signal closed
 var persistent_layout := false
 var fixed_open := false
 var panel_width := 350.0
+var fit_content_height := false
+var center_vertically := false
 var is_open := false
 var right_side := false
 var _tween: Tween
@@ -58,10 +60,15 @@ func configure(title: String, content: Control, from_right: bool, opener: Contro
 func _fit() -> void:
 	var viewport_size := get_parent_control().size
 	var width := panel_width if persistent_layout else clampf(viewport_size.x * 0.28, 350, 390)
-	size = Vector2(width, maxf(0, viewport_size.y - (104 if persistent_layout else 96)))
+	var height := maxf(0, viewport_size.y - (104 if persistent_layout else 96))
+	if fit_content_height and is_instance_valid(_content):
+		height = minf(height, _content.get_combined_minimum_size().y + get_theme_stylebox("panel").get_minimum_size().y)
+	size = Vector2(width, height)
+	position.y = (viewport_size.y - size.y) * 0.5 if center_vertically else (88.0 if persistent_layout else 96.0)
 	if _tween == null or not _tween.is_running():
-		position = Vector2(viewport_size.x - width - (32 if persistent_layout else 0) if right_side else (32.0 if persistent_layout else 0.0), 88 if persistent_layout else 96)
-	if is_instance_valid(_content): _content.custom_minimum_size.y = maxf(120, size.y - (24 if persistent_layout else 66))
+		position.x = viewport_size.x - width - (32 if persistent_layout else 0) if right_side else (32.0 if persistent_layout else 0.0)
+	if is_instance_valid(_content) and not fit_content_height:
+		_content.custom_minimum_size.y = maxf(120, size.y - (24 if persistent_layout else 66))
 
 func toggle() -> void:
 	if is_open: close_drawer()

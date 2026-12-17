@@ -15,9 +15,9 @@ The [phase milestone tracker](Phase_7_Milestone_Tracker.md) owns milestone statu
 - M2 already delivers secondary claiming through Talents wherever editing is allowed, free spending of unspent points, and confirmation of newly allocated points. Preserve and verify these rather than treating them as new M3 delivery.
 - M3-T2 now permits free refunds of confirmed tutorial ranks through the detached allocation draft, with Yes/No confirmation. After tutorial completion only newly added draft ranks are reversible; T3 adds full respecs at The Dojo after tutorial completion.
 - Paid full respecs retain subclass identities, earned points, gear and pending secondary offers. Remove newly locked skills from the sequence while retaining the order of still-unlocked entries; do not silently fill it.
-- The next paid fee is B × 2^n, where n counts successful paid respecs in the run. Free tutorial refunds do not increment n. No reset on contract completion, mountain victory or explicit save/load. Provisional B is 50 gold (accepted 2026-11-23); exact final B belongs to M7.
+- The next paid fee is B × 2^n, where n counts successful paid respecs in the run. Free tutorial refunds do not increment n. No reset on contract completion, mountain victory or explicit save/load. Provisional B is 50 gold (accepted 2026-11-23); exact final B belongs to M8.
 - Training uses the actual Adventure build and existing Practice target controls/legal ranges. Legal build edits remain real edits. Training simulates theft, including within-fight gold-dependent effects, and credits the stolen gold to the real Adventure wallet exactly once per valid resolved attempt. Free repeatable training allows repeated theft income. It grants no additional victory gold, life loss, loot, progression, stock refresh, potion use/effects or blessing-duration consumption. This gold follows the explicit Save & Quit policy. Active blessings apply when that system is available; standalone Practice remains separate.
-- Training is town-only and cannot bypass tutorial or final-contract commitment. M4 potions, M5 blessings/services, M6 mountain/C30 and M7 balance remain with their owners. Define and verify integration boundaries without implementing those milestones prematurely.
+- Training is town-only and cannot bypass tutorial or final-contract commitment. M4 potions, M5 blessings/services, M6 mountain/C30 and M8 balance remain with their owners. Define and verify integration boundaries without implementing those milestones prematurely.
 - Adventure gameplay commits in memory. Only explicit Save & Quit creates a resumable unfinished snapshot; Resume consumes it. Do not reintroduce autosaves or resumable failed endings.
 
 ## Tasks and completion checkpoints
@@ -38,8 +38,8 @@ Default execution order: **T1 → T2 → T3 → T4 → T5 → T6**. Each impleme
 T1's three design decisions were resolved by the user on 2026-11-23:
 
 1. **Tutorial confirmation:** accepted the proposed detached draft for confirmed-rank refunds and reallocations. Yes commits the revised allocation; No returns to editing. Use tutorial-specific copy explaining free editing until tutorial completion.
-2. **Provisional base fee:** B = **50 gold**, doubling after every successful paid respec: 50, 100, 200, 400, and so on. Free tutorial refunds do not increment the paid count. Final tuning remains M7.
-3. **Training theft:** simulate stolen gold and its within-fight stat effects **and pay the stolen gold to the real Adventure wallet**. This explicitly replaces the former zero-income rule. Credit exactly once per valid resolved attempt; playback, Skip and repeated callbacks must not duplicate payment. Repeated free attempts can earn more gold. Other prohibited resource/progression effects and Practice isolation remain unchanged; M7 must include this income source.
+2. **Provisional base fee:** B = **50 gold**, doubling after every successful paid respec: 50, 100, 200, 400, and so on. Free tutorial refunds do not increment the paid count. Final tuning remains M8.
+3. **Training theft:** simulate stolen gold and its within-fight stat effects **and pay the stolen gold to the real Adventure wallet**. This explicitly replaces the former zero-income rule. Credit exactly once per valid resolved attempt; playback, Skip and repeated callbacks must not duplicate payment. Repeated free attempts can earn more gold. Other prohibited resource/progression effects and Practice isolation remain unchanged; M8 must include this income source.
 
 The T1 decisions for tutorial refunds, paid respecs, and training theft are settled. All M3 tasks are complete.
 
@@ -105,7 +105,7 @@ Read [runner guidance](../tools/p7/README.md) and each selected fixture before e
 
 2026-11-23 — **M3-T1 complete:** audited focused progression, talent draft/refund policy, Dojo shell, Practice reuse, explicit persistence and relevant test entry points. Recorded reusable behavior, policy/schema gaps, future-system boundaries and verification needs above. Raised tutorial confirmation, provisional B and simulated training theft for user decisions before their dependent implementation. Static audit/documentation only; no production changes, runtime acceptance claims or real-save access. M3 is in progress, 1 of 6 tasks complete; T2–T6 remain not started.
 
-2026-11-23 — **T1 decisions accepted:** user approved tutorial draft confirmation, selected a 50-gold base respec fee doubling on each paid respec, and explicitly requested real Adventure gold from simulated training theft. Reconciled the plan and tracker, including exactly-once payout and M7 economic ownership. No production changes or runtime tests; T1 remains complete and T2–T6 remain unstarted.
+2026-11-23 — **T1 decisions accepted:** user approved tutorial draft confirmation, selected a 50-gold base respec fee doubling on each paid respec, and explicitly requested real Adventure gold from simulated training theft. Reconciled the plan and tracker, including exactly-once payout and M8 economic ownership. No production changes or runtime tests; T1 remains complete and T2–T6 remain unstarted.
 
 2026-11-23 — **M3-T2 started:** user authorized free tutorial refunds, verification and tracker/Game Scope updates. Implementation extends the detached draft, keeps Yes/No confirmation and rechecks the completion boundary. Isolated verification is in progress; no completion claim yet.
 
@@ -146,7 +146,7 @@ The Dojo's Train action opens Adventure training and Leave returns to The Dojo. 
 
 Each valid attempt resolves once using the current Adventure rules for gear, talents, wallet and global lives. The combat resolver simulates theft and its effects within the fight. A validated memory transaction credits exactly the stolen gold and records the action receipt. Playback, Skip, a second Fight during playback and repeated finish callbacks cannot settle the attempt twice. Training leaves rewards, lives, progression, stock and the Practice profile unaffected. Standard Save & Quit persists the updated wallet and build. Resume consumes the suspension and returns to town.
 
-The training resolver uses the current build without attaching expedition potion selections or consuming resources. The shared potion belt is hidden during training. Active blessing application without duration consumption belongs to the later blessing system and has no live fixture in T4. Repeatable theft income remains part of the M7 economic audit.
+The training resolver uses the current build without attaching expedition potion selections or consuming resources. The shared potion belt is hidden during training. Active blessing application without duration consumption belongs to the later blessing system and has no live fixture in T4. Repeatable theft income remains part of the M8 economic audit.
 
 The dedicated test compares real resolver damage and theft against the same live build and dummy settings, checks the rest of serialized Adventure state for unintended changes, and drives the Title flow to verify a genuine restore. Tutorial wins used controlled combat results through production settlement. The standalone Practice screen retains its generated target controls, and its save is compared before and after Adventure training.
 
@@ -191,7 +191,7 @@ The final `p7_dojo_combat_alignment_b` report passed 121 training checks on Forw
 
 Reviewed the tutorial and post-tutorial confirmations, Dojo story and service buttons, paid respec confirmation, Training setup, impact and log, and the Resume error notice at 1280×720 and 960×540. Captures are alongside the report under `artifacts/p7_m3_t5_journey_b/`.
 
-The connected fixture supplied synthetic tutorial and contract wins through the production result, reward and route transactions. Training used actual resolver output. The run verifies progression and integration. Balance and repeatable theft income remain M7 work. The first journey attempt failed because the test addressed the town Talents field on Combat. The corrected fixture passed. The successful run still logged Windows certificate-store, pre-existing freed lambda-capture and shutdown resource diagnostics. These did not fail the tested journey or the rendered review.
+The connected fixture supplied synthetic tutorial and contract wins through the production result, reward and route transactions. Training used actual resolver output. The run verifies progression and integration. Balance and repeatable theft income remain M8 work. The first journey attempt failed because the test addressed the town Talents field on Combat. The corrected fixture passed. The successful run still logged Windows certificate-store, pre-existing freed lambda-capture and shutdown resource diagnostics. These did not fail the tested journey or the rendered review.
 
 No production gameplay changes were needed for T5.
 
@@ -199,6 +199,6 @@ No production gameplay changes were needed for T5.
 
 M3's completion checkpoint is met. The T5 report verifies the tutorial refund, escalating paid respecs, current-build training, and explicit Save & Quit/Resume in one Adventure. Focused suites cover draft and secondary behavior, sequence cleanup, town and expedition restrictions, Practice isolation, and both supported screen sizes. This documentation closeout uses that existing verification.
 
-M4 owns potion gameplay and its integration checks with Training. M5 owns active blessing integration and duration checks. M6 owns the mountain and C30 continuation. M7 owns final respec pricing, repeatable training theft income, and balance. The T5 fixture limits and engine diagnostics remain in the verification record above.
+M4 owns potion gameplay and its integration checks with Training. M5 owns active blessing integration and duration checks. M6 owns the mountain and C30 continuation. M8 owns final respec pricing, repeatable training theft income, and balance. The T5 fixture limits and engine diagnostics remain in the verification record above.
 
 Closed M3 at 6 of 6 tasks and Phase 7 at 3 of 8 completed milestones. Reconciled Game Scope with the delivered Dojo behavior and the explicit Adventure suspension policy. M4 remains unstarted.

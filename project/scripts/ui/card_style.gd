@@ -966,6 +966,17 @@ static func configure_icon_button(button: Button, texture: Texture2D, separation
 	button.add_theme_constant_override("h_separation", separation)
 
 
+static func use_compact_combat_padding(button: Button, horizontal_inset: float = 5.0) -> void:
+	button.add_theme_constant_override("h_separation", 4)
+	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var style: StyleBox = button.get_theme_stylebox(state_name).duplicate()
+		style.set_content_margin(SIDE_LEFT, horizontal_inset)
+		style.set_content_margin(SIDE_RIGHT, horizontal_inset)
+		style.set_content_margin(SIDE_TOP, 4)
+		style.set_content_margin(SIDE_BOTTOM, 4)
+		button.add_theme_stylebox_override(state_name, style)
+
+
 static func pulse_blocked_control(control: Control, meta_key: String = "feedback_blocked_pulse") -> void:
 	if control == null or not control.is_inside_tree():
 		return

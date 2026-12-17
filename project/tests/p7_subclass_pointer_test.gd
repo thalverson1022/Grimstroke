@@ -50,7 +50,30 @@ func run() -> void:
 		check(game._current_screen.get_script().resource_path.ends_with("town_screen.gd"), "subclass pointer reaches town introduction " + str(index))
 		await shot("subclass_after_" + str(index))
 		if failed: break
+		if root.get_node("BuildState").selected_trees[0].id == "tree.shadow":
+			await enter_noob_inn_as_shadow(game)
+		if failed: break
 	game.queue_free()
 	await process_frame
 	print("Subclass pointer: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)
+
+
+func enter_noob_inn_as_shadow(game) -> void:
+	var town = game._current_screen
+	var log_button := game.find_child("CombatLogButton", true, false) as Button
+	check(log_button != null and log_button.icon != null, "the toolbar loads the Combat Log icon")
+	await pointer(town._introduction._proceed_button)
+	await pointer(town.find_child("TavernDestination", true, false))
+	check(town._tavern_story.visible, "the Noob Inn opens its exterior story")
+	await pointer(town._tavern_story._proceed_button)
+	await screen_settled(game)
+	var combat = game._current_screen
+	check(combat != town and combat.has_signal("combat_log_ready"), "Enter mounts the combat screen")
+	if failed: return
+	check(combat._tavern_arrival.visible and combat._flee_button.icon != null,
+		"the Shadow arrival story and Flee icon load")
+	await pointer(combat._tavern_arrival_story._proceed_button)
+	check(not combat._tavern_arrival.visible and combat._enemy_panel.fight_button().visible,
+		"the first Tavern fight reaches preparation")
+	await shot("shadow_noob_inn_preparation")

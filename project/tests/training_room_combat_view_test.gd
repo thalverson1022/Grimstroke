@@ -115,12 +115,12 @@ func _check_initial_practice_target_sprite(view: TrainingRoomCombatView) -> void
 	_require(damage_icon.texture.resource_name == "PracticeDamageSwordIcon", "Expected Practice Room damage readout to use the copied sword icon.")
 	_require(view._info_label.text == "0", "Expected initial Practice Room armor readout to be visible before fighting.")
 	var armor_icon := view._info_label.get_parent().get_node_or_null("ArmorIcon") as TextureRect
-	_require(armor_icon != null and armor_icon.tooltip_text == "Armor: Reduces Physical Damage", "Expected initial Practice Room Armor tooltip to describe physical defense.")
-	_require(view._info_label.tooltip_text == "Armor: Reduces Physical Damage", "Expected initial Practice Room Armor value to share the armor tooltip.")
+	_require(armor_icon != null and armor_icon.tooltip_text == "Reduces physical damage by 0.0%", "Expected initial Practice Room Armor tooltip to describe physical defense.")
+	_require(view._info_label.tooltip_text == "Reduces physical damage by 0.0%", "Expected initial Practice Room Armor value to share the armor tooltip.")
 	_require(view._resist_label.text == "0%", "Expected initial Practice Room resistance readout to be visible before fighting.")
 	var resist_icon := view._resist_label.get_parent().get_node_or_null("PoisonResistIcon") as TextureRect
-	_require(resist_icon != null and resist_icon.tooltip_text == "Resistance: Reduces elemental damage", "Expected initial Practice Room Resistance tooltip to describe elemental defense.")
-	_require(view._resist_label.tooltip_text == "Resistance: Reduces elemental damage", "Expected initial Practice Room Resistance value to share the resistance tooltip.")
+	_require(resist_icon != null and resist_icon.tooltip_text == "Reduces elemental damage by 0.0%", "Expected initial Practice Room Resistance tooltip to describe elemental defense.")
+	_require(view._resist_label.tooltip_text == "Reduces elemental damage by 0.0%", "Expected initial Practice Room Resistance value to share the resistance tooltip.")
 	_require(view._fight_timer_badge != null and view._fight_timer_badge.visible, "Expected Practice Room to show the Adventure-style fight timer badge.")
 	_require(view._fight_timer_badge.get_parent().name == "FightTimerCell", "Expected Practice Room fight timer to sit centered in the combat HUD lane.")
 	_require(view._fight_timer_badge.find_child("ClockIcon", true, false) != null, "Expected Practice Room fight timer to include the clock icon.")
@@ -130,16 +130,16 @@ func _check_initial_practice_target_sprite(view: TrainingRoomCombatView) -> void
 	_require(view._controls_row.find_child("TimeLabel", true, false) == null, "Expected Practice Room to remove the old tiny onscreen playback timer.")
 	_require(view._speed_buttons[0].disabled, "Expected Practice Room 1x playback speed to be selected by default.")
 	_require(view._status_row.alignment == BoxContainer.ALIGNMENT_END, "Expected Practice Room status chips to align to the right like Adventure.")
-	_require(view._mechanic_row.get_parent().name == "CombatHudLane", "Expected Practice Room mechanic icons to live in the combat area HUD lane.")
+	_require(view._mechanic_row.get_parent().name == "EnemyIndicators", "Expected Practice Room mechanic icons to live in the combat area HUD lane.")
 	_require(view._mechanic_row.get_index() < view._status_row.get_index(), "Expected mechanic icons between the value row and stack row.")
-	_require(view._mechanic_row.offset_top >= 80.0, "Expected Practice Room mechanic icon row to sit below the top values row without overlap.")
-	_require(view._status_row.offset_top >= view._mechanic_row.offset_bottom + 12.0, "Expected Practice Room stack row to sit below the mechanic icon row without overlap.")
+	_require(view._mechanic_row.get_parent().offset_top >= 80.0, "Expected Practice Room mechanic icon row to sit below the top values row without overlap.")
+	_require(view._status_row.offset_top >= view._control_row.offset_bottom + CombatStatusIcons.ROW_GAP, "Expected Practice Room stack row to sit below the mechanic icon row without overlap.")
 	_require(view._combat_stage.safe_top_px >= view.HUD_TOP_LANE_HEIGHT - 16.0, "Expected Practice Room actor safe area to account for the taller HUD stack.")
-	_require(view._mechanic_row.get_child_count() == 8, "Expected Practice Room to always show every target mechanic icon.")
+	_require(view._mechanic_row.get_child_count() == 5 and view._control_row.get_child_count() == 4, "Expected every defensive and control mechanic to stay visible.")
 	_require(
 		_mechanic_chip_ids(view._mechanic_row)
-		== PackedStringArray(["block", "dodge_chance", "crit_negation", "absorb", "suppress", "slow", "cleanse_threshold", "stun_duration_ms"]),
-		"Expected Practice Room mechanic row order: Block, Dodge, Crit Negation, Absorb, Suppress, Slow, Cleanse, Stun."
+		== PackedStringArray(["block", "dodge_chance", "crit_negation", "absorb", "suppress"]),
+		"Expected Practice Room mechanic row order: Block, Dodge, Crit Negation, Absorb, Suppress."
 	)
 	_require(_has_chip(view._mechanic_row, MECHANIC_DODGE_ICON, "0%"), "Expected Dodge icon to be visible at 0%.")
 	_require(_has_chip(view._mechanic_row, MECHANIC_CRIT_NEGATION_ICON, "0%"), "Expected Crit Negate icon to be visible at 0%.")
@@ -147,19 +147,19 @@ func _check_initial_practice_target_sprite(view: TrainingRoomCombatView) -> void
 	_require(_chip_tooltip(view._mechanic_row, MECHANIC_BLOCK_ICON, "0") == "Block: Prevents 0 physical damage", "Expected Block tooltip to show prevented physical damage.")
 	_require(_has_chip(view._mechanic_row, MECHANIC_ABSORB_ICON, "0"), "Expected Absorb icon to be visible at 0.")
 	_require(_chip_tooltip(view._mechanic_row, MECHANIC_ABSORB_ICON, "0") == "Absorb: Prevents 0 elemental damage", "Expected Absorb tooltip to show prevented elemental damage.")
-	_require(_has_chip(view._mechanic_row, MECHANIC_CLEANSE_ICON, "0"), "Expected Cleanse icon to be visible at 0.")
+	_require(_has_chip(view._control_row, MECHANIC_CLEANSE_ICON, "0/0"), "Expected Cleanse icon to be visible at 0.")
 	_require(_has_chip(view._mechanic_row, MECHANIC_SUPPRESS_ICON, "0%"), "Expected Suppress icon to be visible at 0%.")
-	_require(_has_chip(view._mechanic_row, MECHANIC_SLOW_ICON, "0%"), "Expected Slow icon to be visible at 0%.")
-	_require(_has_chip(view._mechanic_row, MECHANIC_STUN_ICON, "0s"), "Expected Stun icon to be visible at 0s.")
+	_require(_has_chip(view._control_row, MECHANIC_SLOW_ICON, "0%"), "Expected Slow icon to be visible at 0%.")
+	_require(_has_chip(view._control_row, MECHANIC_STUN_ICON, "0s"), "Expected Stun icon to be visible at 0s.")
 	var initial_chips: PackedStringArray = []
 	for child in view._status_row.find_children("*", "HBoxContainer", true, false):
 		initial_chips.append(_status_chip_text(child))
-	_require(initial_chips == PackedStringArray(["x0", "x0", "x0", "x0", "x0", "0/0"]), "Expected initial Practice Room Penetration/Potency/Poison/Shred/Decay/Interrupt chips to be visible at zero.")
+	_require(initial_chips == PackedStringArray(["x0", "x0", "x0", "x0", "x0"]), "Expected all five debuff chips to be visible at zero.")
 	_require(_chip_tooltip(view._status_row, HUD_POISON_ICON, "x0") == "Poison: Deals 8.0 damage every 1.0s", "Expected initial Practice Room Poison tooltip to show base poison damage.")
 	_require(_chip_tooltip(view._status_row, HUD_SHRED_ICON, "x0") == "Shred: Each stack reduces armor by 10", "Expected initial Practice Room Shred tooltip to show base armor reduction.")
 	_require(_chip_tooltip(view._status_row, HUD_DECAY_ICON, "x0") == "Decay: Each stack reduces resistance by 20%", "Expected initial Practice Room Decay tooltip to show base Decay reduction.")
-	_require(_has_chip(view._status_row, MECHANIC_INTERRUPT_ICON, "0/0"), "Expected Interrupt stack chip to be visible at 0/0 when disabled.")
-	_require(_chip_tooltip(view._status_row, MECHANIC_INTERRUPT_ICON, "0/0") == "Interrupt: Casting 3 times prevents next 0 casts", "Expected disabled Practice Room Interrupt tooltip to explain the threshold with zero prevented casts.")
+	_require(_has_chip(view._control_row, MECHANIC_INTERRUPT_ICON, "0/3:0"), "Expected Interrupt stack chip to be visible at 0/3:0 when disabled.")
+	_require(_chip_tooltip(view._control_row, MECHANIC_INTERRUPT_ICON, "0/3:0") == "Casting a skill 3 times in a row disables that skill for 0 casts", "Expected disabled Practice Room Interrupt tooltip to explain the threshold with zero prevented casts.")
 
 	var preview_monster := Monster.new()
 	preview_monster.display_name = "Preview Dummy"
@@ -189,12 +189,12 @@ func _check_initial_practice_target_sprite(view: TrainingRoomCombatView) -> void
 	_require(_chip_tooltip(view._mechanic_row, MECHANIC_CLEANSE_ICON, "4") == "Cleanse: Removes all debuffs after 4 casts", "Expected Cleanse preview tooltip to show cast threshold.")
 	_require(_has_chip(view._mechanic_row, MECHANIC_SUPPRESS_ICON, "20%"), "Expected Suppress preview value to update in the combat area.")
 	_require(_chip_tooltip(view._mechanic_row, MECHANIC_SUPPRESS_ICON, "20%") == "Suppress: Damage over time ticks 20% slower", "Expected Suppress preview tooltip to show slower tick rate.")
-	_require(_has_chip(view._mechanic_row, MECHANIC_SLOW_ICON, "15%"), "Expected Slow preview value to update in the combat area.")
-	_require(_chip_tooltip(view._mechanic_row, MECHANIC_SLOW_ICON, "15%") == "Slow: Reduces attack speed by 15%", "Expected Slow preview tooltip to show attack speed reduction.")
-	_require(_has_chip(view._mechanic_row, MECHANIC_STUN_ICON, "0.3s"), "Expected Stun preview value to update in the combat area.")
-	_require(_chip_tooltip(view._mechanic_row, MECHANIC_STUN_ICON, "0.3s") == "Stun: Hitting for 12% of total health in a single hit stuns for 0.3s", "Expected Stun preview tooltip to show trigger size and duration.")
-	_require(_has_chip(view._status_row, MECHANIC_INTERRUPT_ICON, "0/3"), "Expected enabled Interrupt to use the Adventure-style repeat counter.")
-	_require(_chip_tooltip(view._status_row, MECHANIC_INTERRUPT_ICON, "0/3") == "Interrupt: Casting 3 times prevents next 1 casts", "Expected enabled Practice Room Interrupt tooltip to explain threshold and prevented casts.")
+	_require(_has_chip(view._control_row, MECHANIC_SLOW_ICON, "15%"), "Expected Slow preview value to update in the combat area.")
+	_require(_chip_tooltip(view._control_row, MECHANIC_SLOW_ICON, "15%") == "Slow: Reduces attack speed by 15%", "Expected Slow preview tooltip to show attack speed reduction.")
+	_require(_has_chip(view._control_row, MECHANIC_STUN_ICON, "0.3s"), "Expected Stun preview value to update in the combat area.")
+	_require(_chip_tooltip(view._control_row, MECHANIC_STUN_ICON, "0.3s") == "Stun: Hitting for 12% of total health in a single hit stuns for 0.3s", "Expected Stun preview tooltip to show trigger size and duration.")
+	_require(_has_chip(view._control_row, MECHANIC_INTERRUPT_ICON, "0/3:1"), "Expected enabled Interrupt to use the Adventure-style repeat counter.")
+	_require(_chip_tooltip(view._control_row, MECHANIC_INTERRUPT_ICON, "0/3:1") == "Casting a skill 3 times in a row disables that skill for 1 casts", "Expected enabled Practice Room Interrupt tooltip to explain threshold and prevented casts.")
 
 
 func _check_custom_named_practice_target_keeps_dummy_sprite(view: TrainingRoomCombatView) -> void:
@@ -493,7 +493,6 @@ func _check_realtime_status_readout(view: TrainingRoomCombatView) -> void:
 	var has_shred_icon := false
 	var shred_tooltip := ""
 	var has_decay_icon := false
-	var has_interrupt_chip := false
 	for child in view._status_row.find_children("*", "HBoxContainer", true, false):
 		var icon := child.get_node_or_null("Icon") as TextureRect
 		var text := _status_chip_text(child)
@@ -507,12 +506,10 @@ func _check_realtime_status_readout(view: TrainingRoomCombatView) -> void:
 		if icon != null and icon.texture == HUD_DECAY_ICON and text == "x%d" % view._decay_stacks:
 			has_decay_chip = true
 			has_decay_icon = true
-		if icon != null and icon.texture == MECHANIC_INTERRUPT_ICON and text == "0/0":
-			has_interrupt_chip = true
 	_require(has_poison_chip, "Poison chip should stay visible even at x0.")
 	_require(has_shred_chip, "Expected a Shred stack chip.")
 	_require(has_decay_chip, "Expected a Decay stack chip.")
-	_require(has_interrupt_chip, "Expected Interrupt chip to stay visible at 0/0 when the target has no Interrupt.")
+	_require(_has_chip(view._control_row, MECHANIC_INTERRUPT_ICON, "0/3:0"), "Expected Interrupt chip to stay visible at 0/3:0 when the target has no Interrupt.")
 	_require(has_poison_icon, "Poison stack chip should use the selected skull icon.")
 	_require(has_shred_icon, "Shred chip should use the selected rogue icon.")
 	_require(shred_tooltip == "Shred: Each stack reduces armor by 10", "Shred chip should explain the active armor reduction value.")

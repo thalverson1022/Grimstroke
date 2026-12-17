@@ -1,6 +1,5 @@
 extends SceneTree
-## Focused P2:R4:T7 UI check for generated route rewards and Knives'
-## Legendary choice panel.
+## UI check for generated route rewards and the Knives elite choice.
 
 
 func _initialize() -> void:
@@ -100,22 +99,11 @@ func _initialize() -> void:
 	combat_screen._on_continue_pressed()
 	await process_frame
 	await process_frame
-	_require(combat_screen._reward_choice_overlay.visible, "Expected Legendary reward choice overlay.")
-	# P2:R9:T5 -- Knives now offers a seeded random choice of 2 of 5
-	# Legendaries instead of a fixed Wyvern Kriss/Mithril Karambit pair, so
-	# this no longer asserts which 2 specifically -- only that the choice
-	# is well-formed (2 distinct Legendary items, each tooltip naming
-	# itself) and that choosing one equips exactly that one.
-	_require(build_state.pending_reward_choices.size() == 2, "Expected two Legendary choices.")
-	_require(
-		build_state.pending_reward_choices[0].id != build_state.pending_reward_choices[1].id,
-		"Expected two distinct Legendary choices."
-	)
-	_require(
-		build_state.pending_reward_choices.all(func(gear): return gear.tier == GearItem.Tier.LEGENDARY),
-		"Expected both Legendary choices to be Legendary tier."
-	)
-	_require(combat_screen._reward_choice_overlay.options_container().get_child_count() == 2, "Expected two Legendary reward buttons.")
+	_require(combat_screen._reward_choice_overlay.visible, "Expected elite reward choice overlay.")
+	_require(build_state.pending_reward_choices.size() == 2, "Expected two elite choices.")
+	_require(build_state.pending_reward_choices[0].id != build_state.pending_reward_choices[1].id, "Expected distinct choices.")
+	_require(build_state.pending_reward_choices[1].tier != GearItem.Tier.LEGENDARY, "Only the first slot can offer a Legendary.")
+	_require(combat_screen._reward_choice_overlay.options_container().get_child_count() == 2, "Expected two elite reward buttons.")
 	var first_button: Button = combat_screen._reward_choice_overlay.options_container().get_child(0)
 	var second_button: Button = combat_screen._reward_choice_overlay.options_container().get_child(1)
 	var first_choice: GearItem = build_state.pending_reward_choices[0]
@@ -124,6 +112,7 @@ func _initialize() -> void:
 	_require(second_button.tooltip_text.contains(second_choice.display_name), "Expected second choice's own name in its tooltip.")
 	for i in build_state.pending_reward_choices.size():
 		var choice: GearItem = build_state.pending_reward_choices[i]
+		if choice.tier != GearItem.Tier.LEGENDARY: continue
 		var button: Button = combat_screen._reward_choice_overlay.options_container().get_child(i)
 		var expected_effect := LegendaryCatalog.effect_text(choice)
 		_require(expected_effect != "", "Expected a Legendary flavor line for %s." % choice.display_name)
@@ -136,11 +125,10 @@ func _initialize() -> void:
 	first_button.pressed.emit()
 	await process_frame
 	_require(not combat_screen._reward_choice_overlay.visible, "Expected Legendary reward overlay hidden after choice.")
-	_require(build_state.equipped_weapon != null, "Expected Legendary weapon equipped.")
-	_require(build_state.equipped_weapon.id == first_choice.id, "Expected the chosen Legendary to be equipped.")
-	_require(build_state.run_phase == BuildState.RunPhase.CONTRACT_ROUTE, "Expected route choice phase after Legendary reward.")
-	_require(combat_screen._map_overlay.visible, "Expected route map after Legendary reward.")
-	_require(combat_screen._map_overlay._map_node_buttons.size() == 8, "Expected full route schematic after Legendary reward.")
+	_require(build_state.has_inventory_item(first_choice) or build_state.equipped_item_for_slot(first_choice.slot) == first_choice, "Expected the chosen elite reward to be owned.")
+	_require(build_state.run_phase == BuildState.RunPhase.CONTRACT_ROUTE, "Expected route choice phase after elite reward.")
+	_require(combat_screen._map_overlay.visible, "Expected route map after elite reward.")
+	_require(combat_screen._map_overlay._map_node_buttons.size() == 8, "Expected full route schematic after elite reward.")
 	var vyra_button := _find_map_node_button(combat_screen._map_overlay, "route.gilded_serpent.vyra", "Vyra")
 	_require(vyra_button != null, "Expected Vyra node after Knives.")
 	if vyra_button == null:
@@ -162,7 +150,7 @@ func _initialize() -> void:
 	)
 	_require(combat_screen._map_overlay._map_proceed_button.tooltip_text == "Proceed to Vyra as your next fight.", "Expected selected Vyra tooltip to name the committed fight.")
 
-	print("Route reward choice UI check: OK")
+	print("PASS: route reward choice UI")
 	quit()
 
 

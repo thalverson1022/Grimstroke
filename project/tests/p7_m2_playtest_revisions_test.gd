@@ -21,7 +21,7 @@ func run() -> void:
 		await point_click(combat._tavern_arrival_story._proceed_button)
 		check(state.tavern_map_choice_made, "story Proceed commits encounter")
 		check(not combat.navigation_capabilities().map, "tutorial has no inactive map navigation")
-		check(combat._flee_button.get_parent() == combat._fight_button_row and combat._flee_button.get_index() == combat._enemy_panel.fight_button().get_index() + 1 and combat._view_log_button.get_index() == combat._flee_button.get_index() + 1 and combat._flee_button.text == "Flee", "Fight Flee Combat Log ordering")
+		check(combat._flee_button.get_parent() == combat._fight_button_row and combat._flee_button.get_index() == combat._enemy_panel.fight_button().get_index() + 1 and combat._fight_button_row.get_child_count() == 2 and combat._flee_button.text == "Flee", "centered combat row has Fight then Flee")
 		await shot("playtest_preparation_" + str(dimensions.x))
 		await point_click(combat._flee_button)
 		var flee = combat.get_node_or_null("FleeConfirmation")

@@ -36,7 +36,7 @@ static func outcome(cast: CombatResolver.CastEvent) -> String:
 		match cast.skill.id:
 			"skill.dance_of_death": return "Guaranteed Retriggers"
 			"skill.master_of_poisons": return "Ignore Elemental Resistance"
-			"skill.beguiling_presence": return "Elemental Damage Buff" if _consumed(cast, "decay") > 0 else "No Decay Consumed"
+			"skill.beguiling_presence": return "Elemental Damage Buff and Cleanse Immunity" if _consumed(cast, "decay") > 0 else "Cleanse Immunity"
 			"skill.touch_of_darkness": return "Attack Speed Buff" if _consumed(cast, "poison") > 0 else "No Poison Consumed"
 		return "Buff Applied"
 	if cast.skill.category == Skill.Category.DEBUFF:

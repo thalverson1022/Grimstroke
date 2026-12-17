@@ -1,10 +1,10 @@
 class_name ContractRouteGenerator
 extends RefCounted
 
-const GENERATOR_VERSION := "p4m9.t4.v1"
+const GENERATOR_VERSION := "p7m9.contract_routes.v1"
 const RNG_CONTEXT := "contract_route_generator"
 const PRESENTATION_TABLE_VERSION := "p4m10.presentation.v1"
-const REWARD_TABLE_VERSION := "p4m9.rewards.v2"
+const REWARD_TABLE_VERSION := "p7m9.rewards.v3"
 const MODIFIER_MODEL_VERSION := "p4m8.modifiers.v1"
 const ELITE_VARIANT_MODEL_VERSION := "p4m8.elite_variants.v1"
 const BOSS_VARIANT_MODEL_VERSION := "p4m8.boss_variants.v1"
@@ -23,6 +23,15 @@ const PRESSURE_AXIS_MIXED := "mixed"
 const DEFAULT_ROUTE_DIFFICULTY := "medium"
 const CONTRACT_PROGRESSION_STAGE_COUNT := 5
 const COMPLETED_CONTRACT_PRESSURE_STEP := 2
+const SPECIALIST_DEFENSE_RANGES := {
+	10: {"elite": {"block": Vector2i(80, 120), "absorb": Vector2i(90, 130)},
+		"boss": {"block": Vector2i(100, 150), "absorb": Vector2i(110, 160)}},
+	15: {"elite": {"block": Vector2i(130, 190), "absorb": Vector2i(140, 210)},
+		"boss": {"block": Vector2i(170, 230), "absorb": Vector2i(180, 260)}},
+	25: {"elite": {"block": Vector2i(200, 275), "absorb": Vector2i(220, 290)},
+		"boss": {"block": Vector2i(250, 325), "absorb": Vector2i(275, 375)}},
+}
+const SPECIALIST_DEFENSE_BY_ARCHETYPE := {"aegis": "block", "nullify": "absorb"}
 const TALENT_POINT_REWARD_CAP := BuildProgression.POINT_CAP
 const DEFAULT_ALLOWED_BIOMES := ["Swamp", "Cave", "Graveyard", "Haunted Forest", "Ruined Keep", "Ancient Ruins"]
 const ROUTE_DIFFICULTY_IDS := {
@@ -196,7 +205,7 @@ const DEFAULT_SETTINGS := {
 	"max_path_length": 6,
 	"shortest_path_max": 4,
 	"longest_path_min": 5,
-	"template_family": "p4m9_width_v1",
+	"template_family": "p7m9_expanded_routes_v1",
 	"route_difficulty": DEFAULT_ROUTE_DIFFICULTY,
 	"completed_contract_count": 0,
 }
@@ -491,10 +500,10 @@ const TEMPLATES := [
 			{"id": "entry_a", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "fork_rejoin"]},
 			{"id": "entry_b", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 1, "lane": 1, "intent": "risky", "intent_tags": ["risky", "captain_gate", "fork_rejoin"]},
 			{"id": "entry_c", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "fork_rejoin"]},
-			{"id": "prep_d", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 0, "intent": "boss_prep", "intent_tags": ["risky", "boss_prep", "fork_rejoin", "boss_approach", "captain_boss_approach"]},
+			{"id": "prep_d", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 0, "intent": "boss_prep", "intent_tags": ["safe", "boss_prep", "fork_rejoin", "boss_approach", "safe_boss_approach"]},
 			{"id": "prep_e", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 1, "intent": "recovery", "intent_tags": ["safe", "recovery", "fork_rejoin", "boss_approach", "safe_boss_approach"]},
 			{"id": "prep_f", "type": ContractRouteNode.NodeType.ELITE, "depth": 2, "lane": 2, "intent": "elite_detour", "intent_tags": ["risky", "high_reward", "elite_detour", "fork_rejoin", "boss_approach", "elite_boss_approach", "reward_boss_approach"]},
-			{"id": "prep_g", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 3, "intent": "boss_prep", "intent_tags": ["risky", "boss_prep", "fork_rejoin", "boss_approach", "captain_boss_approach"]},
+			{"id": "prep_g", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 3, "intent": "boss_prep", "intent_tags": ["safe", "boss_prep", "fork_rejoin", "boss_approach", "safe_boss_approach"]},
 			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 3, "lane": 1},
 		],
 		"edges": {
@@ -506,6 +515,219 @@ const TEMPLATES := [
 			"prep_e": ["boss"],
 			"prep_f": ["boss"],
 			"prep_g": ["boss"],
+			"boss": [],
+		},
+	},
+]
+
+
+const ELITE_POSITIONS := {
+	"braided_sideboard": [["elite_sideboard", "toll_fight", "pressure_fight"]],
+	"elite_orbit": [["elite_orbit", "merge_a"]],
+	"five_way_market": [["elite_prize", "armor_path", "poison_path", "evasion_path", "warded_path"]],
+	"hourglass_detour": [["elite_exit", "low_exit", "captain_exit"]],
+	"woven_boss_approach": [["prep_f", "prep_d", "prep_e", "prep_g"]],
+	"six_lane_junction": [["prize", "armor", "block", "slow", "cleanse", "absorb"]],
+	"late_shortcut": [["detour", "long_trail"]],
+	"braided_switchbacks": [["prize", "armored", "crossing"]],
+}
+
+const ADDITIONAL_TEMPLATES := [
+	{
+		"id": "delayed_crossing",
+		"display_label": "Delayed Crossing",
+		"pacing_profile": "delayed_crossing",
+		"min_path_length": 4,
+		"max_path_length": 4,
+		"shortest_path_max": 4,
+		"longest_path_min": 4,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "approach", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "armor", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 0, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "ward", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "control", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 2, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "upper", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "lower", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 4, "lane": 1},
+		],
+		"edges": {
+			"start": ["approach"],
+			"approach": ["armor", "ward", "control"],
+			"armor": ["upper"],
+			"ward": ["upper", "lower"],
+			"control": ["lower"],
+			"upper": ["boss"],
+			"lower": ["boss"],
+			"boss": [],
+		},
+	},
+	{
+		"id": "twin_elite_fork",
+		"display_label": "Twin Elite Fork",
+		"pacing_profile": "twin_elite_fork",
+		"min_path_length": 4,
+		"max_path_length": 4,
+		"shortest_path_max": 4,
+		"longest_path_min": 4,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "bridge", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "armor_guard", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 0, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "middle", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "ward_guard", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 2, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "aegis_approach", "type": ContractRouteNode.NodeType.ELITE, "depth": 3, "lane": 0, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour", "boss_approach", "elite_boss_approach"]},
+			{"id": "central", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 3, "lane": 1, "intent": "risky", "intent_tags": ["risky", "captain_gate", "boss_approach", "captain_boss_approach"]},
+			{"id": "nullify_approach", "type": ContractRouteNode.NodeType.ELITE, "depth": 3, "lane": 2, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour", "boss_approach", "elite_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 4, "lane": 1},
+		],
+		"edges": {
+			"start": ["bridge"],
+			"bridge": ["armor_guard", "middle", "ward_guard"],
+			"armor_guard": ["aegis_approach", "central"],
+			"middle": ["central"],
+			"ward_guard": ["central", "nullify_approach"],
+			"aegis_approach": ["boss"],
+			"central": ["boss"],
+			"nullify_approach": ["boss"],
+			"boss": [],
+		},
+	},
+	{
+		"id": "high_toll",
+		"display_label": "High Toll",
+		"pacing_profile": "high_toll",
+		"min_path_length": 3,
+		"max_path_length": 4,
+		"shortest_path_max": 3,
+		"longest_path_min": 4,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "toll", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 1, "lane": 0, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "lower", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "short", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "fork", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "detour", "type": ContractRouteNode.NodeType.ELITE, "depth": 3, "lane": 3, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour", "boss_approach", "elite_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 4, "lane": 1},
+		],
+		"edges": {
+			"start": ["toll", "lower"],
+			"toll": ["short"],
+			"short": ["boss"],
+			"lower": ["fork"],
+			"fork": ["boss", "detour"],
+			"detour": ["boss"],
+			"boss": [],
+		},
+	},
+	{
+		"id": "six_lane_junction",
+		"display_label": "Six-Lane Junction",
+		"pacing_profile": "six_lane_junction",
+		"min_path_length": 5,
+		"max_path_length": 5,
+		"shortest_path_max": 5,
+		"longest_path_min": 5,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "upper", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "lower", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 4, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "armor", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "block", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 1, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "slow", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "cleanse", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 3, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "absorb", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 4, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "prize", "type": ContractRouteNode.NodeType.ELITE, "depth": 2, "lane": 5, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour"]},
+			{"id": "ridge", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "pass", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "vault", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 3, "lane": 4, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "outer", "type": ContractRouteNode.NodeType.FIGHT, "depth": 4, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "inner", "type": ContractRouteNode.NodeType.FIGHT, "depth": 4, "lane": 4, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 5, "lane": 2},
+		],
+		"edges": {
+			"start": ["upper", "lower"],
+			"upper": ["armor", "block", "slow"],
+			"lower": ["cleanse", "absorb", "prize"],
+			"armor": ["ridge"],
+			"block": ["ridge"],
+			"slow": ["pass"],
+			"cleanse": ["pass"],
+			"absorb": ["vault"],
+			"prize": ["vault"],
+			"ridge": ["outer"],
+			"pass": ["outer", "inner"],
+			"vault": ["inner"],
+			"outer": ["boss"],
+			"inner": ["boss"],
+			"boss": [],
+		},
+	},
+	{
+		"id": "late_shortcut",
+		"display_label": "Late Shortcut",
+		"pacing_profile": "late_shortcut",
+		"min_path_length": 4,
+		"max_path_length": 5,
+		"shortest_path_max": 4,
+		"longest_path_min": 5,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "ridge", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "road", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 1, "lane": 2, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "cleft", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 4, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "upper_gate", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 1, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "lower_gate", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 3, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "shortcut", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 3, "lane": 0, "intent": "risky", "intent_tags": ["risky", "captain_gate", "boss_approach", "captain_boss_approach"]},
+			{"id": "long_trail", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "detour", "type": ContractRouteNode.NodeType.ELITE, "depth": 3, "lane": 4, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour"]},
+			{"id": "recovery", "type": ContractRouteNode.NodeType.FIGHT, "depth": 4, "lane": 3, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 5, "lane": 2},
+		],
+		"edges": {
+			"start": ["ridge", "road", "cleft"],
+			"ridge": ["upper_gate"],
+			"road": ["upper_gate", "lower_gate"],
+			"cleft": ["lower_gate"],
+			"upper_gate": ["shortcut", "long_trail"],
+			"lower_gate": ["long_trail", "detour"],
+			"shortcut": ["boss"],
+			"long_trail": ["recovery"],
+			"detour": ["recovery"],
+			"recovery": ["boss"],
+			"boss": [],
+		},
+	},
+	{
+		"id": "braided_switchbacks",
+		"display_label": "Braided Switchbacks",
+		"pacing_profile": "braided_switchbacks",
+		"min_path_length": 4,
+		"max_path_length": 4,
+		"shortest_path_max": 4,
+		"longest_path_min": 4,
+		"nodes": [
+			{"id": "start", "type": ContractRouteNode.NodeType.START, "depth": 0, "lane": 0},
+			{"id": "armor", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 0, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "tempo", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 1, "lane": 2, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "cleanse", "type": ContractRouteNode.NodeType.FIGHT, "depth": 1, "lane": 4, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "armored", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 2, "lane": 0, "intent": "risky", "intent_tags": ["risky", "captain_gate"]},
+			{"id": "crossing", "type": ContractRouteNode.NodeType.FIGHT, "depth": 2, "lane": 2, "intent": "safe", "intent_tags": ["safe", "matchup_choice"]},
+			{"id": "prize", "type": ContractRouteNode.NodeType.ELITE, "depth": 2, "lane": 4, "intent": "risky", "intent_tags": ["risky", "high_reward", "elite_detour"]},
+			{"id": "recovery", "type": ContractRouteNode.NodeType.FIGHT, "depth": 3, "lane": 1, "intent": "safe", "intent_tags": ["safe", "matchup_choice", "boss_approach", "safe_boss_approach"]},
+			{"id": "warded", "type": ContractRouteNode.NodeType.CAPTAIN, "depth": 3, "lane": 3, "intent": "risky", "intent_tags": ["risky", "captain_gate", "boss_approach", "captain_boss_approach"]},
+			{"id": "boss", "type": ContractRouteNode.NodeType.BOSS, "depth": 4, "lane": 2},
+		],
+		"edges": {
+			"start": ["armor", "tempo", "cleanse"],
+			"armor": ["armored", "crossing"],
+			"tempo": ["crossing", "prize"],
+			"cleanse": ["crossing", "prize"],
+			"armored": ["recovery"],
+			"crossing": ["recovery", "warded"],
+			"prize": ["warded"],
+			"recovery": ["boss"],
+			"warded": ["boss"],
 			"boss": [],
 		},
 	},
@@ -562,8 +784,9 @@ static func generate(seed: int, settings: Dictionary = {}) -> ContractDef:
 	})
 
 	var library := RuntimeArchetypeLibraryLoader.load_default()
-	var nodes := _materialize_nodes(seed, template, contract, library)
+	var nodes := _materialize_nodes(seed, template, contract)
 	_connect_nodes(nodes, template)
+	_populate_encounters(seed, contract, nodes, library)
 	contract.offer_node = nodes["start"]
 	return contract
 
@@ -682,7 +905,10 @@ static func _normalized_settings(settings: Dictionary) -> Dictionary:
 
 static func _select_template(seed: int, settings: Dictionary) -> Dictionary:
 	var rng := RunRng.rng_for_context(seed, RNG_CONTEXT, [GENERATOR_VERSION, "graph_shape", settings.get("template_family", "")])
-	var template: Dictionary = TEMPLATES[rng.randi_range(0, TEMPLATES.size() - 1)]
+	var pool := TEMPLATES + ADDITIONAL_TEMPLATES
+	var template: Dictionary = pool[rng.randi_range(0, pool.size() - 1)].duplicate(true)
+	_add_opening_fight(template)
+	_roll_elite_positions(seed, template)
 	settings["template_id"] = template["id"]
 	settings["template_display_label"] = String(template.get("display_label", template["id"]))
 	settings["template_width_summary"] = _template_width_summary(template)
@@ -691,6 +917,55 @@ static func _select_template(seed: int, settings: Dictionary) -> Dictionary:
 		if template.has(key):
 			settings[key] = int(template[key])
 	return template
+
+
+static func _add_opening_fight(template: Dictionary) -> void:
+	var edges: Dictionary = template["edges"]
+	edges["opening"] = edges["start"]
+	edges["start"] = ["opening"]
+	for spec: Dictionary in template["nodes"]:
+		if spec["id"] == "start":
+			spec["depth"] = -1
+			break
+	template["nodes"].append({"id": "opening", "type": ContractRouteNode.NodeType.FIGHT,
+		"depth": 0, "lane": 0, "intent": "safe", "intent_tags": ["safe", "steady"]})
+	for key in ["min_path_length", "max_path_length", "shortest_path_max", "longest_path_min"]:
+		template[key] = int(template[key]) + 1
+
+
+static func _roll_elite_positions(seed: int, template: Dictionary) -> void:
+	for group: Array in ELITE_POSITIONS.get(template["id"], []):
+		var positions: Array[Dictionary] = []
+		var current: Dictionary = {}
+		for spec: Dictionary in template["nodes"]:
+			if spec["id"] not in group:
+				continue
+			positions.append(spec)
+			if int(spec["type"]) == ContractRouteNode.NodeType.ELITE:
+				current = spec
+		if positions.size() < 2 or current.is_empty():
+			continue
+		var rng := RunRng.rng_for_context(seed, RNG_CONTEXT, ["elite_position", template["id"], group[0]])
+		var chosen := positions[rng.randi_range(0, positions.size() - 1)]
+		if chosen["id"] == current["id"]:
+			continue
+		for key in ["type", "intent", "intent_tags"]:
+			var previous: Variant = chosen[key]
+			chosen[key] = current[key]
+			current[key] = previous
+		for spec in [chosen, current]:
+			var tags: Array = spec["intent_tags"]
+			for tag in ["boss_approach", "safe_boss_approach", "captain_boss_approach", "elite_boss_approach", "reward_boss_approach"]:
+				tags.erase(tag)
+			if "boss" in template["edges"][spec["id"]]:
+				tags.append("boss_approach")
+				var approach := "safe"
+				if spec["type"] == ContractRouteNode.NodeType.ELITE:
+					approach = "elite"
+					tags.append("reward_boss_approach")
+				elif spec["type"] == ContractRouteNode.NodeType.CAPTAIN:
+					approach = "captain"
+				tags.append(approach + "_boss_approach")
 
 
 static func _template_width_summary(template: Dictionary) -> Dictionary:
@@ -709,7 +984,7 @@ static func _template_width_summary(template: Dictionary) -> Dictionary:
 		"max_width": max_width,
 		"wide_node_ids": Array(wide_node_ids),
 		"branch_node_ids": Array(branch_node_ids),
-		"requires_wide_choice": true,
+		"requires_wide_choice": not wide_node_ids.is_empty(),
 	}
 
 
@@ -777,7 +1052,7 @@ static func _packed_string_array(value: Variant) -> PackedStringArray:
 	return result
 
 
-static func _materialize_nodes(seed: int, template: Dictionary, contract: ContractDef, library: RuntimeArchetypeLibrary) -> Dictionary:
+static func _materialize_nodes(seed: int, template: Dictionary, contract: ContractDef) -> Dictionary:
 	var nodes := {}
 	var used_presentation_names := {}
 	for spec in template["nodes"]:
@@ -799,10 +1074,42 @@ static func _materialize_nodes(seed: int, template: Dictionary, contract: Contra
 		node.display_name = node.monster_presentation_type
 		node.route_preview = _route_preview(seed, node)
 		node.generation_notices = PackedStringArray(["template:%s" % template["id"]])
-		_assign_generated_encounter(seed, contract, node, library)
-		_assign_generated_reward(seed, contract, node)
 		nodes[generated_id] = node
 	return nodes
+
+
+static func _populate_encounters(seed: int, contract: ContractDef, nodes: Dictionary, library: RuntimeArchetypeLibrary) -> void:
+	var siblings := {}
+	for parent: ContractRouteNode in nodes.values():
+		for child in parent.next_nodes:
+			if not siblings.has(child.id):
+				siblings[child.id] = []
+			for alternative in parent.next_nodes:
+				if alternative != child and alternative not in siblings[child.id]:
+					siblings[child.id].append(alternative)
+
+	# Place specialist encounters first, then draw alternatives around them.
+	var order: Array[ContractRouteNode] = []
+	order.assign(nodes.values())
+	order.sort_custom(func(a: ContractRouteNode, b: ContractRouteNode) -> bool:
+		if a.node_type == ContractRouteNode.NodeType.ELITE:
+			return b.node_type != ContractRouteNode.NodeType.ELITE or a.id < b.id
+		if b.node_type == ContractRouteNode.NodeType.ELITE:
+			return false
+		return a.id < b.id)
+	var elite_axes := PackedStringArray()
+	for node in order:
+		var is_elite := node.node_type == ContractRouteNode.NodeType.ELITE
+		var avoided_axes := elite_axes.duplicate() if is_elite else PackedStringArray()
+		for alternative: ContractRouteNode in siblings.get(node.id, []):
+			var profile: Dictionary = alternative.generated_encounter_payload.get("route_pressure_axes", {})
+			var axis := String(profile.get("primary", ""))
+			if not axis.is_empty() and axis not in avoided_axes:
+				avoided_axes.append(axis)
+		_assign_generated_encounter(seed, contract, node, library, avoided_axes)
+		_assign_generated_reward(seed, contract, node)
+		if is_elite:
+			elite_axes.append(_primary_pressure_axis(node))
 
 
 static func _connect_nodes(nodes: Dictionary, template: Dictionary) -> void:
@@ -891,7 +1198,7 @@ static func _presentation_for_biome(biome: String) -> Dictionary:
 	return (BIOME_PRESENTATION.get(biome, BIOME_PRESENTATION[DEFAULT_ALLOWED_BIOMES[0]]) as Dictionary)
 
 
-static func _assign_generated_encounter(seed: int, contract: ContractDef, node: ContractRouteNode, library: RuntimeArchetypeLibrary) -> void:
+static func _assign_generated_encounter(seed: int, contract: ContractDef, node: ContractRouteNode, library: RuntimeArchetypeLibrary, avoided_axes: PackedStringArray) -> void:
 	if node.node_type == ContractRouteNode.NodeType.START:
 		return
 
@@ -899,11 +1206,11 @@ static func _assign_generated_encounter(seed: int, contract: ContractDef, node: 
 	var pressure_scale := _encounter_pressure_scale(contract, node)
 	var stat_difficulty_id := int(pressure_scale["monster_difficulty_id"])
 	var content_difficulty_id := int(pressure_scale["content_difficulty_id"])
-	var elite_variant := _select_elite_variant(seed, node) if node.node_type == ContractRouteNode.NodeType.ELITE else {}
+	var elite_variant := _select_elite_variant(seed, node, avoided_axes) if node.node_type == ContractRouteNode.NodeType.ELITE else {}
 	var boss_variant := _select_boss_variant(seed, node) if node.node_type == ContractRouteNode.NodeType.BOSS else {}
 	_assign_elite_variant(node, elite_variant)
 	_assign_boss_variant(node, boss_variant)
-	var archetypes := _encounter_archetype_ids(seed, node, content_difficulty_id, monster_kind, library, elite_variant, boss_variant)
+	var archetypes := _encounter_archetype_ids(seed, node, content_difficulty_id, monster_kind, library, elite_variant, boss_variant, avoided_axes)
 	var input_overrides := {
 		"contract_hp_scaling": _contract_hp_scaling_for_encounter(contract, node),
 		"contract_dps_scaling": _contract_dps_scaling_for_encounter(contract, node),
@@ -913,6 +1220,9 @@ static func _assign_generated_encounter(seed: int, contract: ContractDef, node: 
 		"mechanic_guardrails": _mechanic_guardrails_for_encounter(contract, node, pressure_scale),
 	}
 	var draft := _generate_with_pressure_retry(seed, node, archetypes, stat_difficulty_id, monster_kind, input_overrides, library)
+	var contract_number := int(pressure_scale["completed_contract_count"]) + 1
+	_apply_contract_progression_pressure(draft, contract_number, monster_kind)
+	_apply_specialist_flat_defense(draft, contract_number, monster_kind)
 	var preview: Dictionary = EncounterPreviewFormatterScript.format_generated(draft, {
 		"biome": node.biome,
 		"monster_name": node.monster_presentation_type,
@@ -939,14 +1249,98 @@ static func _assign_generated_encounter(seed: int, contract: ContractDef, node: 
 		node.generation_notices.append("%s:%s" % [notice.severity, notice.code])
 
 
-static func _select_elite_variant(seed: int, node: ContractRouteNode) -> Dictionary:
+## Refine generated contract pressure before preview and encounter snapshots are built.
+static func _apply_contract_progression_pressure(draft: GeneratedMonsterDraft, depth: int, role: String) -> void:
+	if depth <= 3:
+		var opening_relief := [0.93, 0.96, 0.98]
+		draft.hp = maxi(1, roundi(draft.hp * opening_relief[depth - 1]))
+		draft.target_dps *= opening_relief[depth - 1]
+		if (depth == 1 and role == "boss" and int(draft.defense_overrides.get("armor", 0)) >= 150
+				and float(draft.defense_overrides.get("block", 0)) > 5.0):
+			draft.defense_overrides["block"] = 5.0
+		return
+	if depth < 10:
+		return
+	var role_weight: float = {"normal": 0.65, "captain": 0.85, "elite": 1.15, "boss": 1.0}.get(role, 0.65)
+	var step := 0.12
+	if depth > 10:
+		step = _interpolated_contract_multiplier(depth, [
+			{"contract": 11, "multiplier": 0.10},
+			{"contract": 15, "multiplier": 0.04},
+			{"contract": 18, "multiplier": 0.09},
+			{"contract": 20, "multiplier": 0.18},
+			{"contract": 25, "multiplier": 0.48},
+			{"contract": 30, "multiplier": 0.90},
+		])
+	var hp_scale := 1.0 + step * role_weight
+	var late_pressure := clampf((depth - 18) / 12.0, 0.0, 1.0)
+	var time_scale := 1.0 - (0.08 * late_pressure if role in ["boss", "elite"] else 0.0)
+	var original_hp := draft.hp
+	draft.hp = maxi(1, roundi(original_hp * hp_scale))
+	if role == "boss" and depth > 20:
+		# Raise the weakest mandatory bosses and limit the extra HP added to outliers.
+		var floor_hp := _interpolated_contract_multiplier(depth, [
+			{"contract": 20, "multiplier": 0.0},
+			{"contract": 25, "multiplier": 115000.0},
+			{"contract": 30, "multiplier": 325000.0},
+		])
+		var extra_cap := roundi(200000.0 * (depth - 20) / 10.0)
+		draft.hp = maxi(roundi(floor_hp), mini(draft.hp, original_hp + extra_cap))
+		hp_scale = float(draft.hp) / original_hp
+	draft.duration_ms = maxi(1, roundi(draft.duration_ms * time_scale))
+	draft.target_dps *= hp_scale / time_scale
+	var mechanic_scale := 1.0 + role_weight * (0.05 + 0.12 * late_pressure)
+	for field: String in ["armor", "poison_resistance", "block", "absorb"]:
+		if not draft.defense_overrides.has(field):
+			continue
+		var original := float(draft.defense_overrides[field])
+		var value := original * mechanic_scale
+		draft.defense_overrides[field] = roundi(value) if field == "armor" else maxf(original, minf(value, 0.85))
+
+
+static func _apply_specialist_flat_defense(draft: GeneratedMonsterDraft, contract_number: int, role: String) -> void:
+	if role not in ["elite", "boss"] or draft.archetype_ids.is_empty():
+		return
+	var band := contract_number
+	if contract_number >= 15 and contract_number <= 18:
+		band = 15
+	elif contract_number >= 25 and contract_number <= 30:
+		band = 25
+	if not SPECIALIST_DEFENSE_RANGES.has(band):
+		return
+	var axis: String = SPECIALIST_DEFENSE_BY_ARCHETYPE.get(draft.archetype_ids[0], "")
+	var original := float(draft.defense_overrides.get(axis, 0.0))
+	if original <= 0.0:
+		return
+	var limits: Vector2i = SPECIALIST_DEFENSE_RANGES[band][role][axis]
+	var rng := RunRng.rng_for_context(draft.source_seed, RNG_CONTEXT, ["specialist_flat_defense_v1", axis])
+	var value := rng.randi_range(limits.x, limits.y)
+	# The trial changed one final defense after HP, timer and encounter selection were set.
+	draft.defense_overrides[axis] = float(value)
+	for mechanic: Dictionary in draft.selected_mechanics:
+		if mechanic.get("id") != axis:
+			continue
+		mechanic["value"] = value
+		mechanic["godot_value"] = float(value)
+		var extras: Dictionary = mechanic.get("extras", {})
+		extras["specialist_original_value"] = original
+		extras["specialist_range"] = [limits.x, limits.y]
+		mechanic["extras"] = extras
+		break
+
+
+static func _select_elite_variant(seed: int, node: ContractRouteNode, avoided_axes: PackedStringArray) -> Dictionary:
 	var rng := RunRng.rng_for_context(seed, RNG_CONTEXT, [
 		GENERATOR_VERSION,
 		"elite_variant",
 		ELITE_VARIANT_MODEL_VERSION,
 		node.generated_node_id,
 	])
-	var variant: Dictionary = ELITE_VARIANT_CATALOG[rng.randi_range(0, ELITE_VARIANT_CATALOG.size() - 1)]
+	var candidates := ELITE_VARIANT_CATALOG.filter(func(variant: Dictionary) -> bool:
+		return String(variant["pressure_axis"]) not in avoided_axes)
+	if candidates.is_empty():
+		candidates = ELITE_VARIANT_CATALOG
+	var variant: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
 	var out := variant.duplicate(true)
 	out["model_version"] = ELITE_VARIANT_MODEL_VERSION
 	return out
@@ -1664,7 +2058,8 @@ static func _encounter_archetype_ids(
 	monster_kind: String,
 	library: RuntimeArchetypeLibrary,
 	elite_variant: Dictionary = {},
-	boss_variant: Dictionary = {}
+	boss_variant: Dictionary = {},
+	avoided_axes: PackedStringArray = PackedStringArray()
 ) -> PackedStringArray:
 	var available: Array[RuntimeArchetypeDef] = library.available_for(difficulty_id, monster_kind) if library != null else []
 	if available.is_empty():
@@ -1674,7 +2069,10 @@ static func _encounter_archetype_ids(
 	var variant := boss_variant if monster_kind == "boss" else elite_variant if monster_kind == "elite" else {}
 	var primary: RuntimeArchetypeDef = _available_archetype_by_id(available, String(variant.get("primary_archetype", "")))
 	if primary == null:
-		primary = available[rng.randi_range(0, available.size() - 1)]
+		var complementary := available.filter(func(archetype: RuntimeArchetypeDef) -> bool:
+			return String(PRESSURE_AXIS_BY_ARCHETYPE.get(archetype.id, PRESSURE_AXIS_MIXED)) not in avoided_axes)
+		var candidates := available if complementary.is_empty() else complementary
+		primary = candidates[rng.randi_range(0, candidates.size() - 1)]
 	var secondary_id := ""
 	var wants_secondary := monster_kind == "boss" or monster_kind == "elite" or (monster_kind == "normal" and difficulty_id >= 3 and rng.randi_range(0, 1) == 0)
 	if wants_secondary and available.size() > 1:
@@ -1774,7 +2172,7 @@ static func _assign_generated_reward(seed: int, contract: ContractDef, node: Con
 	reward.gold_amount = _reward_gold_amount(table, node, pressure)
 	reward.talent_points = _reward_talent_points(contract, table, node)
 	reward.generated_gear_choice_count = int(table.get("gear_choice_count", 0))
-	reward.generated_gear_tier = _reward_gear_tier(contract, node, role)
+	reward.generated_gear_tier = _roll_reward_gear_tier(seed, contract, node, role)
 	reward.generated_gear_slots = _reward_gear_slots(seed, node, role)
 	node.reward = reward
 	node.reward_quality_label = String(table.get("quality", role.capitalize()))
@@ -1822,9 +2220,30 @@ static func _reward_talent_points(contract: ContractDef, _table: Dictionary, nod
 	return BuildProgression.reward_amount(int(contract.route_settings.get("earned_talent_points", 0)), BuildProgression.CONTRACT_POINTS)
 
 
-static func _reward_gear_tier(contract: ContractDef, node: ContractRouteNode, role: String) -> GearItem.Tier:
+static func _roll_reward_gear_tier(seed: int, contract: ContractDef, node: ContractRouteNode, role: String) -> GearItem.Tier:
 	var difficulty_id := _encounter_difficulty_id(contract, node)
-	return _reward_gear_tier_for_difficulty(difficulty_id, role)
+	var tiers := _reward_gear_tiers(difficulty_id, role)
+	if tiers.size() == 1:
+		return tiers[0]
+	var rng := RunRng.rng_for_context(seed, RNG_CONTEXT, [GENERATOR_VERSION, "reward_base_rarity", node.generated_node_id])
+	return tiers[rng.randi_range(0, tiers.size() - 1)]
+
+
+static func _reward_gear_tiers(difficulty_id: int, role: String) -> Array[GearItem.Tier]:
+	match role:
+		"captain":
+			if difficulty_id <= 2: return [GearItem.Tier.BASIC]
+			if difficulty_id <= 4: return [GearItem.Tier.MASTER]
+			return [GearItem.Tier.EPIC]
+		"elite":
+			if difficulty_id <= 3: return [GearItem.Tier.MASTER]
+			return [GearItem.Tier.CURSED, GearItem.Tier.EPIC]
+		"boss":
+			if difficulty_id <= 2: return [GearItem.Tier.MASTER]
+			if difficulty_id <= 4: return [GearItem.Tier.CURSED, GearItem.Tier.EPIC]
+			return [GearItem.Tier.UNIQUE, GearItem.Tier.EPIC, GearItem.Tier.EPIC,
+				GearItem.Tier.CURSED, GearItem.Tier.CURSED]
+	return [_reward_gear_tier_for_difficulty(difficulty_id, role)]
 
 
 static func _reward_gear_tier_for_difficulty(difficulty_id: int, role: String) -> GearItem.Tier:
@@ -1845,15 +2264,10 @@ static func _reward_gear_slots(seed: int, node: ContractRouteNode, role: String)
 	var pool: Array[int] = []
 	for slot in GearGenerator.ALL_SLOTS:
 		pool.append(slot)
-	if role == "boss":
+	if role != "normal":
 		return pool
-	var count := 2 if role == "elite" else 1
 	var rng := RunRng.rng_for_context(seed, RNG_CONTEXT, [GENERATOR_VERSION, "node_reward_slots", REWARD_TABLE_VERSION, node.generated_node_id])
-	while slots.size() < count and not pool.is_empty():
-		var index := rng.randi_range(0, pool.size() - 1)
-		slots.append(pool[index])
-		pool.remove_at(index)
-	slots.sort()
+	slots.append(pool[rng.randi_range(0, pool.size() - 1)])
 	return slots
 
 
@@ -2214,13 +2628,14 @@ static func _validate_template_width(contract: ContractDef, nodes: Array[Contrac
 		if node == null:
 			continue
 		max_width = maxi(max_width, node.next_nodes.size())
-	if max_width < 3:
-		notices.append("template_width_under_minimum:%d" % max_width)
 	var summary: Dictionary = contract.template_width_summary
+	var requires_wide := bool(summary.get("requires_wide_choice", true))
+	if requires_wide and max_width < 3:
+		notices.append("template_width_under_minimum:%d" % max_width)
 	if not summary.is_empty():
 		if int(summary.get("max_width", 0)) != max_width:
 			notices.append("template_width_summary_mismatch:%d:%d" % [int(summary.get("max_width", 0)), max_width])
-		if (summary.get("wide_node_ids", []) as Array).is_empty():
+		if requires_wide and (summary.get("wide_node_ids", []) as Array).is_empty():
 			notices.append("template_width_summary_missing_wide_node")
 
 
@@ -2257,8 +2672,10 @@ static func _validate_reward_pressure_pacing(contract: ContractDef, nodes: Array
 			continue
 		var role := _reward_role(node)
 		var monster_difficulty := int(scale.get("monster_difficulty_id", 0))
-		var expected_tier := _reward_gear_tier_for_difficulty(monster_difficulty, role)
-		if int(node.reward.generated_gear_tier) > int(expected_tier):
+		var tier := node.reward.generated_gear_tier
+		var invalid_tier := tier not in _reward_gear_tiers(monster_difficulty, role) if contract.offer_node.depth < 0 \
+			else int(tier) > int(_reward_gear_tier_for_difficulty(monster_difficulty, role))
+		if invalid_tier:
 			notices.append("reward_gear_ahead_of_pressure:%s" % node.generated_node_id)
 		var pressure_tier := int(scale.get("contract_pressure_tier", 0))
 		if pressure_tier <= 0 and node.node_type != ContractRouteNode.NodeType.BOSS and node.reward.talent_points > 0:

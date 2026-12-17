@@ -19,7 +19,6 @@ var _sequence_skills: Dictionary = {}
 var _finale_rows: VBoxContainer
 var _offering_rows: Dictionary = {}
 var _song_skills: Dictionary = {}
-var _song_locks: Dictionary = {}
 var _kiss_rate := 0.0
 
 
@@ -81,8 +80,9 @@ func present(target: Monster, round_number: int, signature: Dictionary, phase: P
 			for skill in sequence:
 				if skill.cooldown_ms > 0: _sequence_skills[skill.id] = skill
 			_set_heading("Harpee’s curse")
-			description.text = "+5s per cooldown start · Zero-cooldown skills exempt"
-			if _round_number == 2: description.text = "+5s per start · Round 2 cooldowns ×1.2\nZero-cooldown skills exempt"
+			description.text = "+5s per cooldown start · +20,000 HP in round 2 per stack"
+			if _round_number == 2:
+				description.text = "+5s per start · Round 2 cooldowns ×1.2\n+20,000 HP per stack carried from round 1"
 			if _phase == Phase.LOST: description.text = "Retry discards stacks gained in this attempt."
 			update_harpee_curses(signature.get("harpee_curses", {}))
 	show()
@@ -100,8 +100,8 @@ func update_harpee_curses(curses: Dictionary) -> void:
 static func harpee_tooltip(curses: Dictionary, rotation: Array[Skill], round_number: int,
 		cooldown_factor: float) -> String:
 	if round_number == 1:
-		return "Harpee's Curse\nUsing a skill adds +5 sec to the cooldown"
-	var body := PackedStringArray(["Corrupted Time", "The call of the harpee's song slows your mind"])
+		return "Harpee's Curse\nCooldown skills gain +5 sec per cast.\nEach stack adds 20,000 HP in round 2."
+	var body := PackedStringArray(["Corrupted Time", "Each stack carried from round 1 adds 20,000 HP."])
 	var shown_skills := {}
 	for skill in rotation:
 		if skill.cooldown_ms <= 0 or shown_skills.has(skill.id): continue
@@ -131,17 +131,14 @@ static func _harpee_curse_rows(curses: Dictionary, sequence: Dictionary, round_n
 
 func present_finale(target: Monster, entry: Dictionary, signature: Dictionary, phase: Phase,
 		sequence: Array[Skill] = [], mirror_name: String = "", healed: float = -1.0,
-		song_locks: Array = [], starting_round: int = 1, show_panel: bool = true) -> void:
+		starting_round: int = 1, show_panel: bool = true) -> void:
 	heading.text = "Round %d of 3 · %s" % [entry.round, target.display_name]
 	_phase = phase
-	_kiss_rate = target.hp * 0.03
+	_kiss_rate = target.hp * CombatResolver.KISS_HEAL_PER_SECOND
 	_song_skills.clear()
-	_song_locks.clear()
 	for skill: Skill in sequence:
 		if skill.cooldown_ms > 0:
 			_song_skills[skill.id] = skill.display_name
-	for id: String in song_locks:
-		_song_locks[id] = _song_skills.get(id, _source_name(id))
 	description.text = ""
 	if entry.selected_offerings.size() < entry.round - starting_round + 1:
 		description.text = "Choose an offering before fighting."
@@ -184,12 +181,12 @@ func present_finale(target: Monster, entry: Dictionary, signature: Dictionary, p
 
 func update_finale_signature(signature: Dictionary) -> void:
 	if _offering_rows.has(MOUNTAIN.VIAL):
-		var physical := float(signature.get("vial_physical", 0)) / 10.0
-		var elemental := float(signature.get("vial_elemental", 0)) / 10.0
+		var physical := CombatResolver.vial_reduction_percent(int(signature.get("vial_physical", 0)))
+		var elemental := CombatResolver.vial_reduction_percent(int(signature.get("vial_elemental", 0)))
 		_set_offering_row(MOUNTAIN.VIAL, "Phys %.1f%% · Elem %.1f%%" % [physical, elemental],
 			"Physical reduction %.1f%% · Elemental reduction %.1f%%" % [physical, elemental])
 	if _offering_rows.has(MOUNTAIN.CROWN):
-		var crown := int(signature.get("crown", 0))
+		var crown := CombatResolver.crown_defense_gain(int(signature.get("crown", 0)))
 		_set_offering_row(MOUNTAIN.CROWN, "+%d block and absorb" % crown)
 
 
@@ -208,27 +205,13 @@ func update_finale_healing(healed: float, regenerating: bool) -> void:
 	_set_offering_row(OFFERINGS.KISS, status, "%s\n%s" % [rate_text, status] if healed >= 0.0 else rate_text)
 
 
-func lock_finale_skill(skill: Skill) -> void:
-	if skill == null or not _offering_rows.has(OFFERINGS.SONG) or _song_locks.has(skill.id):
-		return
-	_song_locks[skill.id] = skill.display_name
-	_update_song_row()
-
-
 func _update_song_row() -> void:
 	if not _offering_rows.has(OFFERINGS.SONG):
 		return
 	var states := PackedStringArray()
-	for id: String in _song_skills:
-		states.append("%s · %s" % [_song_skills[id], "Locked" if _song_locks.has(id) else "Ready"])
-	for id: String in _song_locks:
-		if not _song_skills.has(id):
-			states.append("%s · Locked" % _song_locks[id])
-	var detail := ""
-	if _phase in [Phase.PREPARING, Phase.PLAYING]:
-		detail = "%d/%d locked" % [_song_locks.size(), states.size()] if not states.is_empty() else "No cooldown skills"
-	elif not _song_locks.is_empty():
-		detail = "%d locked this round" % _song_locks.size()
+	for skill_name: String in _song_skills.values():
+		states.append("%s · Interrupted" % skill_name)
+	var detail := "%d cooldown skills disabled" % states.size() if not states.is_empty() else "No cooldown skills in macro"
 	_set_offering_row(OFFERINGS.SONG, detail, "\n".join(states))
 
 
@@ -237,7 +220,7 @@ func _set_offering_row(id: String, detail: String, tooltip_detail: String = "") 
 	var offering_name := OFFERINGS.offering_name(id)
 	var text := offering_name if detail.is_empty() else "%s · %s" % [offering_name, detail]
 	var current := detail if tooltip_detail.is_empty() else tooltip_detail
-	var tooltip := "%s\n%s" % [offering_name, OFFERINGS.RULES[id]]
+	var tooltip := "%s\n%s" % [OFFERINGS.hover_title(id), OFFERINGS.HOVER_EFFECTS[id]]
 	if not current.is_empty():
 		tooltip += "\n" + current
 	if label.text != text:

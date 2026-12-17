@@ -41,13 +41,13 @@ func rank(ranks: Dictionary, name: String) -> int:
 func assert_stats(ranks: Dictionary, stats: PlayerStats, reverse: bool) -> void:
 	var points := 0
 	for pair in PURCHASES: points+=int(ranks.get(pair[0],0))
-	check(is_equal_approx(stats.elemental_proc_chance,.2 if reverse else .2+.02*points),"Intrinsic role/investment")
+	check(is_equal_approx(stats.elemental_proc_chance,1.0),"Both Shadow roles grant the full crit proc chance")
 	var base: PlayerStats = registry.classes["class.rogue"].base_stats
 	check(is_equal_approx(stats.crit_chance,base.crit_chance+.02*rank(ranks,"blind_spot")),"Blind Spot")
 	check(is_equal_approx(stats.crit_multiplier,base.crit_multiplier+.2*rank(ranks,"death_from_the_shadows")),"Crit damage")
 	check(is_equal_approx(stats.bonus_base_elemental_damage,2*rank(ranks,"snake_oil")),"Snake Oil")
 	check(is_equal_approx(stats.elemental_damage_multiplier,1+.1*rank(ranks,"deception")),"Deception")
-	check(is_equal_approx(stats.bonus_physical_damage,2*rank(ranks,"snake_oil")*.1*rank(ranks,"shadow_mastery")),"Mastery flat copy")
+	check(is_equal_approx(stats.bonus_physical_damage,2*rank(ranks,"snake_oil")*.1*rank(ranks,"shadow_mastery")+(0 if reverse else points)),"Mastery flat copy and primary Shadow points")
 	check(is_equal_approx(stats.derived_physical_multiplier,1+.1*rank(ranks,"deception")*.1*rank(ranks,"shadow_mastery")),"Mastery percentage copy")
 	check(stats.death_pact_rank==rank(ranks,"death_pact"),"Pact binding")
 	check(is_equal_approx(stats.death_blade_chance,.4*rank(ranks,"death_blade")),"Death Blade chance")
@@ -55,6 +55,7 @@ func assert_stats(ranks: Dictionary, stats: PlayerStats, reverse: bool) -> void:
 	check(stats.shred_value==base.shred_value+10*rank(ranks,"dusk_strike"),"Dusk Shred effectiveness")
 	check(stats.independent_decay_shred==(rank(ranks,"dusk_strike")>0),"Dusk independent grant")
 	check(stats.poison_stack_cap==(80 if ranks.has("talent.umbral_pressure") else base.poison_stack_cap),"Umbral cap")
+	check(stats.poison_cleanse_immune==ranks.has("talent.umbral_pressure"),"Umbral Cleanse immunity follows allocation")
 	for field in ["bonus_poison_stacks","bonus_decay_stacks","bonus_shred_stacks","bonus_potency_stacks","bonus_penetration_stacks","bonus_bypass_stacks","bonus_footwork_stacks"]:
 		check(stats.get(field)==3*rank(ranks,"death_touch"),"Death Touch "+field)
 func allocation() -> void:
@@ -104,7 +105,7 @@ func coated_weapons_balance() -> void:
 	var model := RankedBuild.new()
 	check(model.configure(registry.trees["tree.shadow"],null,10,{"talent.shadow.snake_oil":4,"talent.shadow.coated_weapons":1,"talent.shadow.deception":5}),"D019 ten-point baseline is legal")
 	var content := resolve(model)
-	check(View.effects(registry.talents["talent.shadow.coated_weapons"],1).contains("2 base Poison"),"Coated tooltip reports live two-stack value")
+	check(View.effects(registry.talents["talent.shadow.coated_weapons"],1).contains("3 base Poison"),"Coated tooltip reports live three-stack value")
 	var stats: PlayerStats = content.stats.duplicate(true)
 	stats.derivation_base = null
 	stats.crit_chance = 0
@@ -114,23 +115,26 @@ func coated_weapons_balance() -> void:
 	enemy.hp = 10000000
 	for id in ["skill.stab","skill.heavy_slash"]:
 		var attack := skill(content,id)
-		check(attack.poison_stacks_applied == 2,"Coated augments " + id)
+		check(attack.poison_stacks_applied == 3,"Coated augments " + id)
 		stats.bonus_poison_stacks = 0
 		stats.special_effects["double_applied_stacks"] = false
 		var result := CombatResolver.resolve([attack],stats,enemy,attack.base_execution_ms,7)
-		check(result.is_valid and result.cast_events[0].poison_stacks_applied == 2,"Connected attack applies two base Poison " + id)
+		check(result.is_valid and result.cast_events[0].poison_stacks_applied == 3,"Connected attack applies three base Poison " + id)
 		stats.bonus_poison_stacks = 6
 		result = CombatResolver.resolve([attack],stats,enemy,attack.base_execution_ms,7)
-		check(result.cast_events[0].poison_stacks_applied == 8,"Stack extras apply once after two base " + id)
+		check(result.cast_events[0].poison_stacks_applied == 9,"Stack extras apply once after three base " + id)
 		stats.special_effects["double_applied_stacks"] = true
 		result = CombatResolver.resolve([attack],stats,enemy,attack.base_execution_ms,7)
-		check(result.cast_events[0].poison_stacks_applied == 16,"Doubling applies after stack extras " + id)
+		check(result.cast_events[0].poison_stacks_applied == 18,"Doubling applies after stack extras " + id)
 func boundaries() -> void:
 	var content := resolve(build(full_ranks()))
 	for spec in [["toxic_flurry",1700,650,.22],["killers_mark",1500,650,1.11],["distilled_corruption",1500,650,1.0],["touch_of_darkness",500,500,0],["beguiling_presence",500,500,0]]:
 		var s := skill(content,"skill."+spec[0])
 		check(s.base_execution_ms==spec[1] and s.min_execution_ms==spec[2],"Approved timing")
-		check(s.cooldown_ms==(30000 if s.category==Skill.Category.SELF_BUFF else 0),"Approved cooldown")
+		var expected_cooldown := 0
+		if spec[0] == "touch_of_darkness": expected_cooldown = 30000
+		if spec[0] == "beguiling_presence": expected_cooldown = 20000
+		check(s.cooldown_ms == expected_cooldown, "Approved cooldown " + spec[0])
 		check(is_equal_approx(CombatResolver.weapon_scaling_for_skill(s),spec[3]),"Approved scaling "+spec[0])
 		check(SkillTooltipFormatter.effect_summary(s)!="No effect","Skill summary")
 	var stats: PlayerStats = content.stats.duplicate(true)

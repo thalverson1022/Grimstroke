@@ -43,7 +43,7 @@ func verify_buff(screen: Node, mode: String, kind: String) -> void:
 	var cast: CombatResolver.CastEvent = result.cast_events[1]
 	assert(cast.skill.id == skill.id and Style.popup_selected(skill))
 	assert(not Style.outcome(cast).to_lower().ends_with(" damage"))
-	if kind == "beguiling_presence": assert(Style.outcome(cast) == "Elemental Damage Buff")
+	if kind == "beguiling_presence": assert(Style.outcome(cast) == "Elemental Damage Buff and Cleanse Immunity")
 	if kind == "touch_of_darkness": assert(Style.outcome(cast) == "Attack Speed Buff")
 	if kind == "dance_of_death": assert(Style.outcome(cast) == "Guaranteed Retriggers")
 	var owner: Node = screen._playback_presenter if mode == "adventure" else screen
@@ -76,7 +76,7 @@ func verify_buff(screen: Node, mode: String, kind: String) -> void:
 	cast.was_interrupted = false
 	cast.status_transactions.clear()
 	if kind == "touch_of_darkness": assert(Style.outcome(cast) == "No Poison Consumed")
-	if kind == "beguiling_presence": assert(Style.outcome(cast) == "No Decay Consumed")
+	if kind == "beguiling_presence": assert(Style.outcome(cast) == "Cleanse Immunity")
 
 func check_self_buffs(screen: Node, mode: String) -> void:
 	for kind in ["dance_of_death", "master_of_poisons", "virulent_poison", "beguiling_presence", "touch_of_darkness", "future"]:

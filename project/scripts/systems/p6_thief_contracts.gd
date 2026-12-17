@@ -22,7 +22,7 @@ static func skill(kind: String) -> Skill:
 		if kind == "big_score":
 			value.base_execution_ms = 1800
 			value.min_execution_ms = 700
-			value.critical_damage_factor = 6.0
+			value.critical_damage_factor = 5.0
 		var effect := PhysicalDamageEffect.new()
 		effect.amount = 1.0
 		value.effects = [effect]

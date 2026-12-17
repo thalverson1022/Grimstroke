@@ -207,7 +207,7 @@ func run() -> void:
 	check(keyed(Hover.rank_rows(registry.talents["talent.assassin.critical_poison"],1),"critical_poison").label=="Poison can now critically hit based on your Crit Chance and Crit Damage","Approved Critical Poison rule")
 	for rank in range(1,6):
 		check(keyed(Hover.rank_rows(registry.talents["talent.shadow.deception"],rank),"percent_elemental_damage").value=="x%d%%" % (10*rank),"Deception actual elemental value")
-	check(keyed(Hover.rank_rows(registry.talents["talent.shadow.coated_weapons"],1),"coated").label=="Stab and Heavy Slash now apply 2 stacks of Poison","Coated source augment copy")
+	check(keyed(Hover.rank_rows(registry.talents["talent.shadow.coated_weapons"],1),"coated").label=="Stab and Heavy Slash now apply 3 stacks of Poison","Coated source augment copy")
 	for rank in range(1,4):
 		var item:=keyed(Hover.rank_rows(registry.talents["talent.shadow.death_touch"],rank),"increased_all_stacks")
 		check(item.label=="Increased Stacks" and item.value=="+%d" % (3*rank),"Death Touch live stack value")
@@ -220,7 +220,7 @@ func run() -> void:
 		check(keyed(rows,"blade_chance").value=="%d%%" % (40*rank),"Death Blade plain live Trigger Chance")
 	var dusk_rows:=Hover.rank_rows(registry.talents["talent.shadow.dusk_strike"],1)
 	check(dusk_rows.size()==1 and dusk_rows[0].label=="+10 Armor decrease per stack of Shred and when you apply Decay you also apply 1 stack of Shred","Dusk single combined live Shred rule")
-	check(keyed(Hover.rank_rows(registry.talents["talent.umbral_pressure"],1),"umbral").label=="Maximum Poison stacks increased from 20 to 80","Umbral core cap rule")
+	check(keyed(Hover.rank_rows(registry.talents["talent.umbral_pressure"],1),"umbral").label=="Poison cannot be cleansed. Maximum Poison stacks increased from 20 to 80.","Umbral immunity and cap")
 	check(keyed(data.current_rows,"shadow_mastery_rule").label=="Increased Elemental Damage and Base Elemental Damage also grant Increased Physical Damage and Base Physical Damage","Shadow Mastery complete stat names")
 	check(keyed(data.current_rows,"shadow_mastery").label=="Percentage of Elemental converted to Physical","Shadow Mastery conversion label")
 	var thief: SubclassTree=registry.trees["tree.thief"]
@@ -237,18 +237,18 @@ func run() -> void:
 			check(keyed(rows,id).label==("Percentage of Increased Gold converted to Attack Speed" if id=="fast_hands" else "Percentage of Magic Find converted to Elemental Damage"),"Approved conversion label "+id)
 			check(keyed(rows,id).value==Hover.number(changed.ranks[rank-1].stat_derivations[0].fraction*100)+"%","Conversion remains plain live percentage "+id)
 	var gilded_rows:=Hover.rank_rows(registry.talents["talent.gilded_blade"],1)
-	check(keyed(gilded_rows,"gilded").label=="Gain +1% Crit Damage per 1 gold in your stash" and Hover.row_text(keyed(gilded_rows,"gilded_cap"))=="max: +500%","Gilded cap has its own value line")
+	check(keyed(gilded_rows,"gilded").label=="Gain +0.5% Crit Damage per 1 gold in your stash" and Hover.row_text(keyed(gilded_rows,"gilded_cap"))=="max: +250%","Gilded cap has its own value line")
 	for id in ["charisma","load_dice"]:
 		var changed: Talent=registry.talents["talent.thief."+id]
 		for rank in range(1,changed.max_ranks+1):
 			check(Hover.rank_rows(changed,rank)[0].value.begins_with("+"),"Additive Thief talent unchanged "+id)
 	var view=preload("res://scripts/ui/ranked_talent_view.gd").new()
 	check(view.intrinsic_summary(thief)=="Intrinsic: x10% Increased Gold","Thief tree base intrinsic x10")
-	check(view.bonus_summary(thief,true)=="Bonus: +2% Increased Gold per invested point","Thief per-point bonus additive and suffix omitted")
+	check(view.bonus_summary(thief,true)=="Bonus: +1% Increased Gold per invested point","Thief per-point bonus additive and suffix omitted")
 	check(view.bonus_summary(thief,false)=="Bonus: NONE","Secondary Thief has no primary-point bonus")
 	check(not view.bonus_summary(assassin,true).contains("primary only") and view.bonus_summary(assassin,true).to_lower().contains("+0.5 base elemental damage"),"Assassin suffix omitted, live additive bonus preserved")
 	check(view.bonus_summary(assassin,false)=="Bonus: NONE","Secondary Assassin unchanged")
-	check(not view.bonus_summary(shadow,true).contains("primary only") and view.bonus_summary(shadow,true).contains("+2%"),"Shadow suffix omitted, live bonus preserved")
+	check(view.bonus_summary(shadow,true).to_lower().contains("+1 base physical damage per invested point"),"Shadow displays the current primary bonus")
 	check(view.bonus_summary(shadow,false)=="Bonus: NONE","Secondary Shadow unchanged")
 	view.free()
 	var unlock: Talent=registry.talents["talent.assassin.poison_strike"]

@@ -122,8 +122,8 @@ func run() -> void:
 			if terminal: break
 		check(state.can_visit_town() and state.completed_contract_count == 1 and state.secondary_subclass_offer_ids.size() == 2, "first contract completes with pending fixed secondary pair")
 		town = game._current_screen
-		var earned = town.find_child("EarnedSecondaryNotice", true, false)
-		check(earned != null and earned.is_visible_in_tree() and earned.get_global_rect().end.y <= town._main_panel.get_global_rect().position.y, "town landing visibly awards secondary specialization above the scrolling destination menu")
+		var earned = game._settings_menu_layer._talent_attention
+		check(earned.is_visible_in_tree() and town.find_child("EarnedSecondaryNotice", true, false) == null, "the Talents icon calls attention to the earned secondary choice")
 		await shot("contract_completed_town_" + str(dimensions.x))
 		town._show_talents()
 		await settle()

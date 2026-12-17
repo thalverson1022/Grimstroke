@@ -4,6 +4,7 @@ signal leave_pressed
 signal title_pressed
 signal abandon_pressed
 
+const UI_MOTION := preload("res://scripts/ui/ui_motion.gd")
 const TARGET_RULES := preload("res://scripts/systems/training_target_rules.gd")
 const TALENTS := preload("res://scenes/combat/talent_overlay.tscn")
 const LOG := preload("res://scenes/combat/log_overlay.tscn")
@@ -18,7 +19,6 @@ var _available_skills
 var _sequence
 var _seconds: SpinBox
 var _fight_button: Button
-var _log_button: Button
 var _leave_button: Button
 var _overlay: Control
 var _skill_cluster: VBoxContainer
@@ -51,8 +51,6 @@ func _ready() -> void:
 	_combat_view.add_action_row(actions)
 	_fight_button = _button(actions, "Fight", _fight)
 	_fight_button.name = "DojoFight"
-	_log_button = _button(actions, "Combat Log", func(): _log.show_log())
-	_log_button.disabled = true
 
 	_overlay = Control.new()
 	_overlay.name = "DojoCombatControls"
@@ -190,7 +188,6 @@ func _set_attempt_active(active: bool) -> void:
 	_available_skills.set_combat_interaction_locked(active)
 	_sequence.set_combat_interaction_locked(active)
 	_leave_button.disabled = active
-	_log_button.disabled = active or _result == null
 	shared_drawers.refresh_modal_state()
 	_refresh_fight()
 
@@ -219,7 +216,21 @@ func _available() -> bool:
 
 func navigation_capabilities() -> Dictionary:
 	var available := _available()
-	return {"talents": available, "save": available, "abandon": available}
+	var capabilities := {"talents": available, "save": available, "abandon": available}
+	if _playback_active or _leaving:
+		capabilities["log"] = false
+	elif _log != null and _log.has_fight_details():
+		capabilities["log"] = true
+	return capabilities
+
+
+func navigation_pressed(action: String) -> bool:
+	return action == "log" and _log != null and UI_MOTION.target_open(_log)
+
+
+func toggle_combat_log() -> void:
+	if navigation_pressed("log"): _log.close()
+	else: _log.show_log()
 
 
 func activate_navigation(action: String, opener: Control) -> void:

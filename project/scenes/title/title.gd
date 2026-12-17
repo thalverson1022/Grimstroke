@@ -12,6 +12,7 @@ signal adventure_pressed
 signal continue_pressed
 signal training_room_pressed
 signal contract_test_pressed
+signal playtest_pressed
 
 const FLOW_TEXT := preload("res://scripts/ui/adventure_flow_text.gd")
 const TITLE_FONT_SIZE := 48
@@ -106,10 +107,6 @@ func _ready() -> void:
 	card_label.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
 	card_vbox.add_child(card_label)
 
-	# Menu order per the P3:M5:T3 entry cleanup: New Adventure, Resume,
-	# Practice Room. All three are always present;
-	# unavailable entries are disabled rather than hidden, per the same
-	# disabled-state convention as class_select.gd's Mage/Crusader cards.
 	var adventure_button := Button.new()
 	adventure_button.text = FLOW_TEXT.ACTION_START_ADVENTURE
 	adventure_button.name = "AdventureButton"
@@ -141,7 +138,7 @@ func _ready() -> void:
 	card_vbox.add_child(test_row)
 	var test_button := Button.new()
 	test_button.name = "TestModeButton"
-	test_button.text = "Test Mode"
+	test_button.text = "Contract Test"
 	test_button.tooltip_text = "Fresh session with your selected trees, point budget and an empty rotation. Adventure and Practice saves are preserved."
 	test_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	test_button.pressed.connect(func(): contract_test_pressed.emit())
@@ -183,6 +180,14 @@ func _ready() -> void:
 	_test_secondary_tree.tooltip_text = "Optional second tree; shares your talent point budget."
 	_test_main_tree.item_selected.connect(_on_test_main_tree_selected)
 	_on_test_main_tree_selected(_test_main_tree.selected)
+
+	var playtest_button := Button.new()
+	playtest_button.name = "PlaytestButton"
+	playtest_button.text = "Test Mode"
+	playtest_button.tooltip_text = "Play Adventure with a saved reference build and contracts already unlocked."
+	playtest_button.pressed.connect(func(): playtest_pressed.emit())
+	playtest_button.hide()
+	card_vbox.add_child(playtest_button)
 
 	var training_room_button := Button.new()
 	training_room_button.text = "Practice Room"

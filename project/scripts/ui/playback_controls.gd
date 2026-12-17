@@ -19,16 +19,19 @@ signal skip_pressed
 ## Selectable playback speed multipliers, in button order. First entry is
 ## the default every playback starts at.
 const SPEED_OPTIONS: Array[float] = [1.0, 2.0, 4.0]
+const CONTROL_GAP := 6
 
+var center_buttons := true
 var _time_label: Label
 var _playback_label: Label
+var _button_group: HBoxContainer
 var _speed_buttons: Array[Button] = []
 var _skip_button: Button
 
 
 func _ready() -> void:
 	visible = true
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", CONTROL_GAP)
 
 	_time_label = Label.new()
 	_time_label.visible = false
@@ -41,6 +44,19 @@ func _ready() -> void:
 	_playback_label.add_theme_font_size_override("font_size", 18)
 	_playback_label.add_theme_color_override("font_color", UIColors.TEXT_NORMAL)
 	add_child(_playback_label)
+	_button_group = HBoxContainer.new()
+	_button_group.name = "PlaybackButtonGroup"
+	_button_group.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_button_group.add_theme_constant_override("separation", CONTROL_GAP)
+	add_child(_button_group)
+	if center_buttons:
+		# Reserve the same space on the right so the controls center independently of the caption.
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(spacer)
+		var resize_spacer := func(): spacer.custom_minimum_size.x = _playback_label.get_combined_minimum_size().x
+		_playback_label.minimum_size_changed.connect(resize_spacer)
+		resize_spacer.call()
 
 	_speed_buttons = []
 	for speed in SPEED_OPTIONS:
@@ -49,14 +65,14 @@ func _ready() -> void:
 		_style_mode_button(speed_button)
 		speed_button.pressed.connect(func(): speed_selected.emit(speed))
 		_speed_buttons.append(speed_button)
-		add_child(speed_button)
+		_button_group.add_child(speed_button)
 
 	_skip_button = Button.new()
 	_skip_button.name = "SkipButton"
 	_skip_button.text = "Skip"
 	_style_mode_button(_skip_button)
 	_skip_button.pressed.connect(func(): skip_pressed.emit())
-	add_child(_skip_button)
+	_button_group.add_child(_skip_button)
 	set_active_speed(SPEED_OPTIONS[0])
 
 

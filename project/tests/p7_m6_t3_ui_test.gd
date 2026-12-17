@@ -151,7 +151,7 @@ func suspend_and_resume(game, combat):
 	var restored = game._current_screen
 	restored.instant_playback = true
 	check(not SaveSystem.has_save() and restored._hud_hp_text_label.text == health_text, "Resume consumes suspension and restores the exact remaining HP")
-	check(restored._victory_recap_label.text.contains("DPS") and not restored._view_log_button.visible, "restored result shows committed metrics only")
+	check(restored._victory_recap_label.text.contains("DPS"), "restored result shows committed metrics only")
 	return restored
 
 

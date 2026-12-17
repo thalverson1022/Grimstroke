@@ -4,6 +4,9 @@ extends RefCounted
 
 const WeaponDamageCatalog := preload("res://scripts/systems/weapon_damage_catalog.gd")
 
+const MYSTERIOUS_LUCKY_COIN_ID := "gear.legendary.mysterious_lucky_coin"
+const MYSTERIOUS_LUCKY_COIN_PATH := "res://data/gear/mysterious_lucky_coin.tres"
+
 static func all_paths() -> Array[String]:
 	return [
 		"res://data/gear/wyvern_kriss.tres",
@@ -21,7 +24,7 @@ static func all_paths() -> Array[String]:
 		"res://data/gear/lolzorzs_locket.tres",
 		"res://data/gear/serpents_coil.tres",
 		"res://data/gear/wingjammer.tres",
-		"res://data/gear/mysterious_lucky_coin.tres",
+		MYSTERIOUS_LUCKY_COIN_PATH,
 		"res://data/gear/serpents_scales.tres",
 		"res://data/gear/golden_greeves.tres",
 		"res://data/gear/arctic_mittens.tres",
@@ -61,7 +64,7 @@ static func effect_text(item: GearItem) -> String:
 		"gear.legendary.cloak_of_speed":
 			return "Grants: Quick Cut\nRetriggers have a 30% chance to trigger Quick Cut"
 		"gear.legendary.deaths_door":
-			return "Damage multiplier is max(1, 2 x missing global lives)"
+			return "Gain x200% damage per missing life"
 		"gear.legendary.signet_of_the_old_kings":
 			return "You can no longer crit\nCrit Chance is converted to 1.5x Increased Attack Speed\nCrit Damage is converted to 1.5x Increased Physical Damage"
 		"gear.legendary.lolzorzs_locket":
@@ -75,7 +78,7 @@ static func effect_text(item: GearItem) -> String:
 		"gear.legendary.serpents_scales":
 			return "Poison ticks have a 20% chance to not consume Poison stacks"
 		"gear.legendary.golden_greeves":
-			return "Overkill gold is doubled"
+			return "Overkill gold is increased by x1000%"
 		"gear.legendary.arctic_mittens":
 			return "Encounter countdown runs 25% slower"
 		"gear.legendary.hands_of_the_lightning_lord":
@@ -90,7 +93,7 @@ static func effect_detail_text(item: GearItem) -> String:
 		"serpents_scales":
 			return "One preservation chance covers the entire Poison cost, including Poison Strike's all-stack Consume. Preserved damage keeps its full fuel; zero stacks consumed grants no Consume reward. Free Poison repeats inherit fuel and do not roll preservation."
 		"golden_greeves":
-			return "Only equipped Greeves doubles the capped Overkill component. Base encounter gold is unchanged; Increased Gold applies afterward."
+			return "Golden Greeves multiplies the capped overkill bonus by 10. Increased Gold applies to the combined victory payout afterward."
 		"arctic_mittens":
 			return "A nominal 20s countdown allows 26.667s of combat. Casts, cooldowns, buffs and Poison keep normal timing. Actual elapsed combat duration is used for DPS; equipment changes cannot retime a recorded fight."
 		"hands_of_the_lightning_lord":

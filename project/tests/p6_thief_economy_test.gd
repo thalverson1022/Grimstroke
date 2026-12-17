@@ -41,7 +41,7 @@ func _run() -> void:
 	state.gold=499
 	check(state.buy_shop_offer(offer) and state.gold==499-price and not state.shop_offers.has(offer),"Purchase debits exact discounted cost")
 	var live := preload("res://scripts/systems/combat_gold.gd").crit_values(state.current_player_stats(),state.gold,0)
-	check(is_equal_approx(live.gilded_crit_bonus,state.gold*.01),"Spending updates allocated Gilded")
+	check(is_equal_approx(live.gilded_crit_bonus,state.gold*.005),"Spending updates allocated Gilded")
 	check(not state.buy_shop_offer(offer),"Cannot buy same offer twice")
 	var gear := GearItem.new()
 	gear.id="gear.test.thief.discount"

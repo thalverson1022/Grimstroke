@@ -69,7 +69,7 @@ func check_finale_lifecycle() -> void:
 	check(entered, "the cleared Hermit route opens the playable finale: " + SaveSystem.last_error)
 	if not entered:
 		return
-	check_profile(state, 1, "Ice Queen", 192000, 400, 0.6)
+	check_profile(state, 1, "Ice Queen", 192000, 950, 0.6)
 	var first_pair: Array = checkpoint(state).locked_offers.duplicate()
 	check(first_pair.size() == 2 and KISS in first_pair and MIRROR not in first_pair
 		and not checkpoint(state).mirror_eligible_at_reveal and state.cathedral_blessings[0].attempts == 5,
@@ -123,7 +123,7 @@ func check_finale_lifecycle() -> void:
 	check(advanced and not state.advance_mountain_round(), "the Ice Queen's committed result advances only once")
 	if not advanced:
 		return
-	check_profile(state, 2, "White Dragon", 240000, 800, 2.0 / 3.0)
+	check_profile(state, 2, "White Dragon", 240000, 1600, 2.0 / 3.0)
 	var second_pair: Array = checkpoint(state).locked_offers.duplicate()
 	check(second_pair.size() == 2 and MIRROR in second_pair and rejected in second_pair and KISS not in second_pair
 		and checkpoint(state).mirror_eligible_at_reveal,
@@ -208,7 +208,7 @@ func finish_dragons(state, chrono_id: String, second_pair: Array, mirror_id: Str
 	if not reentered:
 		return false
 
-	check_profile(state, 2, "White Dragon", 240000, 800, 2.0 / 3.0)
+	check_profile(state, 2, "White Dragon", 240000, 1600, 2.0 / 3.0)
 	prepare_round(state, [STAB, HOLD], 1000000.0)
 	var retry := settle_actual_round(state, true)
 	if retry == null:
@@ -220,7 +220,7 @@ func finish_dragons(state, chrono_id: String, second_pair: Array, mirror_id: Str
 	check(advanced, "a successful replay opens the third round: " + SaveSystem.last_error)
 	if not advanced:
 		return false
-	check_profile(state, 3, "White Dragon", 240000, 800, 2.0 / 3.0)
+	check_profile(state, 3, "White Dragon", 240000, 1600, 2.0 / 3.0)
 	var third_pair: Array = checkpoint(state).locked_offers.duplicate()
 	check(third_pair.size() == 2 and third_pair[0] != third_pair[1] and KISS not in third_pair and MIRROR not in third_pair,
 		"round three offers two new choices with both selected effects excluded")

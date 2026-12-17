@@ -56,16 +56,6 @@ const TOP_CHROME_CLICKTHROUGH_CLEARANCE := 88.0
 const CONTRACT_PORTRAIT_TEXTURE := preload("res://assets/backgrounds/Ghit_Guud.jpg")
 const CONTRACT_ICON := preload("res://assets/ui/icons/contract.png")
 const GOLD_ICON := preload("res://assets/ui/icons/gold.png")
-const GEAR_DROP_ICON_PATHS := {
-	GearItem.Tier.CRUDE: "res://assets/ui/icons/gear_drop_helm_basic.png",
-	GearItem.Tier.BASIC: "res://assets/ui/icons/gear_drop_helm_basic.png",
-	GearItem.Tier.MASTER: "res://assets/ui/icons/gear_drop_helm_master.png",
-	GearItem.Tier.EPIC: "res://assets/ui/icons/gear_drop_helm_master.png",
-	GearItem.Tier.CURSED: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.CHAOS: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.UNIQUE: "res://assets/ui/icons/gear_drop_helm_legendary.png",
-	GearItem.Tier.LEGENDARY: "res://assets/ui/icons/gear_drop_helm_legendary.png",
-}
 
 ## Ghit Gudd's introduction sequence (P2:R7 story pass) -- replaces the old
 ## single-click "Map"-styled Contract Offer overlay with a multi-step

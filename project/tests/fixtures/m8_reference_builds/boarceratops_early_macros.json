@@ -1,0 +1,278 @@
+{
+  "bracket": "early",
+  "talent_points": 15,
+  "target": {
+    "absorb": 60.0,
+    "armor": 600,
+    "block": 60.0,
+    "hp": 100000,
+    "id": "boarceratops",
+    "resistance": 0.642857142857143,
+    "window_ms": 60000
+  },
+  "screen_seed": 83299,
+  "tuning_seeds": [
+    83311,
+    83339,
+    83341,
+    83357
+  ],
+  "holdout_seeds": [
+    83401,
+    83407,
+    83417,
+    83423,
+    83431,
+    83437,
+    83443,
+    83449,
+    83459,
+    83471,
+    83477,
+    83497,
+    83507,
+    83521,
+    83527,
+    83543,
+    83549,
+    83557,
+    83561,
+    83563
+  ],
+  "profiles": {
+    "assassin": {
+      "fixture": "early_assassin.json",
+      "fixture_sha256": "14f0651977a38095c11d2dfc336043ea88b795b0155ef917a27831bc3bf500b3",
+      "basic_macro": [
+        "skill.venom_jab",
+        "skill.poison_strike",
+        "skill.stab"
+      ],
+      "tailored_macro": [
+        "skill.virulent_poison",
+        "skill.toxic_flurry",
+        "skill.blinding_powder",
+        "skill.venom_jab",
+        "skill.master_of_poisons",
+        "skill.virulent_poison",
+        "skill.master_of_poisons",
+        "skill.blinding_powder"
+      ],
+      "sequences_screened": 480,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 0.0,
+        "dps_range": [
+          0.0,
+          0.0
+        ],
+        "median_window_hp_removed": 0.0,
+        "max_window_hp_removed": 0.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 63.9,
+        "dps_range": [
+          63.7,
+          65.1
+        ],
+        "median_window_hp_removed": 3823.0,
+        "max_window_hp_removed": 3908.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 0,
+      "paired_median_ms_saved_on_shared_clears": null,
+      "basic_names": [
+        "Venom Jab",
+        "Poison Strike",
+        "Stab"
+      ],
+      "tailored_names": [
+        "Virulent Poison",
+        "Beguiling Strike",
+        "Blinding Powder",
+        "Venom Jab",
+        "Master Of Poisons",
+        "Virulent Poison",
+        "Master Of Poisons",
+        "Blinding Powder"
+      ]
+    },
+    "bladedancer": {
+      "fixture": "early_bladedancer.json",
+      "fixture_sha256": "328b095234db7f97e5860c984da6cedc45b71c6ea4e01815e1bed46ef8074725",
+      "basic_macro": [
+        "skill.rending_thrust",
+        "skill.quick_cut"
+      ],
+      "tailored_macro": [
+        "skill.rending_thrust",
+        "skill.parry_strike",
+        "skill.rending_thrust",
+        "skill.dance_of_death",
+        "skill.heavy_slash"
+      ],
+      "sequences_screened": 427,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 5.7,
+        "dps_range": [
+          2.3,
+          10.5
+        ],
+        "median_window_hp_removed": 337.5,
+        "max_window_hp_removed": 629.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 16.2,
+        "dps_range": [
+          12.3,
+          24.1
+        ],
+        "median_window_hp_removed": 980.5,
+        "max_window_hp_removed": 1445.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 0,
+      "paired_median_ms_saved_on_shared_clears": null,
+      "basic_names": [
+        "Rending Slash",
+        "Quick Cut"
+      ],
+      "tailored_names": [
+        "Rending Slash",
+        "Parry Strike",
+        "Rending Slash",
+        "Dance Of Death",
+        "Heavy Slash"
+      ]
+    },
+    "shadow": {
+      "fixture": "early_shadow.json",
+      "fixture_sha256": "444d9c3ccff0cd95df10d8ada15838764726796b592a962f6275e7d9aebeb3ad",
+      "basic_macro": [
+        "skill.toxic_flurry",
+        "skill.stab",
+        "skill.killers_mark"
+      ],
+      "tailored_macro": [
+        "skill.heavy_slash",
+        "skill.venom_jab",
+        "skill.killers_mark",
+        "skill.touch_of_darkness"
+      ],
+      "sequences_screened": 427,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 0.6,
+        "dps_range": [
+          0.0,
+          1.6
+        ],
+        "median_window_hp_removed": 27.0,
+        "max_window_hp_removed": 97.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 11.4,
+        "dps_range": [
+          5.9,
+          16.8
+        ],
+        "median_window_hp_removed": 672.0,
+        "max_window_hp_removed": 1008.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 0,
+      "paired_median_ms_saved_on_shared_clears": null,
+      "basic_names": [
+        "Beguiling Strike",
+        "Stab",
+        "Death Strike"
+      ],
+      "tailored_names": [
+        "Heavy Slash",
+        "Venom Jab",
+        "Death Strike",
+        "Touch Of Darkness"
+      ]
+    },
+    "thief": {
+      "fixture": "early_thief.json",
+      "fixture_sha256": "8bb5ccec3cf7640048fdc2fc13e25eb40f82f487f63fa0dfa88816cada566e5b",
+      "basic_macro": [
+        "skill.pick_pocket",
+        "skill.steal",
+        "skill.quick_cut",
+        "skill.big_score"
+      ],
+      "tailored_macro": [
+        "skill.big_score",
+        "skill.big_score",
+        "skill.pick_pocket",
+        "skill.rending_thrust",
+        "skill.big_score",
+        "skill.rending_thrust"
+      ],
+      "sequences_screened": 431,
+      "finalists_calibrated": 21,
+      "basic_holdout": {
+        "mean_dps": 23.5,
+        "dps_range": [
+          17.4,
+          28.6
+        ],
+        "median_window_hp_removed": 1444.5,
+        "max_window_hp_removed": 1719.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "tailored_holdout": {
+        "mean_dps": 215.8,
+        "dps_range": [
+          158.1,
+          276.6
+        ],
+        "median_window_hp_removed": 12727.0,
+        "max_window_hp_removed": 16596.0,
+        "clears": 0,
+        "median_clear_ms": null,
+        "clear_range_ms": null
+      },
+      "paired_dps_gains": 20,
+      "paired_new_clears": 0,
+      "paired_median_ms_saved_on_shared_clears": null,
+      "basic_names": [
+        "Pick Pocket",
+        "Steal",
+        "Quick Cut",
+        "Big Score"
+      ],
+      "tailored_names": [
+        "Big Score",
+        "Big Score",
+        "Pick Pocket",
+        "Rending Slash",
+        "Big Score",
+        "Rending Slash"
+      ]
+    }
+  }
+}

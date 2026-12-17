@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless P2:R10:T2 check: the title-screen Practice Room button is
 ## enabled and reachable, entering/leaving Practice Room never touches
-## BuildState, and Back returns to Title. Run with:
+## BuildState, and the shared Abandon Run button returns to Title. Run with:
 ##   godot --headless -s res://tests/training_room_entry_test.gd
 
 
@@ -39,18 +39,10 @@ func _initialize() -> void:
 	var training_room = game_root._current_screen
 	assert(training_room != null)
 	assert(training_room != title)
-	var back_button: Button = training_room.find_child("BackButton", true, false)
-	assert(back_button != null)
-	assert(back_button.text == "")
-	assert(back_button.tooltip_text == "Leave")
-	assert(back_button.custom_minimum_size == Vector2(56, 56))
-	assert(back_button.icon != null)
-	var header := back_button.get_parent()
-	var save_setup := header.get_child(back_button.get_index() + 1) as Button
-	assert(save_setup != null and save_setup.text == "Save Setup")
-	var reserved_space := header.get_child(header.get_child_count() - 1) as Control
-	assert(reserved_space != null)
-	assert(reserved_space.custom_minimum_size.x >= 50.0)
+	assert(training_room.find_child("TopActionBar", true, false) == null)
+	assert(training_room.navigation_capabilities() == {"talents": true, "abandon": true, "log": false})
+	var abandon_button: Button = game_root._settings_menu_layer._navigation_buttons["abandon"]
+	assert(abandon_button.tooltip_text == "Abandon Run")
 
 	# Entering Practice Room must not touch real Adventure/save state.
 	print("gold after entering Practice Room=%d (expect %d), seed=%d (expect %d)" % [
@@ -59,7 +51,7 @@ func _initialize() -> void:
 	assert(build_state.gold == gold_before)
 	assert(build_state.adventure_seed == seed_before)
 
-	back_button.pressed.emit()
+	abandon_button.pressed.emit()
 	await process_frame
 	var back_at_title = game_root._current_screen
 	assert(back_at_title != training_room)
@@ -69,5 +61,5 @@ func _initialize() -> void:
 	assert(build_state.gold == gold_before)
 	assert(build_state.adventure_seed == seed_before)
 
-	print("Practice Room entry/exit check: OK")
+	print("Practice Room entry/exit check: PASS")
 	quit()

@@ -2,6 +2,9 @@ extends "res://tests/p7_gear_drag_test.gd"
 
 func run() -> void:
 	check(SaveSystem.save_path != SaveSystem.SAVE_PATH, "isolated Blacksmith profile")
+	var old_preferences := ConfigFile.new()
+	old_preferences.set_value("forge", "skip_modify_confirmation", true)
+	check(old_preferences.save("user://forge_preferences.cfg") == OK, "seed the retired account-wide Temper preference")
 	var game = load("res://scenes/game_root.tscn").instantiate()
 	root.add_child(game)
 	await screen_settled(game)
@@ -9,6 +12,7 @@ func run() -> void:
 	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
 		await size_to(dimensions)
 		var town = await prepare_town(game, false, false)
+		check(not state.skip_temper_confirmation, "fresh Adventure restores the Temper warning")
 		await check_forge(game, town, state, str(dimensions.x))
 		if failed: break
 	game.queue_free()
@@ -99,7 +103,7 @@ func check_forge(game, town, state, width: String) -> void:
 	await press_key(KEY_DELETE)
 	check(forge.selected_item_id.is_empty() and forge.drawer.visible and ownership_signature(state) == before_drag, "Delete clears the focused slot without closing the drawer or changing ownership")
 	await choose_item(forge, gear, state, basic_id)
-	check(forge.selected_item == state.equipped_weapon and forge.transaction_button.disabled and forge.transaction_button.find_child("PriceLabel", true, false).text == "20g", "equipped gear fills the Temper drawer with its initial fee and no chosen stat")
+	check(forge.selected_item == state.equipped_weapon and forge.transaction_button.disabled and forge.transaction_button.find_child("PriceLabel", true, false).text == "17g", "equipped gear fills the Temper drawer with its initial fee and no chosen stat")
 	check(forge.slot.tooltip_text.contains(state.equipped_weapon.display_name), "selected item name is available from the slot tooltip")
 	await choose_stat(forge, basic_slot)
 	check_layout(town, forge, inventory, layout)
@@ -133,32 +137,32 @@ func check_forge(game, town, state, width: String) -> void:
 	dialog.confirmed.emit()
 	dialog.confirmed.emit()
 	await settle()
-	check(state.gold == gold_before + 1 - 20 and state.equipped_weapon.successful_rerolls == 1 and state.equipped_weapon.selected_affix_slot == basic_slot, "Temper charges, resolves and locks target exactly once")
+	check(state.gold == gold_before + 1 - 17 and state.equipped_weapon.successful_rerolls == 1 and state.equipped_weapon.selected_affix_slot == basic_slot, "Temper charges, resolves and locks target exactly once")
 	var row: Button = forge._stat_rows[basic_slot]
 	check(forge.selected_item == state.equipped_weapon and forge.selected_stat == basic_slot and row.text.contains(StatModifierFormatter.format(state.equipped_weapon.affixes[0])) and row.text.contains("locked"), "drawer refreshes the live roll and locked target")
-	check(not forge.transaction_button.disabled and forge.transaction_button.find_child("PriceLabel", true, false).text == "40g", "reroll remains enabled for the locked target with its doubled price")
+	check(not forge.transaction_button.disabled and forge.transaction_button.find_child("PriceLabel", true, false).text == "35g", "reroll remains enabled for the locked target with its doubled price")
 	check_layout(town, forge, inventory, layout)
 	await shot("blacksmith_modify_locked_" + width)
 	check(not forge.slot.tooltip_text.contains("Modified for") and not forge.slot.tooltip_text.contains("→"), "hover omits the reroll recap")
 	await check_tooltip_marker(forge, "RerolledStatIcon", basic_slot, width)
 	dialog = await open_trade(forge)
 	if dialog == null: return
-	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "40g", "repeat action shows the doubled fee")
+	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "35g", "repeat action shows the doubled fee")
 	dialog.confirmed.emit()
 	await settle()
-	check(state.gold == gold_before + 1 - 20 - 40 and state.equipped_weapon.successful_rerolls == 2 and forge.transaction_button.find_child("PriceLabel", true, false).text == "80g" and forge.selected_stat == basic_slot, "repeat modifies the locked stat and advances the price again")
+	check(state.gold == gold_before + 1 - 17 - 35 and state.equipped_weapon.successful_rerolls == 2 and forge.transaction_button.find_child("PriceLabel", true, false).text == "70g" and forge.selected_stat == basic_slot, "repeat modifies the locked stat and advances the price again")
 
 	await pointer(forge._actions.forge)
 	await choose_stat(forge, basic_slot)
 	await shot("blacksmith_forge_target_" + width)
 	dialog = await open_trade(forge)
 	if dialog == null: return
-	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "60g" and forge.transaction_button.text.is_empty() and forge.transaction_button.get_node("TransactionIcon").texture == CardStyle.forged_stat_icon() and dialog.dialog_text.begins_with("Imbue Odds\n100%") and dialog.dialog_text.contains("Permanently locks"), "Forge action shows its fee and confirmation begins with its odds")
+	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "90g" and forge.transaction_button.text.is_empty() and forge.transaction_button.get_node("TransactionIcon").texture == CardStyle.forged_stat_icon() and dialog.dialog_text.begins_with("Imbue Odds\n100%") and dialog.dialog_text.contains("Permanently locks"), "Forge action shows its fee and confirmation begins with its odds")
 	await shot("blacksmith_forge_" + width)
 	dialog.confirmed.emit()
 	dialog.confirmed.emit()
 	await settle()
-	check(state.gold == gold_before + 1 - 20 - 40 - 60 and state.equipped_weapon.forge_locked and state.equipped_weapon.forged_affix_slot == basic_slot, "Forge charges and locks exactly once")
+	check(state.gold == gold_before + 1 - 17 - 35 - 90 and state.equipped_weapon.forge_locked and state.equipped_weapon.forged_affix_slot == basic_slot, "Forge charges and locks exactly once")
 	row = forge._stat_rows[basic_slot]
 	check(forge.drawer.visible and forge.transaction_button.disabled and row.disabled and forge.selected_stat == basic_slot and row.text.contains("imbued") and row.text.contains(StatModifierFormatter.format(state.equipped_weapon.affixes[0])) and forge.slot.tooltip_text.contains("Permanently locked after imbuing"), "completed Forge stays open and displays the actual locked result")
 	check_layout(town, forge, inventory, layout)
@@ -203,11 +207,11 @@ func check_forge(game, town, state, width: String) -> void:
 	dialog = await open_trade(forge)
 	if dialog == null: return
 	copy = dialog.dialog_text
-	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "150g" and copy.begins_with("Imbue Odds") and copy.contains("80%") and not copy.contains("split 20% evenly") and copy.contains("chance of worsening a Chaos stat") and copy.contains("becomes more harmful"), "Chaos confirmation shows preferred, accidental and harmful odds")
+	check(forge.transaction_button.find_child("PriceLabel", true, false).text == "220g" and copy.begins_with("Imbue Odds") and copy.contains("80%") and not copy.contains("split 20% evenly") and copy.contains("chance of worsening a Chaos stat") and copy.contains("becomes more harmful"), "Chaos confirmation shows preferred, accidental and harmful odds")
 	await shot("blacksmith_chaos_" + width)
 	dialog.confirmed.emit()
 	await settle()
-	check(state.gold == gold_before + 1 - 20 - 40 - 60 - cursed_fee - 150 and state.inventory[1].instance_id == chaos_id and state.inventory[1].forge_locked and forge.selected_item == state.inventory[1], "carried Forge updates the same backpack position and charges its exact fee")
+	check(state.gold == gold_before + 1 - 17 - 35 - 90 - cursed_fee - 220 and state.inventory[1].instance_id == chaos_id and state.inventory[1].forge_locked and forge.selected_item == state.inventory[1], "carried Forge updates the same backpack position and charges its exact fee")
 
 	await press_key(KEY_ESCAPE)
 	await settle()
@@ -235,7 +239,7 @@ func check_forge(game, town, state, width: String) -> void:
 	forge.dismiss_picker()
 	check(not forge.drawer.visible, "reduced motion closes the drawer immediately")
 	CombatEffectIcons.reduced_motion = previous_motion
-	if width == "960":
+	if width == "1280":
 		await choose_item(forge, gear, state, duplicate_id)
 		await pointer(forge._actions.reroll)
 		var repeat_token: String = forge.selected_item.affixes[0].slot_token
@@ -246,10 +250,15 @@ func check_forge(game, town, state, width: String) -> void:
 		skip.button_pressed = true
 		dialog.confirmed.emit()
 		await settle()
-		var preferences := ConfigFile.new()
-		check(preferences.load(forge.PREFERENCES_PATH) == OK and preferences.get_value("forge", "skip_modify_confirmation", false), "accepting the checkbox saves the Temper preference")
+		check(state.skip_temper_confirmation and not state.skip_contract_departure_confirmation,
+			"accepting the checkbox remembers only this Adventure's Temper opt-out")
 		await pointer(forge.transaction_button)
 		check(forge._confirmation == null and forge.selected_item.successful_rerolls == 2, "opted-out repeat reroll resolves once without a confirmation")
+		var restored = state.get_script().new()
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(restored).status == "loaded"
+			and restored.skip_temper_confirmation and not restored.skip_contract_departure_confirmation,
+			"Resume retains the Temper opt-out")
+		restored.free()
 
 
 func check_tooltip_marker(forge, expected: String, token: String, width: String) -> void:

@@ -43,9 +43,9 @@ func skill(content: Dictionary, id: String) -> Skill:
 func assert_stats(ranks: Dictionary, stats: PlayerStats, reverse := false) -> void:
 	var points := 0
 	for pair in PURCHASES: points += int(ranks.get(pair[0],0))
-	var gold := (1.1+(0.0 if reverse else .02*points))*(1+.1*int(ranks.get("talent.sticky_fingers",0)))
+	var gold := (1.1+(0.0 if reverse else .01*points))*(1+.05*int(ranks.get("talent.sticky_fingers",0)))
 	check(is_equal_approx(stats.gold_reward_multiplier,gold),"Multiplicative Sticky/intrinsic")
-	check(is_equal_approx(stats.attack_speed,(gold-1)*.1*int(ranks.get("talent.thief.fast_hands",0))),"Fast Hands final gold bonus")
+	check(is_equal_approx(stats.attack_speed,(gold-1)*.2*int(ranks.get("talent.thief.fast_hands",0))),"Fast Hands final gold bonus")
 	var mf := float(ranks.get("talent.thief.load_dice",0))
 	check(is_equal_approx(stats.magic_find,mf),"Loaded Dice exact rank")
 	check(is_equal_approx(stats.shop_discount,.1*int(ranks.get("talent.thief.charisma",0))),"Charisma exact rank")
@@ -159,9 +159,9 @@ func composition() -> void:
 	gear.affixes.append(mixed.modifier(StatCatalog.INCREASED_MAGIC_FIND,1.0))
 	for reverse in [false,true]:
 		var content := resolve(build(full_ranks(),reverse),499,[gear])
-		var expected := (1.1 if reverse else 1.8)*1.5*1.2
+		var expected := (1.1 if reverse else 1.45)*1.25*1.2
 		check(is_equal_approx(content.stats.gold_reward_multiplier,expected),"Three distinct gold buckets")
-		check(is_equal_approx(content.stats.attack_speed,(expected-1)*.5),"Fast Hands includes gear gold")
+		check(is_equal_approx(content.stats.attack_speed,expected-1),"Fast Hands includes gear gold")
 		check(is_equal_approx(content.stats.elemental_damage_multiplier,1.1*5),"Fill includes gear Magic Find")
 	# Legal 45-point fixture: Blade capstone 21 plus Thief 24.
 	var ranks := {"talent.bladedancer.weakness":5,"talent.bladedancer.wet_stone":5,"talent.bladedancer.rending_slash":1,"talent.bladedancer.fancy_footwork":5,"talent.bladedancer.precision_attacks":1,"talent.bladedancer.double_dip":2,"talent.bladedancer.opportunity":1,"talent.bladedancer.virulent_corruption":1,"talent.keen_eye":5,"talent.sticky_fingers":5,"talent.thief.fast_hands":5,"talent.thief.charisma":3,"talent.thief.bribery":3,"talent.thief.finders_keepers":2,"talent.gilded_blade":1}

@@ -64,7 +64,7 @@ func run() -> void:
 	await settle()
 	combat._talent_overlay.close_overlay()
 	await settle()
-	combat._on_monster_manual_pressed()
+	game._settings_menu_layer.toggle_manual()
 	await settle()
 	await exercise_arrows(layer, "Monster Manual")
 	await click(layer.stats_button)

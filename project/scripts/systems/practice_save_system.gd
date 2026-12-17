@@ -26,7 +26,7 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 		last_error = "Invalid isolated persistence namespace."
 		return false
 	if not replace_existing and FileAccess.file_exists(_path(state) + ".tmp"):
-		last_error = "An uncommitted Practice temporary save was preserved; explicitly use Save Setup to replace it."
+		last_error = "Practice autosave is paused because a temporary setup file already exists."
 		return false
 	if not replace_existing and FileAccess.file_exists(_path(state)):
 		var existing := TrainingRoomState.new()
@@ -34,10 +34,10 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 		existing.practice_save_path = state.practice_save_path
 		var outcome := load_setup(existing)
 		if outcome.status != "loaded":
-			last_error = "Existing Practice setup could not be validated; explicitly use Save Setup to replace it. " + String(outcome.message)
+			last_error = String(outcome.message)
 			return false
-	if state.legendary_missing_attempts < 0 or state.legendary_missing_attempts > 99:
-		last_error = "Practice missing attempts outside supported range."
+	if state.legendary_missing_attempts < 0 or state.legendary_missing_attempts > state.MAX_PRACTICE_LIVES or state.practice_max_lives < 1 or state.practice_max_lives > state.MAX_PRACTICE_LIVES:
+		last_error = "Practice lives outside supported range."
 		return false
 	var build := BuildSaveCodec.encode(state, _registry(state))
 	var decoded := BuildSaveCodec.decode(build, _registry(state))
@@ -53,6 +53,7 @@ static func save_setup(state: TrainingRoomState, replace_existing: bool = false)
 		"generated_target": state.generated_monster_draft.to_dictionary() if state.generated_monster_draft != null else null}
 	for field in SETUP_FIELDS:
 		data.setup[field] = state.get(field)
+	data.setup.practice_max_lives = maxi(state.practice_max_lives, state.legendary_missing_attempts)
 	for property in state.selected_target.get_property_list():
 		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.usage & PROPERTY_USAGE_STORAGE:
 			data.target[property.name] = state.selected_target.get(property.name)
@@ -82,7 +83,11 @@ static func load_setup(state: TrainingRoomState) -> Dictionary:
 	if not _namespace_valid(state): return _failed("Invalid isolated persistence namespace.")
 	if not FileAccess.file_exists(_path(state)):
 		return {"status": "missing", "message": ""}
-	var parsed := StrictSaveJson.read(FileAccess.get_file_as_string(_path(state)))
+	return _apply_setup_text(state, FileAccess.get_file_as_string(_path(state)))
+
+## Decode a setup without accessing either user save path.
+static func _apply_setup_text(state: TrainingRoomState, text: String) -> Dictionary:
+	var parsed := StrictSaveJson.read(text)
 	if parsed.error != "" or typeof(parsed.data) != TYPE_DICTIONARY:
 		return _failed("Invalid Practice JSON: " + parsed.error)
 	var data: Dictionary = parsed.data
@@ -123,8 +128,12 @@ static func load_setup(state: TrainingRoomState) -> Dictionary:
 		if not data.setup.has(field) or typeof(data.setup[field]) != typeof(candidate.get(field)):
 			return _failed("Invalid Practice setting: " + field)
 		candidate.set(field, data.setup[field])
-	if candidate.legendary_missing_attempts < 0 or candidate.legendary_missing_attempts > 99 or candidate.duration_ms < 1000 or candidate.fight_seed < 0 or candidate.fight_seed > 2147483647 or candidate.generated_contract_level < 1 or candidate.generated_contract_level > 30 or candidate.generated_monster_difficulty_id not in [0, 1, 2]:
+	if candidate.legendary_missing_attempts < 0 or candidate.legendary_missing_attempts > candidate.MAX_PRACTICE_LIVES or candidate.duration_ms < 1000 or candidate.fight_seed < 0 or candidate.fight_seed > 2147483647 or candidate.generated_contract_level < 1 or candidate.generated_contract_level > 30 or candidate.generated_monster_difficulty_id not in [0, 1, 2]:
 		return _failed("Practice setting outside supported range.")
+	var total: Variant = data.setup.get("practice_max_lives", maxi(candidate.DEFAULT_PRACTICE_LIVES, candidate.legendary_missing_attempts))
+	if typeof(total) != TYPE_INT or total < maxi(1, candidate.legendary_missing_attempts) or total > candidate.MAX_PRACTICE_LIVES:
+		return _failed("Invalid Practice total lives.")
+	candidate.practice_max_lives = total
 	for property in candidate.selected_target.get_property_list():
 		if not (property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and property.usage & PROPERTY_USAGE_STORAGE):
 			continue
@@ -187,7 +196,7 @@ static func load_setup(state: TrainingRoomState) -> Dictionary:
 	return {"status": "loaded", "message": ""}
 
 static func _failed(message: String) -> Dictionary:
-	return {"status": "failed", "message": message + " The file was left unchanged; use Save Setup to replace it."}
+	return {"status": "failed", "message": message + " Practice autosave is paused. The existing file is preserved."}
 
 static func _valid_carried_entry(entry: Variant) -> bool:
 	if typeof(entry) != TYPE_DICTIONARY:

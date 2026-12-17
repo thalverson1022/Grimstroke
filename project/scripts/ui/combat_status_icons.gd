@@ -5,6 +5,9 @@ const ICON_SIZE := Vector2(22, 22)
 const VALUE_FONT_SIZE := 24
 ## Numeric warnings need readable foregrounds; blood-red fills and artwork stay unchanged.
 const WARNING_TEXT := Color("F28E86")
+const ROW_GAP := 6
+const CONTROL_MECHANICS := ["slow", "cleanse_threshold", "stun_duration_ms"]
+const INACTIVE_TEXT := Color(0.58, 0.58, 0.58)
 const HEALTH_ICON := preload("res://assets/combat_ui_icons/enemy_health.png")
 static var ARMOR_ICON: Texture2D = GameIcons.icon_for("defense.armor")
 static var RESISTANCE_ICON: Texture2D = GameIcons.icon_for("defense.resistance")
@@ -12,6 +15,8 @@ static var POISON_ICON: Texture2D = GameIcons.icon_for("status.poison")
 static var SHRED_ICON: Texture2D = GameIcons.icon_for("status.shred")
 static var INACTIVE_MATERIAL: ShaderMaterial
 static var DECAY_ICON: Texture2D = GameIcons.icon_for("status.decay")
+static var DEBUFF_ORDER: Array[Texture2D] = [POISON_ICON, SHRED_ICON,
+	GameIcons.icon_for("status.penetration"), DECAY_ICON, GameIcons.icon_for("status.potency")]
 
 
 class IconOnlyChip extends HBoxContainer:
@@ -40,13 +45,6 @@ static func add_icon_label(parent: Container, icon: Texture2D, text: String, col
 		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		return row
 	var timed_defense := icon == GameIcons.icon_for("status.potency") or icon == GameIcons.icon_for("status.penetration")
-	if timed_defense and text == "x0":
-		if INACTIVE_MATERIAL == null:
-			var shader := Shader.new()
-			shader.code = "shader_type canvas_item; void fragment() { vec4 c = texture(TEXTURE, UV) * COLOR; float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114)); COLOR = vec4(vec3(grey * 0.6), c.a); }"
-			INACTIVE_MATERIAL = ShaderMaterial.new()
-			INACTIVE_MATERIAL.shader = shader
-		icon_rect.material = INACTIVE_MATERIAL
 	if countdown >= 0.0:
 		icon_rect.clip_contents = true
 		var clock := preload("res://scripts/ui/combat_radial_countdown.gd").new()
@@ -58,14 +56,54 @@ static func add_icon_label(parent: Container, icon: Texture2D, text: String, col
 	var label := Label.new()
 	label.name = "Text"
 	label.text = text
-	label.add_theme_color_override("font_color", WARNING_TEXT if color == UIColors.TEXT_WARNING else color)
 	label.add_theme_font_size_override("font_size", VALUE_FONT_SIZE)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)
+	set_chip_activity(row, color, true)
 	if timed_defense:
 		# Reserve the maximum counter width even while inactive, preventing row movement.
 		label.custom_minimum_size.x = label.get_theme_font("font").get_string_size("x100", HORIZONTAL_ALIGNMENT_LEFT, -1, VALUE_FONT_SIZE).x
 	return row
+
+
+static func set_chip_activity(chip: HBoxContainer, color: Color, active: bool) -> void:
+	var label := chip.get_node_or_null("Text") as Label
+	if label != null:
+		var foreground := (WARNING_TEXT if color == UIColors.TEXT_WARNING else color) if active else INACTIVE_TEXT
+		if label.get_theme_color("font_color") != foreground:
+			label.add_theme_color_override("font_color", foreground)
+	if not active and INACTIVE_MATERIAL == null:
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item; void fragment() { vec4 c = texture(TEXTURE, UV) * COLOR; float grey = dot(c.rgb, vec3(0.299, 0.587, 0.114)); COLOR = vec4(vec3(grey * 0.6), c.a); }"
+		INACTIVE_MATERIAL = ShaderMaterial.new()
+		INACTIVE_MATERIAL.shader = shader
+	var art := chip.get_node("Icon") as TextureRect
+	art.material = null if active else INACTIVE_MATERIAL
+
+
+static func interrupt_counter(repeat_count: int, strength: int) -> String:
+	return "%d/%d:%d" % [repeat_count if strength > 0 else 0, CombatResolver.INTERRUPT_REPEAT_THRESHOLD, strength]
+
+
+static func interrupt_tooltip(strength: int) -> String:
+	return "Casting a skill %d times in a row disables that skill for %d casts" % [CombatResolver.INTERRUPT_REPEAT_THRESHOLD, strength]
+
+
+static func armor_tooltip(armor: int) -> String:
+	var reduction := (1.0 - DamageCalculator.physical_mitigation_multiplier(armor)) * 100.0
+	if armor < 0:
+		return "Increases physical damage by %.1f%%" % absf(reduction)
+	return "Reduces physical damage by %.1f%%" % reduction
+
+
+static func resistance_tooltip(resistance: float) -> String:
+	var reduction := (1.0 - DamageCalculator.magical_mitigation_multiplier(resistance)) * 100.0
+	return "Reduces elemental damage by %.1f%%" % reduction
+
+
+static func update_status_chip(chip: HBoxContainer, text: String, color: Color) -> void:
+	chip.get_node("Text").text = text
+	set_chip_activity(chip, color, text not in ["x0", "0/0", interrupt_counter(0, 0)])
 
 
 static func add_timed_defense_chips(model, add_chip: Callable) -> void:
@@ -86,22 +124,25 @@ static func add_timed_defense_chips(model, add_chip: Callable) -> void:
 		add_chip.call("x%d" % count, UIColors.TEXT_MAGIC if count > 0 else Color(0.55, 0.55, 0.55), GameIcons.icon_for(id), tooltip, progress)
 
 
-## Keep related physical and elemental counters in indivisible vertical columns.
 static func add_status_icon_label(parent: Container, icon: Texture2D, text: String, color: Color, countdown: float = -1.0) -> HBoxContainer:
-	var penetration := GameIcons.icon_for("status.penetration")
-	var potency := GameIcons.icon_for("status.potency")
-	var key := "PhysicalStatusColumn" if icon == SHRED_ICON or icon == penetration else "ElementalStatusColumn" if icon == DECAY_ICON or icon == potency else ""
-	if key == "":
-		var chip := add_icon_label(parent, icon, text, color, "StatusChip", countdown)
-		if icon == POISON_ICON: parent.move_child(chip, 0)
-		chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		return chip
-	var column := parent.get_node_or_null(NodePath(key)) as VBoxContainer
-	if column == null:
-		column = VBoxContainer.new()
-		column.name = key
-		column.add_theme_constant_override("separation", 2)
-		parent.add_child(column)
-	var row := add_icon_label(column, icon, text, color, "StatusChip", countdown)
-	if icon == SHRED_ICON or icon == DECAY_ICON: column.move_child(row, 0)
+	var chip := add_icon_label(parent, icon, text, color, "StatusChip", countdown)
+	update_status_chip(chip, text, color)
+	chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var rank := DEBUFF_ORDER.find(icon)
+	if rank >= 0:
+		for index in chip.get_index():
+			var art := parent.get_child(index).get_node_or_null("Icon") as TextureRect
+			if art != null and DEBUFF_ORDER.find(art.texture) > rank:
+				parent.move_child(chip, index)
+				break
+	return chip
+
+
+static func add_enemy_control_row(parent: Container) -> FlowContainer:
+	var row := FlowContainer.new()
+	row.name = "EnemyControlRow"
+	row.alignment = FlowContainer.ALIGNMENT_END
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", ROW_GAP)
+	parent.add_child(row)
 	return row

@@ -200,7 +200,7 @@ func gold() -> void:
 	state.equipped_legs = g
 	var r := CombatResolver.CombatResult.new()
 	r.is_win = true
-	for pair in [[99,0],[100,20],[499,80],[500,100],[900,100]]:
+	for pair in [[99,0],[100,100],[499,400],[500,500],[900,500]]:
 		r.overkill_damage = pair[0]
 		check(state.overkill_gold_for_result(r) == pair[1] and state.overkill_gold_for_result(r) == pair[1], "Greeves fresh capped component is idempotent", pair)
 	state.equipped_legs = null
@@ -218,16 +218,16 @@ func gold() -> void:
 	state.last_combat_result.is_win = true
 	state.last_combat_result.overkill_damage = 500.0
 	var preview: int = state.current_modified_reward_gold()
-	check(preview == 224, "Greeves reward-time numeric modifier multiplies base12 plus capped100", preview)
+	check(preview == 1024, "Greeves reward-time numeric modifier multiplies base12 plus capped500", preview)
 	check(SaveSystem.save_run(state), "preclaim RESULT save accepted", SaveSystem.last_error)
 	state.last_combat_result = null
 	check(SaveSystem.load_run(state), "preclaim RESULT resumes", SaveSystem.last_error)
-	check(state.current_modified_reward_gold() == preview and state.current_overkill_gold() == 100, "resumed reward recomputes from raw overkill once")
+	check(state.current_modified_reward_gold() == preview and state.current_overkill_gold() == 500, "resumed reward recomputes from raw overkill once")
 	check(state.last_combat_result == null, "reward-only resume does not manufacture zero-DPS combat replay")
 	var payload := SaveSystem._serialize(state)
 	payload.reward_result_basis.overkill_damage = -1.0
 	check(not SaveSystem._valid_run_shapes(payload), "negative saved reward basis rejected")
-	check(state.modified_gold_reward(140) == 280, "40 base plus100 Overkill with Greeves Increased Gold gives280")
+	check(state.modified_gold_reward(540) == 1080, "40 base plus500 Overkill with Greeves Increased Gold gives1080")
 	check(state.claim_current_reward(true), "deferred claim commits")
 	var committed: int = state.committed_reward_gold
 	state.equipped_legs = null

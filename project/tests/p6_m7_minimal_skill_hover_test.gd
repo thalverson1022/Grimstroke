@@ -84,9 +84,9 @@ func run() -> void:
 	context.stats.death_pact_rank=0
 	context.stats.gold_reward_multiplier=1.55
 	check(Hover.model(skills["skill.pick_pocket"],context).effect=="Steals 15 gold","Theft floors current build")
-	check(Hover.model(skills["skill.big_score"],context).effect=="Critical hits from this skill are increased by 6x","Source-backed Big Score factor")
+	check(Hover.model(skills["skill.big_score"],context).effect=="Critical hits from this skill are increased by 5x","Source-backed Big Score factor")
 	check(Hover.model(skills["skill.touch_of_darkness"],context).duration=="Duration: 12s" and not Hover.model(skills["skill.touch_of_darkness"],context).effect.contains("12s"),"Touch duration separate")
-	check(Hover.model(skills["skill.beguiling_presence"],context).effect=="Consume all stacks of Decay. Each stack consumed grants +1 Base Elemental Damage","Beguiling concise base bonus, crit omitted")
+	check(Hover.model(skills["skill.beguiling_presence"],context).effect=="Consume all stacks of Decay. Each consumed stack grants +2 Base Elemental Damage. You become immune to Cleanse for the full duration, even at zero stacks.","Beguiling concise base bonus, crit omitted")
 	check(Hover.model(skills["skill.touch_of_darkness"],context).effect=="Consume all stacks of Poison. Each stack consumed grants x10% Attack Speed and +2 Base Physical Damage","Touch concise bonuses")
 	check(not Hover.model(skills["skill.killers_mark"],context).effect.contains("Does not consume"),"Death Strike redundant line removed")
 	check(Hover.model(skills["skill.toxic_flurry"],context).effect=="On hit: Apply 1 stacks of Decay","Beguiling Strike baseline dynamic Decay")

@@ -118,6 +118,8 @@ var _playback_intro_duration_sec := 0.0
 var _road_backgrounds := {}
 var _road_round := 0
 var _stage_background: TextureRect
+var _previous_background: TextureRect
+var _background_fade: Tween
 var _damage_icon: TextureRect
 var _enemy_healing := 0.0
 var _damage_dealt := 0.0
@@ -147,9 +149,13 @@ var _interrupt_skill_lock_counts := {}
 
 var _name_label: Label
 var _damage_label: Label
+var _armor_icon: TextureRect
+var _resist_icon: TextureRect
 var _info_label: Label
 var _resist_label: Label
+var _enemy_indicators: VBoxContainer
 var _mechanic_row: FlowContainer
+var _control_row: FlowContainer
 var _status_row: HBoxContainer
 var _fight_timer_badge: PanelContainer
 var _clock_frost: Control
@@ -171,9 +177,11 @@ var _pending_action_row: Control = null
 var skill_build_panel = null
 var initial_target_name := PRACTICE_TARGET_VISUAL_NAME
 var dojo_presentation := false
+var fullscreen_practice := false
 var _dojo_tint: ColorRect
 var _dojo_health_bar: ProgressBar
 var _dojo_health_text: Label
+var _dojo_health_icon: TextureRect
 var gold_stolen_callback: Callable = Callable()
 var _pending_cleanse_status_flash := false
 var _cleanse_counter := 0
@@ -187,11 +195,11 @@ func _ready() -> void:
 	# before the texture would show through any transparency.
 	var style := CardStyle.make_stylebox()
 	style.bg_color = UIColors.PANEL_DEEP
-	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if dojo_presentation else style)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new() if dojo_presentation or fullscreen_practice else style)
 	custom_minimum_size = Vector2(0, PANEL_MIN_HEIGHT)
 	set_process(false)
 	var canvas: Control = self
-	if dojo_presentation:
+	if dojo_presentation or fullscreen_practice:
 		canvas = Control.new()
 		canvas.name = "DojoStageLayers"
 		canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -207,6 +215,12 @@ func _ready() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.add_child(background)
+	if fullscreen_practice:
+		_previous_background = background.duplicate() as TextureRect
+		_previous_background.name = "PreviousPracticeBackground"
+		_previous_background.hide()
+		canvas.add_child(_previous_background)
+		canvas.move_child(_previous_background, background.get_index())
 
 	var background_tint := ColorRect.new()
 	background_tint.name = "BackgroundTint"
@@ -225,7 +239,7 @@ func _ready() -> void:
 	_combat_stage.safe_bottom_px = 96.0
 	_combat_stage.debug_grid_visible = false
 	canvas.add_child(_combat_stage)
-	if dojo_presentation:
+	if dojo_presentation or fullscreen_practice:
 		_combat_stage.player_stage_grid.x = -0.58
 		_combat_stage.enemy_stage_grid.x = 0.58
 		_combat_stage.align_dummy_to_stage_floor = true
@@ -250,8 +264,8 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 6)
 	canvas.add_child(content)
 	_content = content
-	if dojo_presentation:
-		content.modulate.a = 0.0
+	if dojo_presentation: content.modulate.a = 0.0
+	if dojo_presentation or fullscreen_practice:
 		content.anchor_left = 0.06
 		content.anchor_right = 0.94
 		content.offset_top = 74.0
@@ -285,6 +299,7 @@ func _ready() -> void:
 	values_row.anchor_right = 1.0
 	values_row.anchor_top = 0.0
 	values_row.anchor_bottom = 0.0
+	values_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	values_row.offset_left = -360.0
 	values_row.offset_right = 0.0
 	values_row.offset_top = 42.0
@@ -306,13 +321,14 @@ func _ready() -> void:
 	values_row.add_child(_damage_label)
 
 	var armor_icon := TextureRect.new()
+	_armor_icon = armor_icon
 	armor_icon.name = "ArmorIcon"
 	armor_icon.texture = HUD_ARMOR_ICON
 	armor_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
 	armor_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	armor_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	armor_icon.mouse_filter = Control.MOUSE_FILTER_STOP
-	armor_icon.tooltip_text = "Armor: Reduces Physical Damage"
+	armor_icon.tooltip_text = COMBAT_STATUS_ICONS.armor_tooltip(0)
 	values_row.add_child(armor_icon)
 
 	_info_label = Label.new()
@@ -322,13 +338,14 @@ func _ready() -> void:
 	values_row.add_child(_info_label)
 
 	var poison_resist_icon := TextureRect.new()
+	_resist_icon = poison_resist_icon
 	poison_resist_icon.name = "PoisonResistIcon"
 	poison_resist_icon.texture = HUD_RESISTANCE_ICON
 	poison_resist_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
 	poison_resist_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	poison_resist_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	poison_resist_icon.mouse_filter = Control.MOUSE_FILTER_STOP
-	poison_resist_icon.tooltip_text = "Resistance: Reduces elemental damage"
+	poison_resist_icon.tooltip_text = COMBAT_STATUS_ICONS.resistance_tooltip(0.0)
 	values_row.add_child(poison_resist_icon)
 
 	_resist_label = Label.new()
@@ -337,34 +354,32 @@ func _ready() -> void:
 	_resist_label.add_theme_font_size_override("font_size", COMBAT_STATUS_FONT_SIZE)
 	values_row.add_child(_resist_label)
 
+	_enemy_indicators = VBoxContainer.new()
+	_enemy_indicators.name = "EnemyIndicators"
+	_enemy_indicators.anchor_left = 0.43
+	_enemy_indicators.anchor_right = 1.0
+	_enemy_indicators.offset_top = 84.0
+	_enemy_indicators.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_enemy_indicators.add_theme_constant_override("separation", COMBAT_STATUS_ICONS.ROW_GAP)
+	hud_lane.add_child(_enemy_indicators)
+
 	_mechanic_row = FlowContainer.new()
 	_mechanic_row.name = "MechanicIconRow"
 	_mechanic_row.alignment = FlowContainer.ALIGNMENT_END
-	_mechanic_row.anchor_left = 1.0
-	_mechanic_row.anchor_right = 1.0
-	_mechanic_row.anchor_top = 0.0
-	_mechanic_row.anchor_bottom = 0.0
-	_mechanic_row.offset_left = -520.0
-	_mechanic_row.offset_right = 0.0
-	_mechanic_row.offset_top = 84.0
-	_mechanic_row.offset_bottom = 110.0
 	_mechanic_row.add_theme_constant_override("h_separation", 8)
-	_mechanic_row.add_theme_constant_override("v_separation", 2)
-	hud_lane.add_child(_mechanic_row)
+	_mechanic_row.add_theme_constant_override("v_separation", COMBAT_STATUS_ICONS.ROW_GAP)
+	_enemy_indicators.add_child(_mechanic_row)
+	_control_row = COMBAT_STATUS_ICONS.add_enemy_control_row(_enemy_indicators)
 
 	_status_row = HBoxContainer.new()
 	_status_row.name = "StatusRow"
 	_status_row.alignment = BoxContainer.ALIGNMENT_END
-	_status_row.anchor_left = 0.0
-	_status_row.anchor_right = 1.0
-	_status_row.anchor_top = 0.0
-	_status_row.anchor_bottom = 0.0
-	_status_row.offset_left = 0.0
-	_status_row.offset_right = 0.0
-	_status_row.offset_top = 128.0
-	_status_row.offset_bottom = 190.0
 	_status_row.add_theme_constant_override("separation", 8)
-	hud_lane.add_child(_status_row)
+	_enemy_indicators.add_child(_status_row)
+	var fit_hud := func():
+		hud_lane.custom_minimum_size.y = maxf(HUD_TOP_LANE_HEIGHT, _enemy_indicators.position.y + _enemy_indicators.get_combined_minimum_size().y)
+	_enemy_indicators.minimum_size_changed.connect(fit_hud)
+	fit_hud.call_deferred()
 	_health_removed_label = Label.new()
 	_health_removed_label.name = "HealthRemovedLabel"
 	_health_removed_label.position = Vector2(4, 32)
@@ -398,6 +413,7 @@ func _ready() -> void:
 
 	_controls_row = PlaybackControls.new()
 	_controls_row.name = "PlaybackControls"
+	_controls_row.center_buttons = dojo_presentation or fullscreen_practice
 	_controls_row.anchor_left = 1.0
 	_controls_row.anchor_right = 1.0
 	_controls_row.anchor_top = 0.0
@@ -410,7 +426,7 @@ func _ready() -> void:
 	_controls_row.speed_selected.connect(_set_speed)
 	_controls_row.skip_pressed.connect(_on_playback_skip_pressed)
 	hud_lane.add_child(_controls_row)
-	if dojo_presentation:
+	if dojo_presentation or fullscreen_practice:
 		_apply_dojo_hud(hud_lane, values_row)
 	_speed_buttons = _controls_row._speed_buttons
 	_skip_button = _controls_row._skip_button
@@ -420,7 +436,7 @@ func _ready() -> void:
 	# matches combat_screen.gd's own tavern-background-only approach).
 	_popup_layer = Control.new()
 	_popup_layer.name = "PopupLayer"
-	if dojo_presentation:
+	if dojo_presentation or fullscreen_practice:
 		_popup_layer.set_meta("actor_near_combat_text", true)
 	else:
 		_popup_layer.set_meta("target_near_poison_ticks", true)
@@ -464,10 +480,7 @@ func _apply_dojo_hud(lane: Control, values: Control) -> void:
 	_controls_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	values.offset_top = 56.0
 	values.offset_bottom = 87.0
-	_mechanic_row.offset_top = 122.0
-	_mechanic_row.offset_bottom = 148.0
-	_status_row.offset_top = 153.0
-	_status_row.offset_bottom = 183.0
+	_enemy_indicators.offset_top = 122.0
 	_effect_icons.position = Vector2(294, 122)
 	_health_removed_label.position = Vector2(294, 167)
 
@@ -478,14 +491,14 @@ func _apply_dojo_hud(lane: Control, values: Control) -> void:
 	_dojo_health_bar.offset_bottom = 96 + ENEMY_HEALTH_BAR.HEALTH_BAR_HEIGHT
 	lane.add_child(_dojo_health_bar)
 
-	var health_icon := TextureRect.new()
-	health_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png")
-	health_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
-	health_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	health_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	health_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	values.add_child(health_icon)
-	values.move_child(health_icon, 2)
+	_dojo_health_icon = TextureRect.new()
+	_dojo_health_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png")
+	_dojo_health_icon.custom_minimum_size = COMBAT_STATUS_ICON_SIZE
+	_dojo_health_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_dojo_health_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_dojo_health_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	values.add_child(_dojo_health_icon)
+	values.move_child(_dojo_health_icon, 2)
 	_dojo_health_text = Label.new()
 	_dojo_health_text.add_theme_font_size_override("font_size", COMBAT_STATUS_FONT_SIZE)
 	values.add_child(_dojo_health_text)
@@ -494,6 +507,9 @@ func _apply_dojo_hud(lane: Control, values: Control) -> void:
 
 func _refresh_dojo_health(monster: Monster, loss: float = 0.0) -> void:
 	if _dojo_health_bar == null or monster == null: return
+	_dojo_health_bar.visible = not fullscreen_practice or TrainingRoomState.ROAD.is_playable(monster.id)
+	_dojo_health_text.visible = _dojo_health_bar.visible
+	_dojo_health_icon.visible = _dojo_health_bar.visible
 	_dojo_health_bar.max_value = monster.hp
 	var health := maxf(0.0, float(monster.hp) - loss)
 	_dojo_health_bar.value = health
@@ -536,8 +552,8 @@ func set_target_preview(monster: Monster, round_number: int = 0) -> void:
 		_health_removed = 0.0
 		_enemy_healing = 0.0
 		_configure_practice_scene(monster)
-		_name_label.text = monster.display_name
 		_update_damage_label()
+	if road_changed or fullscreen_practice: _name_label.text = monster.display_name
 	_refresh_dojo_health(monster)
 	_armor = monster.armor
 	_armor_reduced = 0
@@ -561,15 +577,14 @@ func _configure_practice_scene(monster: Monster) -> void:
 			var ceiling: float = (inverse * Vector2(0.0, hud_end)).y + 10.0
 			var floor_y: float = (inverse * Vector2(0.0, footer.get_global_rect().position.y)).y - 10.0
 			_combat_stage.road_actor_band = Vector2(ceiling, floor_y)
-	_damage_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png") if road else _damage_icon_texture()
+	_damage_icon.texture = preload("res://assets/combat_ui_icons/enemy_health.png") if road and not fullscreen_practice else _damage_icon_texture()
 	var visual_name := "" if road else PRACTICE_TARGET_VISUAL_NAME
 	if monster.id == "finale" and _road_round == 3:
 		visual_name = CombatStage.FIRE_DRAGON_VISUAL_NAME
 	_combat_stage.configure("Rogue", monster.display_name, visual_name, monster.combat_role)
 	_combat_stage.reset_state()
-	_stage_background.flip_h = monster.id == "mysterious_hermit"
 	if not road:
-		_stage_background.texture = BACKGROUND_TEXTURE
+		_show_practice_background(BACKGROUND_TEXTURE, false)
 		return
 	if not _road_backgrounds.has(monster.id):
 		var path := "res://assets/backgrounds/road/" + String(TrainingRoomState.ROAD.BACKGROUNDS[monster.id])
@@ -581,7 +596,34 @@ func _configure_practice_scene(monster: Monster) -> void:
 			var source := Image.load_from_file(path)
 			if source != null and not source.is_empty(): texture = ImageTexture.create_from_image(source)
 		_road_backgrounds[monster.id] = texture if texture != null else BACKGROUND_TEXTURE
-	_stage_background.texture = _road_backgrounds[monster.id]
+	_show_practice_background(_road_backgrounds[monster.id], monster.id == "mysterious_hermit")
+
+
+func _show_practice_background(texture: Texture2D, mirrored: bool) -> void:
+	if _stage_background.texture == texture and _stage_background.flip_h == mirrored: return
+	if _previous_background == null or CombatEffectIcons.reduced_motion:
+		_finish_background_fade()
+		_stage_background.texture = texture
+		_stage_background.flip_h = mirrored
+		return
+	if _background_fade != null: _background_fade.kill()
+	if not _previous_background.visible or _stage_background.modulate.a >= 0.5:
+		_previous_background.texture = _stage_background.texture
+		_previous_background.flip_h = _stage_background.flip_h
+	_previous_background.show()
+	_stage_background.texture = texture
+	_stage_background.flip_h = mirrored
+	_stage_background.modulate.a = 0.0
+	_background_fade = UI_MOTION.tween(self)
+	_background_fade.tween_property(_stage_background, "modulate:a", 1.0, UI_MOTION.BACKGROUND)
+	_background_fade.finished.connect(_finish_background_fade)
+
+
+func _finish_background_fade() -> void:
+	if _background_fade != null and _background_fade.is_running(): _background_fade.kill()
+	_background_fade = null
+	_stage_background.modulate.a = 1.0
+	if _previous_background != null: _previous_background.hide()
 
 
 func _build_fight_timer_badge() -> PanelContainer:
@@ -699,6 +741,8 @@ func play(result: CombatResolver.CombatResult, monster: Monster, equipped_gear: 
 		skill_build_panel.clear_combat_highlight()
 	if skill_build_panel != null and skill_build_panel.has_method("clear_interrupt_locks"):
 		skill_build_panel.clear_interrupt_locks()
+	if skill_build_panel != null and skill_build_panel.has_method("set_cooldown_skills_interrupted"):
+		skill_build_panel.set_cooldown_skills_interrupted(result.song_enabled)
 	if skill_build_panel != null and skill_build_panel.has_method("set_slow_effect_active"):
 		skill_build_panel.set_slow_effect_active(slow > 0.0)
 	if skill_build_panel != null and skill_build_panel.has_method("clear_stun_effect"):
@@ -832,7 +876,7 @@ func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
 		_shred_stacks = 0
 		_decay_stacks = 0
 		_resist = _monster.poison_resistance
-		_stacks = 0
+		_stacks = int(cast.status_snapshot.get("poison", 0))
 		_combat_stage.set_poison_stacks(_stacks, not _instant_playback and not _playback_skipping and not CombatEffectIcons.reduced_motion)
 		_combat_stage.play_cleanse_effect(not _instant_playback and not _playback_skipping and not CombatEffectIcons.reduced_motion)
 		_pending_cleanse_status_flash = true
@@ -841,7 +885,8 @@ func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
 	if cast.stun_duration_ms > 0 and skill_build_panel != null and skill_build_panel.has_method("play_stun_effect"):
 		skill_build_panel.play_stun_effect(cast.stun_duration_ms, not _instant_playback and not _playback_skipping and not CombatEffectIcons.reduced_motion, _playback.speed if _playback != null else _last_speed)
 	_update_interrupt_skill_lock(cast)
-	_interrupt_repeat_count = cast.interrupt_repeat_count_after if _monster != null and _monster.interrupt_skip_count > 0 else 0
+	if not cast.cooldown_blocked and not cast.resource_unavailable:
+		_interrupt_repeat_count = cast.interrupt_repeat_count_after
 	_update_status_readout()
 	if event.chain_count <= 1 or event.chain_index == 1:
 		_schedule_cast_popup(event, popup_delay)
@@ -853,6 +898,9 @@ func _on_playback_event(event: CombatPlayback.PlaybackEvent) -> void:
 func _on_playback_cast_start(cast: CombatResolver.CastEvent) -> void:
 	if _playback_skipping:
 		return
+	if _monster != null and _monster.interrupt_skip_count > 0 and cast.interrupt_repeat_count > 0:
+		_interrupt_repeat_count = cast.interrupt_repeat_count
+		_update_status_readout()
 	if _category_preview.handles(cast) and not cast.cooldown_blocked and not cast.resource_unavailable:
 		if not _instant_playback: _category_preview.windup(cast, _playback.speed if _playback != null else _last_speed)
 	elif _combat_stage != null and not cast.cooldown_blocked and not cast.resource_unavailable:
@@ -940,8 +988,13 @@ func _on_playback_finished() -> void:
 ## Shred, and Decay application counts stay in the debuff row. Mirrors
 ## combat_screen.gd's _update_playback_hud_readout()/_add_hud_status_chip().
 func _update_status_readout() -> void:
-	_info_label.text = "%d" % (_armor - _armor_reduced)
+	var armor := _armor - _armor_reduced
+	_info_label.text = "%d" % armor
 	_resist_label.text = "%.0f%%" % (_resist * 100.0)
+	_armor_icon.tooltip_text = COMBAT_STATUS_ICONS.armor_tooltip(armor)
+	_info_label.tooltip_text = _armor_icon.tooltip_text
+	_resist_icon.tooltip_text = COMBAT_STATUS_ICONS.resistance_tooltip(_resist)
+	_resist_label.tooltip_text = _resist_icon.tooltip_text
 	_refresh_mechanic_row()
 	for child in _status_row.get_children():
 		_status_row.remove_child(child)
@@ -959,9 +1012,10 @@ func _update_status_readout() -> void:
 func _refresh_mechanic_row() -> void:
 	if _mechanic_row == null:
 		return
-	for child in _mechanic_row.get_children():
-		_mechanic_row.remove_child(child)
-		child.queue_free()
+	for row in [_mechanic_row, _control_row]:
+		for child in row.get_children():
+			row.remove_child(child)
+			child.queue_free()
 	var monster := _monster if _monster != null else Monster.new()
 	_add_mechanic_chip("block", MECHANIC_BLOCK_ICON, "%.0f" % monster.block, UIColors.TEXT_WARNING, _enemy_mechanic_tooltip("block", monster))
 	_add_mechanic_chip("dodge_chance", MECHANIC_DODGE_ICON, "%.0f%%" % (monster.dodge_chance * 100.0), UIColors.TEXT_WARNING, _enemy_mechanic_tooltip("dodge_chance", monster))
@@ -969,29 +1023,31 @@ func _refresh_mechanic_row() -> void:
 	_add_mechanic_chip("absorb", MECHANIC_ABSORB_ICON, "%.0f" % monster.absorb, UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("absorb", monster))
 	_add_mechanic_chip("suppress", MECHANIC_SUPPRESS_ICON, "%.0f%%" % (monster.suppress * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("suppress", monster))
 	_add_mechanic_chip("slow", MECHANIC_SLOW_ICON, "%.0f%%" % (monster.slow * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("slow", monster))
-	if not dojo_presentation or monster.cleanse_threshold > 0:
-		var cleanse := "%d/%d" % [_cleanse_counter, monster.cleanse_threshold] if dojo_presentation else str(monster.cleanse_threshold)
-		_add_mechanic_chip("cleanse_threshold", MECHANIC_CLEANSE_ICON, cleanse, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
+	var cleanse := "%d/%d" % [_cleanse_counter, monster.cleanse_threshold]
+	_add_mechanic_chip("cleanse_threshold", MECHANIC_CLEANSE_ICON, cleanse, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
 	_add_mechanic_chip("stun_duration_ms", MECHANIC_STUN_ICON, _format_stun_duration(monster.stun_duration_ms), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("stun_duration_ms", monster))
 
 
 func _add_mechanic_chip(effect_id: String, icon: Texture2D, text: String, color: Color, tooltip: String) -> void:
-	var chip: HBoxContainer = COMBAT_STATUS_ICONS.add_icon_label(_mechanic_row, icon, text, color, "MechanicChip")
+	var row := _control_row if effect_id in COMBAT_STATUS_ICONS.CONTROL_MECHANICS else _mechanic_row
+	var chip: HBoxContainer = COMBAT_STATUS_ICONS.add_icon_label(row, icon, text, color, "MechanicChip")
 	chip.set_meta("effect_id", effect_id)
 	chip.tooltip_text = tooltip
+	var active := not is_zero_approx(float(_monster.get(effect_id))) if _monster != null else false
+	COMBAT_STATUS_ICONS.set_chip_activity(chip, color, active)
 
 
 func _interrupt_status_text() -> String:
-	if _monster == null or _monster.interrupt_skip_count <= 0:
-		return "0/0"
-	return "%d/%d" % [_interrupt_repeat_count, CombatResolver.INTERRUPT_REPEAT_THRESHOLD]
+	var strength := _monster.interrupt_skip_count if _monster != null else 0
+	return COMBAT_STATUS_ICONS.interrupt_counter(_interrupt_repeat_count, strength)
 
 
 func _add_status_chip(text: String, color: Color, icon: Texture2D = null, tooltip: String = "", countdown: float = -1.0) -> void:
 	if tooltip == "":
 		tooltip = _status_chip_tooltip(icon)
 	if icon != null:
-		var icon_chip: HBoxContainer = COMBAT_STATUS_ICONS.add_status_icon_label(_status_row, icon, text, color, countdown)
+		var row: Container = _control_row if icon == MECHANIC_INTERRUPT_ICON else _status_row
+		var icon_chip: HBoxContainer = COMBAT_STATUS_ICONS.add_status_icon_label(row, icon, text, color, countdown)
 		if tooltip != "":
 			icon_chip.tooltip_text = tooltip
 		return
@@ -1021,7 +1077,7 @@ func _status_chip_tooltip(icon: Texture2D) -> String:
 
 func _interrupt_status_tooltip(monster: Monster) -> String:
 	var prevented := monster.interrupt_skip_count if monster != null else 0
-	return "Interrupt: Casting %d times prevents next %d casts" % [CombatResolver.INTERRUPT_REPEAT_THRESHOLD, prevented]
+	return COMBAT_STATUS_ICONS.interrupt_tooltip(prevented)
 
 
 func _poison_stack_cap() -> int:
@@ -1121,7 +1177,7 @@ func _schedule_cast_popup(event: CombatPlayback.PlaybackEvent, delay_sec: float)
 func _update_damage_label() -> void:
 	_damage_label.text = "%.1f" % _damage_dealt
 	_damage_label.tooltip_text = "Damage dealt (excludes direct health removal)"
-	if not dojo_presentation and _monster != null and TrainingRoomState.ROAD.is_playable(_monster.id):
+	if not dojo_presentation and not fullscreen_practice and _monster != null and TrainingRoomState.ROAD.is_playable(_monster.id):
 		var hp := clampf(float(_monster.hp) - _damage_dealt - _health_removed + _enemy_healing, 0.0, float(_monster.hp))
 		_damage_label.text = "%d / %d HP" % [ceili(hp), _monster.hp]
 		_damage_label.tooltip_text = "Remaining health after damage and regeneration."
@@ -1456,6 +1512,7 @@ func _on_motion_changed(enabled: bool) -> void:
 	if _category_preview != null: _category_preview.clear()
 	if not enabled:
 		return
+	if _background_fade != null: _finish_background_fade()
 	_playback_intro_remaining_sec = 0
 	_combat_stage.clear_transient_effects()
 	_popup_generation += 1

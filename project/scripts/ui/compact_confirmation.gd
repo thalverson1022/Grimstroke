@@ -2,6 +2,10 @@ extends ConfirmationDialog
 ## Shared native confirmation presentation. Pointer users start without an
 ## unsolicited focus outline; Tab/arrow navigation retains normal focus cues.
 func _ready() -> void:
+	var accept := get_ok_button()
+	var cancel := get_cancel_button()
+	if accept.get_index() > cancel.get_index():
+		accept.get_parent().move_child(accept, cancel.get_index())
 	get_label().custom_minimum_size.x = 360
 	get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about_to_popup.connect(func(): _release_initial_focus.call_deferred())

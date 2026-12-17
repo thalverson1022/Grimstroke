@@ -8,25 +8,18 @@ const ApplyDefenseEffect = preload("res://scripts/resources/apply_defense_debuff
 const ExsanguinateEffect = preload("res://scripts/resources/exsanguinate_effect.gd")
 const TimerMath = preload("res://scripts/systems/combat_timer_math.gd")
 var _deadlines: Dictionary = {}
-var _locked_skills: Dictionary = {}
 
 func available_at(skill_id: String) -> int:
 	return int(_deadlines.get(skill_id, 0))
 
 ## Called at completion of an eligible macro cast, never for its proc children.
-func start(skill: Skill, time_ms: int, cooldown_factor: float = 1.0, lock_for_round: bool = false) -> String:
+func start(skill: Skill, time_ms: int, cooldown_factor: float = 1.0) -> String:
 	if skill.cooldown_ms > 0:
 		var timer := TimerMath.cooldown(skill.cooldown_ms, cooldown_factor)
 		if timer.error != "":
 			return timer.error
-		var error := start_duration(skill.id, time_ms, timer.duration_ms)
-		if error == "" and lock_for_round:
-			_locked_skills[skill.id] = true
-		return error
+		return start_duration(skill.id, time_ms, timer.duration_ms)
 	return ""
-
-func is_locked(skill_id: String) -> bool:
-	return _locked_skills.has(skill_id)
 
 func start_duration(skill_id: String, time_ms: int, duration_ms: int) -> String:
 	var end := TimerMath.deadline(time_ms, duration_ms)
@@ -37,7 +30,6 @@ func start_duration(skill_id: String, time_ms: int, duration_ms: int) -> String:
 
 func reset() -> void:
 	_deadlines.clear()
-	_locked_skills.clear()
 
 static func validation_error(rotation: Array[Skill], duration_ms: int) -> String:
 	if duration_ms <= 0:
@@ -100,8 +92,6 @@ func reduce_running_cooldowns(time_ms: int, amount_ms: int) -> Dictionary:
 	if amount_ms <= 0:
 		return changes
 	for id in _deadlines:
-		if is_locked(id):
-			continue
 		var before: int = _deadlines[id]
 		if before > time_ms:
 			_deadlines[id] = maxi(time_ms, before - amount_ms)

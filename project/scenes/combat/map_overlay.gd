@@ -1,6 +1,10 @@
 extends Control
 
+const CONTRACT_REWARD_CARD := preload("res://scripts/ui/contract_offer_card.gd")
+
 const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
+const SCENIC_ROUTE_VIEW = preload("res://scripts/ui/contract_route_view.gd")
+const ROUTE_PROGRESS = preload("res://scripts/ui/active_contract_route_progress.gd")
 ## The Map overlay: the Tavern encounter ladder, the Contract Offer node, and
 ## the Gilded Serpent route schematic all share this one window, switching
 ## which of the three it renders off BuildState. Extracted from
@@ -262,16 +266,6 @@ const CONTRACT_ICON := preload("res://assets/ui/icons/contract.png")
 const FIGHT_ICON := preload("res://assets/ui/icons/fight.png")
 const GOLD_ICON := preload("res://assets/ui/icons/gold.png")
 const MAP_FRAME_OUTLINE_SHADER := preload("res://assets/ui/map/map_frame_outline.gdshader")
-const GEAR_DROP_ICON_PATHS := {
-	GearItem.Tier.CRUDE: "res://assets/ui/icons/gear_drop_helm_basic.png",
-	GearItem.Tier.BASIC: "res://assets/ui/icons/gear_drop_helm_basic.png",
-	GearItem.Tier.MASTER: "res://assets/ui/icons/gear_drop_helm_master.png",
-	GearItem.Tier.EPIC: "res://assets/ui/icons/gear_drop_helm_master.png",
-	GearItem.Tier.CURSED: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.CHAOS: "res://assets/ui/icons/gear_drop_helm_cursed.png",
-	GearItem.Tier.UNIQUE: "res://assets/ui/icons/gear_drop_helm_legendary.png",
-	GearItem.Tier.LEGENDARY: "res://assets/ui/icons/gear_drop_helm_legendary.png",
-}
 const GENERATED_BIOME_FRAME_TEXTURE_PATHS := {
 	"Graveyard": "res://assets/ui/map/biome_frames/grave_box.png",
 	"Swamp": "res://assets/ui/map/biome_frames/swap_box.png",
@@ -301,10 +295,17 @@ var _map_abandon_button: Button
 var _map_contract_back_button: Button
 var _map_preview_back_button: Button
 var _map_proceed_button: Button
+var _legacy_panel: PanelContainer
+var _legacy_backdrop: Control
+var _legacy_actions: HBoxContainer
+var _scenic_route: SCENIC_ROUTE_VIEW
+var _scenic_footer: VBoxContainer
+var _scenic_actions: HBoxContainer
+var _scenic_feedback: Label
+var _scenic_contract: ContractDef
 var preview_contract: ContractDef
 var _map_manual_open: bool = false
 var _pending_contract_route_node: ContractRouteNode = null
-var _gear_drop_icon_cache: Dictionary = {}
 var _biome_frame_texture_cache: Dictionary = {}
 var _map_actor_texture_cache: Dictionary = {}
 ## Which Tavern node the player has clicked to preview but not yet committed
@@ -319,6 +320,8 @@ func _ready() -> void:
 
 	var panel := CardStyle.build_modal_panel(self, false)
 	var backdrop := get_child(0) as Control
+	_legacy_panel = panel
+	_legacy_backdrop = backdrop
 	if backdrop != null:
 		backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		backdrop.offset_top = TOP_CHROME_CLICKTHROUGH_CLEARANCE
@@ -384,6 +387,7 @@ func _ready() -> void:
 	center_row.add_child(_map_nodes_box)
 
 	var button_row := HBoxContainer.new()
+	_legacy_actions = button_row
 	button_row.alignment = BoxContainer.ALIGNMENT_END
 	button_row.add_theme_constant_override("separation", 8)
 	content.add_child(button_row)
@@ -413,13 +417,6 @@ func _ready() -> void:
 	)
 	button_row.add_child(_map_contract_back_button)
 
-	_map_abandon_button = Button.new()
-	_map_abandon_button.name = "AbandonContractButton"
-	_map_abandon_button.text = "Abandon"
-	_map_abandon_button.pressed.connect(func():
-		if not _map_abandon_button.disabled and _map_abandon_button.visible: contract_abandon_requested.emit())
-	button_row.add_child(_map_abandon_button)
-
 	_map_proceed_button = Button.new()
 	_map_proceed_button.text = FLOW_TEXT.ACTION_PROCEED
 	CardStyle.configure_icon_button(_map_proceed_button, FIGHT_ICON)
@@ -428,6 +425,15 @@ func _ready() -> void:
 	_map_proceed_button.pressed.connect(_on_map_proceed_pressed)
 	button_row.add_child(_map_proceed_button)
 
+	_map_abandon_button = Button.new()
+	_map_abandon_button.name = "AbandonContractButton"
+	_map_abandon_button.text = "Abandon"
+	_map_abandon_button.pressed.connect(func():
+		if not UI_MOTION.active(self) and not _map_abandon_button.disabled and _map_abandon_button.visible:
+			contract_abandon_requested.emit())
+	button_row.add_child(_map_abandon_button)
+	button_row.move_child(_map_preview_back_button, -1)
+
 	refresh()
 
 
@@ -435,6 +441,8 @@ func refresh() -> void:
 	if _map_nodes_box == null:
 		return
 	_sync_pending_contract_route_node()
+	var scenic := _uses_scenic_route()
+	_set_scenic_visible(scenic)
 	_map_abandon_button.visible = preview_contract == null and not BuildState.is_test_mode and BuildState.phase7.expedition.get("kind", "") == "contract"
 	var exit_reason: String = BuildState.contract_abandonment_reason()
 	_map_abandon_button.disabled = exit_reason != ""
@@ -446,7 +454,9 @@ func refresh() -> void:
 	for child in _map_nodes_box.get_children():
 		child.queue_free()
 	_map_node_buttons = []
-	if preview_contract != null:
+	if scenic:
+		_refresh_scenic_route(exit_reason)
+	elif preview_contract != null:
 		_refresh_contract_route_map()
 	elif BuildState.run_phase == BuildState.RunPhase.CONTRACT_OFFER:
 		_refresh_contract_offer_map()
@@ -464,6 +474,94 @@ func refresh() -> void:
 		for action in [_map_contract_back_button, _map_abandon_button, _map_proceed_button]:
 			if action.tooltip_text != "": action.accessibility_description = action.tooltip_text
 			action.tooltip_text = ""
+
+
+func _uses_scenic_route() -> bool:
+	return preview_contract == null and not BuildState.is_test_mode \
+		and BuildState.phase7.expedition.get("kind", "") == "contract" \
+		and BuildState.active_contract != null and BuildState.active_contract.has_generated_route_state() \
+		and BuildState.active_contract.offer_node != null
+
+
+func _set_scenic_visible(enabled: bool) -> void:
+	if enabled and _scenic_route == null:
+		_build_scenic_route()
+	if _scenic_route == null:
+		return
+	_legacy_panel.visible = not enabled
+	_legacy_backdrop.visible = not enabled
+	_scenic_route.visible = enabled
+	_scenic_footer.visible = enabled
+	var actions := _scenic_actions if enabled else _legacy_actions
+	if _map_abandon_button.get_parent() != actions:
+		_map_proceed_button.reparent(actions, false)
+		_map_abandon_button.reparent(actions, false)
+		if not enabled: actions.move_child(_map_preview_back_button, -1)
+
+
+func _build_scenic_route() -> void:
+	_scenic_route = SCENIC_ROUTE_VIEW.new()
+	_scenic_route.name = "ActiveContractRouteView"
+	_scenic_route.biome_background_opacity = 0.98
+	add_child(_scenic_route)
+	_scenic_route.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scenic_route.node_selected.connect(_on_contract_route_node_previewed)
+
+	_scenic_footer = VBoxContainer.new()
+	_scenic_footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scenic_footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(_scenic_footer)
+	_scenic_footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_scenic_footer.offset_top = -93
+	_scenic_footer.offset_bottom = -18
+	_scenic_actions = HBoxContainer.new()
+	_scenic_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scenic_actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_scenic_actions.add_theme_constant_override("separation", 14)
+	_scenic_footer.add_child(_scenic_actions)
+	_scenic_feedback = Label.new()
+	_scenic_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scenic_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scenic_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_scenic_feedback.add_theme_font_size_override("font_size", 20)
+	_scenic_feedback.add_theme_color_override("font_color", UIColors.TEXT_GOLD)
+	_scenic_feedback.add_theme_color_override("font_outline_color", Color.BLACK)
+	_scenic_feedback.add_theme_constant_override("outline_size", 4)
+	_scenic_footer.add_child(_scenic_feedback)
+
+
+func _refresh_scenic_route(exit_reason: String) -> void:
+	var contract: ContractDef = BuildState.active_contract
+	if _scenic_contract != contract:
+		_scenic_route.show_contract(contract)
+		_scenic_contract = contract
+	var current: ContractRouteNode = BuildState.current_route_node
+	var progress := ROUTE_PROGRESS.describe(contract.offer_node, current, BuildState.phase7.expedition,
+		BuildState.claimed_route_reward_ids, BuildState.is_contract_fight_active())
+	var eligible := PackedStringArray()
+	if current != null:
+		for node in current.next_nodes:
+			if _route_node_is_selectable(node):
+				eligible.append(node.id)
+	var selected := _pending_contract_route_node.id if _pending_contract_route_node != null else ""
+	_scenic_route.set_route_state(eligible, selected, progress.cleared, progress.travelled, progress.current)
+	_map_proceed_button.visible = _map_manual_open or (current != null and not current.next_nodes.is_empty())
+	_map_proceed_button.disabled = selected.is_empty() or _map_manual_open
+	_map_proceed_button.text = "Fight"
+	_map_proceed_button.tooltip_text = ""
+	_set_scenic_feedback("" if _map_manual_open else exit_reason)
+
+
+func _set_scenic_feedback(message: String) -> void:
+	_scenic_feedback.text = message
+	_scenic_feedback.visible = not message.is_empty()
+
+
+func report_route_error(message: String) -> void:
+	if _uses_scenic_route() and is_instance_valid(_scenic_route):
+		_set_scenic_feedback(message)
+	else:
+		_map_story_label.text = message
 
 
 func _refresh_tavern_map() -> void:
@@ -2146,15 +2244,7 @@ func _map_reward_piece_count(reward: EncounterReward, gear_tier: int) -> int:
 
 
 func _gear_drop_icon_for_tier(tier: int) -> Texture2D:
-	var normalized_tier := tier if GEAR_DROP_ICON_PATHS.has(tier) else GearItem.Tier.BASIC
-	if _gear_drop_icon_cache.has(normalized_tier):
-		return _gear_drop_icon_cache[normalized_tier]
-	var texture := load(GEAR_DROP_ICON_PATHS[normalized_tier]) as Texture2D
-	if texture == null:
-		return null
-	texture.resource_name = GEAR_DROP_ICON_PATHS[normalized_tier]
-	_gear_drop_icon_cache[normalized_tier] = texture
-	return texture
+	return CONTRACT_REWARD_CARD._gear_drop_icon_for_tier(tier)
 
 
 func _tier_color_for_map_reward(tier: int) -> Color:
@@ -2184,7 +2274,7 @@ func _add_map_actor_marker(button: Button, monster: Monster, enabled: bool, visu
 
 ## Every marker for a given visual_key resolves to the same path/region, so
 ## the constructed texture is cached instead of reloading + re-wrapping a new
-## AtlasTexture per marker on every map refresh (mirrors _gear_drop_icon_cache
+## AtlasTexture per marker on every map refresh (mirrors the shared reward icon cache
 ## above).
 func _map_actor_texture(monster: Monster, visual_name: String = "") -> Texture2D:
 	var visual_key := _map_actor_visual_key(monster, visual_name)
@@ -2642,11 +2732,13 @@ func _route_node_tooltip(node: ContractRouteNode) -> String:
 func show_map(manual_open: bool = false) -> void:
 	_map_manual_open = manual_open
 	refresh()
+	if _uses_scenic_route(): _scenic_route.set_interactive(true)
 	UI_MOTION.show(self)
 
 
 ## Hides the map and clears its uncommitted selection.
 func close(done: Callable = Callable()) -> void:
+	if is_instance_valid(_scenic_route): _scenic_route.set_interactive(false)
 	UI_MOTION.hide(self, done)
 	_map_manual_open = false
 	_pending_contract_route_node = null
@@ -2681,7 +2773,7 @@ func _on_tavern_node_previewed(index: int) -> void:
 
 
 func _on_contract_route_node_previewed(node: ContractRouteNode) -> void:
-	if not _route_node_is_selectable(node):
+	if UI_MOTION.active(self) or not _route_node_is_selectable(node):
 		return
 	_pending_contract_route_node = null if _pending_contract_route_node == node else node
 	refresh()
@@ -2689,6 +2781,7 @@ func _on_contract_route_node_previewed(node: ContractRouteNode) -> void:
 
 
 func _on_map_proceed_pressed() -> void:
+	if UI_MOTION.active(self): return
 	if preview_contract != null:
 		if _pending_contract_route_node != null and _route_node_is_selectable(_pending_contract_route_node): offer_accept_requested.emit()
 		return
@@ -2698,7 +2791,7 @@ func _on_map_proceed_pressed() -> void:
 		return
 	if _pending_contract_route_node != null and _route_node_is_selectable(_pending_contract_route_node):
 		var selected := _pending_contract_route_node
-		_pending_contract_route_node = null
+		if not _uses_scenic_route(): _pending_contract_route_node = null
 		route_node_pressed.emit(selected)
 		return
 	CardStyle.pulse_blocked_control(_map_proceed_button)

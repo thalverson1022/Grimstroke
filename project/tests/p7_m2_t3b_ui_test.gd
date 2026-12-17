@@ -602,8 +602,8 @@ func check_practice(game, state) -> void:
 	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
 		await size_to(dimensions)
 		await check_chrome(game, "practice")
-		fits(practice.find_child("BackButton", true, false), "Practice Back beside persistent bar")
-	await press(game, "SaveQuitButton")
-	check(game._current_screen.get_script().resource_path == "res://scenes/title/title.gd", "Practice global Save and Quit returns to title")
-	check(state.gold == adventure_gold and state.equipped_weapon == adventure_weapon, "Practice global Save and Quit preserves Adventure state")
+		check(practice.find_child("BackButton", true, false) == null, "Practice uses only the persistent bar")
+	await press(game, "AbandonRunButton")
+	check(game._current_screen.get_script().resource_path == "res://scenes/title/title.gd", "Practice Abandon Run returns to title")
+	check(state.gold == adventure_gold and state.equipped_weapon == adventure_weapon, "Practice Abandon Run preserves Adventure state")
 

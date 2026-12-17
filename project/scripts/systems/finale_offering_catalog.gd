@@ -8,6 +8,7 @@ const BERRIES := "mysterious_berries"
 const MIRROR := MOUNTAIN.MIRROR
 const POEM := "cryptic_poem"
 const SONG := "haunting_song"
+const SONG_RULE := "Skills with a base cooldown are disabled from the start of the round. Affected skills show the Interrupt icon."
 const CARD_ART_PATH := "res://assets/combat_ui_icons/offerings/offering_card_art.png"
 const CARD_ART_COLUMNS := 3
 const CARD_ART_ORDER := [MOUNTAIN.VIAL, "glowing_mushroom", KISS, POOL, BERRIES, MIRROR, POEM, MOUNTAIN.CROWN, SONG]
@@ -27,15 +28,15 @@ const NAMES := {
 }
 
 const RULES := {
-	MOUNTAIN.VIAL: "Each damaging retrigger of an originally physical skill adds 0.1 percentage points of physical damage reduction. Each damaging Poison tick adds 0.1 percentage points of elemental damage reduction. Both counters carry forward. Reduction applies to later damage after mitigation, based on original damage type. At 100%, that damage type deals zero and stops adding stacks.",
+	MOUNTAIN.VIAL: "Each damaging retrigger of an originally physical skill adds 0.5 percentage points of physical damage reduction. Each damaging Poison tick adds 0.5 percentage points of elemental damage reduction. Both counters carry forward. Reduction applies to later damage after mitigation, based on original damage type. At 100%, that damage type deals zero and stops adding stacks.",
 	"glowing_mushroom": "Each form starts at 2.5× its normal maximum HP and 75% of its normal armor and resistance. Apply these multipliers once per form before defense debuffs. Block and absorb keep their normal starting values.",
-	KISS: "After 0.5 seconds without taking positive damage, the enemy regenerates 3% of its modified maximum HP per second. Any positive damage restarts the delay. Healing stops at full HP or defeat.",
+	KISS: "After 0.5 seconds without taking positive damage, the enemy regenerates 5% of its modified maximum HP per second. Any positive damage restarts the delay. Healing stops at full HP or defeat.",
 	POOL: "Disable all weapon affixes, including Basic, Rare, Unique, negative stats and attached forge bonuses. Native weapon damage and the Legendary effect stay active. The same rule applies to replacement weapons.",
 	BERRIES: "Set final increased attack speed to exactly 0%, including bonuses, penalties and the speed input for Poison cadence. Slow, independent tick-rate changes, Fancy Footwork, Bejeweled, cooldown reduction and retriggers still work.",
 	MIRROR: "Suppress one owned Legendary item's entire Legendary effect, including granted skills, skill changes, triggers and drawbacks. Keep the item, its stats and native damage. Replacement gear, Cathedral bonuses and other independent sources still work. Choose from equipped and backpack items.",
 	POEM: "After ordinary bonuses, halve player-generated status and buff stack applications and finite stack caps, rounding up. Uncapped effects stay uncapped. Consumption costs, one-use charges and finale counters stay unchanged.",
-	MOUNTAIN.CROWN: "After each damaging critical event, including retriggers and Poison ticks, the enemy gains +1 block and +1 absorb. Gains carry forward and continue accumulating under suppression. Add gains to base defenses before percentage reductions, suppression and flat reductions.",
-	SONG: "A skill with a native cooldown locks for the round when it starts a cooldown. Skills with zero native cooldown and free retriggers still work. Cooldown recovery and sequence changes cannot clear the lock. Each skill's use resets next round.",
+	MOUNTAIN.CROWN: "After each damaging critical event, including retriggers and Poison ticks, the enemy gains +10 Block and +10 Absorb. Gains carry forward and continue accumulating under suppression. Add gains to base defenses before percentage reductions, suppression and flat reductions.",
+	SONG: SONG_RULE,
 }
 
 const CHOICE_LABELS := {
@@ -51,16 +52,23 @@ const CHOICE_LABELS := {
 }
 
 const HOVER_EFFECTS := {
-	"glowing_mushroom": "Consuming the mushroom decreases the enemy’s armor and resistance by 25% and raises its maximum health to 250% of normal.",
-	KISS: "Receiving the kiss grants the enemy regeneration. After 0.5 sec without taking damage, the enemy heals for 3% of its maximum health per second.",
-	MIRROR: "Gazing into the frosted mirror causes a Legendary item of your choice to lose its Legendary effect.",
-	BERRIES: "Consuming the berries fixes your attack speed bonus at 0%.",
-	POEM: "Reading the poem halves the stacks you gain or apply.",
-	SONG: "Singing the song locks skills with cooldowns after use for the rest of the round.",
-	MOUNTAIN.CROWN: "After each damaging critical hit, the enemy gains +1 Block and +1 Absorb.",
-	MOUNTAIN.VIAL: "Each damaging physical retrigger or Poison tick grants 0.1% damage reduction against its own damage type.",
-	POOL: "Submerging your weapon disables its stat bonuses. Its native damage and Legendary effect stay active.",
+	"glowing_mushroom": "The enemy starts with 250% of its normal maximum health. Armor and resistance are reduced by 25%.",
+	KISS: "Receiving the kiss grants the enemy regeneration. After not taking damage for 0.5 sec, the enemy begins to heal for 5% of its maximum health",
+	MIRROR: "Gazing in the frosted mirror causes a legendary item of your choice to lose it legendary affix",
+	BERRIES: "Consuming the berries causes your attack speed bonus to be fixed at 0%",
+	POEM: "Reading the poem causes all stacks you apply or gain to be cut in half",
+	SONG: "Singing the song causes all skills with cooldowns to be locked out",
+	MOUNTAIN.CROWN: "After each critical hit, the enemy gains +10 Block and +10 Absorb",
+	MOUNTAIN.VIAL: "Drinking the vile causes all retriggered physical damage and each tick of elemental damage to grant the enemy 0.5% damage reduction",
+	POOL: "Submerging your weapon causes it loose all its stat bonuses",
 }
+
+
+static func hover_title(offering_id: String) -> String:
+	match offering_id:
+		MIRROR, MOUNTAIN.CROWN: return NAMES[offering_id]
+		MOUNTAIN.VIAL: return "Drink the Frozen Vile"
+	return CHOICE_LABELS[offering_id]
 
 
 static func offering_name(offering_id: String) -> String:

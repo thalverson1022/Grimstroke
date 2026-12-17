@@ -165,7 +165,7 @@ func run() -> void:
 	panel._pending_destroy_inventory_item = coin
 	panel._on_destroy_confirmed()
 	await settle()
-	assert(state.mysterious_coin_unlocked and not state.inventory.has(coin),"Coin destroyed and mystery unlock retained")
+	assert(not state.inventory.has(coin) and not state._legendary_claim_eligible(load(LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH)), "Coin destruction never unlocks the Legendary")
 	assert(panel.find_child("LegendaryDiscoveryNotice",true,false) == null,"Coin destruction has no status")
 	await capture("coin_destroyed")
 	var reward := item(GearItem.SlotType.LEGS)

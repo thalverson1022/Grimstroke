@@ -47,7 +47,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	assert(FileAccess.get_file_as_string(PracticeSaveSystem.core_save_path) == invalid)
-	assert(room._persistence_notice.text != "")
+	assert(room._target_tab.tooltip_text != "")
 	room.queue_free()
 	await process_frame
 	state.reset()

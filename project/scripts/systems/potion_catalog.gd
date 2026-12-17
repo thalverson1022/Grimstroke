@@ -1,6 +1,6 @@
 extends RefCounted
 ## Approved types, provisional M4 trading prices, and exact stock/ownership records.
-const BASE_PRICES := {"Basic": 20, "Master": 40, "Epic": 80, "Legendary": 160}
+const BASE_PRICES := {"Basic": 20, "Master": 40, "Epic": 90, "Legendary": 190}
 const ENTRIES := {
 	"death_potion": {"name": "Death Potion", "rarities": ["Basic", "Master", "Epic", "Legendary"]},
 	"poison_potion": {"name": "Poison Potion", "rarities": ["Basic"]},
@@ -52,7 +52,8 @@ static func rarity_for_roll(roll: int) -> String:
 
 ## Scale the cumulative upgrade chances, keeping the no-Magic-Find weights.
 static func _rarity_for_ticket(ticket: int, magic_find: float) -> String:
-	var multiplier := 1.0 + magic_find
+	var bonus := maxf(0.0, magic_find)
+	var multiplier := 1.0 + bonus / (1.0 + 0.5 * bonus)
 	if ticket <= 500.0 * multiplier: return "Legendary"
 	if ticket <= 2000.0 * multiplier: return "Epic"
 	if ticket <= 5000.0 * multiplier: return "Master"

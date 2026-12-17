@@ -119,7 +119,7 @@ static func rank_rows(talent: Talent, rank: int) -> Array:
 		for modifier in data.stat_modifiers:
 			if Catalog.canonical_id_for_modifier(modifier)==Catalog.SHRED_VALUE: armor_decrease+=modifier.value
 		rows.append(row("dusk",signed(armor_decrease)+" armor decrease per stack of Shred and when you apply Decay you also apply 1 stack of Shred","",SPECIAL))
-	if data.umbral_presence_enabled: rows.append(row("umbral","Maximum Poison stacks increased from 20 to 80","",SPECIAL))
+	if data.umbral_presence_enabled: rows.append(row("umbral","Poison cannot be cleansed. Maximum Poison stacks increased from 20 to 80.","",SPECIAL))
 	for augment in data.skill_augments:
 		if augment.poison_stacks_applied>0:
 			rows.append(row("coated","Stab and Heavy Slash now apply "+number(augment.poison_stacks_applied)+" stacks of Poison","",SPECIAL))
@@ -133,14 +133,14 @@ static func rank_rows(talent: Talent, rank: int) -> Array:
 	if data.side_step_enabled: rows.append(row("side_step","Parry Strike has 100% crit chance","",SPECIAL))
 	if data.shred_cleanse_immune: rows.append(row("immune","Your Shred cannot be cleansed","",SPECIAL))
 	if data.bribery_base_stacks>0:
-		rows.append(row("bribery_rule","Stealing gold applies Shred"))
-		rows.append(row("bribery","Shred stacks applied per successful theft",number(data.bribery_base_stacks),SPECIAL))
+		rows.append(row("bribery_rule","Stealing gold applies Penetration and Potency"))
+		rows.append(row("bribery","Base stacks of each per successful theft",number(data.bribery_base_stacks),SPECIAL))
 	if data.finders_keepers_rank>0:
 		rows.append(row("finders_rule","Enemies start with less block"))
-		rows.append(row("finders","Enemy starting block",signed(-0.5*data.finders_keepers_rank,true)))
+		rows.append(row("finders","Enemy starting block",signed(-0.25*data.finders_keepers_rank,true)))
 	if data.gilded_blade_enabled:
-		rows.append(row("gilded","Gain +1% Critical Damage per 1 gold in your stash","",SPECIAL))
-		rows.append(row("gilded_cap","max","+500%"))
+		rows.append(row("gilded","Gain +0.5% Critical Damage per 1 gold in your stash","",SPECIAL))
+		rows.append(row("gilded_cap","max","+250%"))
 	if data.silvered_edge_rank>0:
 		rows.append(row("silver_rule","Gold stolen in combat grants +1% crit chance","",SPECIAL))
 		rows.append(row("silver_cap","Maximum critical chance from theft",signed(0.25*data.silvered_edge_rank,true),SPECIAL))

@@ -45,7 +45,7 @@ func _run() -> void:
 	check(state.ranked_build != null and state.selected_trees[0].ranked_content_ready, "Normal menus select ranked Shadow")
 	check(state.ranked_build.points_spent() == 0 and state.earned_talent_points == 0, "Fresh Shadow has zero talent points")
 	check(state.equipped_gear().size() == 1 and state.equipped_weapon.id == "gear.crude_dagger", "Fresh Adventure has only Crude Dagger")
-	check(is_equal_approx(state.current_player_stats().elemental_proc_chance, 0.2), "Zero-point Shadow retains approved 20 percent crit proc")
+	check(is_equal_approx(state.current_player_stats().elemental_proc_chance, 1.0), "Zero-point Shadow has a 100 percent crit proc")
 	screen._story_overlay.find_child("StoryProceedButton", true, false).pressed.emit()
 	await process_frame
 	screen._map_overlay._map_node_buttons[0].pressed.emit()
@@ -106,7 +106,7 @@ func _check_roles_and_augments(state, screen) -> void:
 			stats.crit_chance = 0
 			var noncrit := CombatResolver.resolve(skills, stats, enemy, skills[0].base_execution_ms, 7)
 			check(noncrit.is_valid and noncrit.cast_events[0].poison_stacks_applied == 0, "Zero-point %s secondary=%s has no noncrit Poison" % [id, secondary])
-			# Keep the intrinsic at its real 20% and force only critical hits.
+			# Keep the intrinsic at its live 100% and force only critical hits.
 			stats.crit_chance = 1
 			var procs := 0
 			var misses := 0
@@ -120,7 +120,7 @@ func _check_roles_and_augments(state, screen) -> void:
 					procs += 1
 				else:
 					misses += 1
-			check(procs > 0 and misses > 0, "20 percent crit proc has successes and failures")
+			check(procs == 64 and misses == 0, "Every controlled crit applies Poison")
 			print("Controlled role secondary=%s %s crit-procs=%d misses=%d" % [secondary, id, procs, misses])
 	# Coated Weapons remains the intentional noncritical Poison source.
 	state.reset()
@@ -128,14 +128,14 @@ func _check_roles_and_augments(state, screen) -> void:
 	state.add_talent_points(1)
 	check(state.configure_ranked_build(registry.trees["tree.shadow"]), "Configure Coated build")
 	check(state.select_talent(registry.talents["talent.shadow.coated_weapons"]), "Buy Coated Weapons")
-	check(is_equal_approx(state.current_player_stats().elemental_proc_chance, 0.22), "Primary point retains two percent crit proc scaling")
+	check(is_equal_approx(state.current_player_stats().bonus_physical_damage, 1.0), "One primary point adds one base physical damage")
 	for id in ["skill.stab", "skill.heavy_slash"]:
 		var skills: Array[Skill] = [find_skill(state.unlocked_skills(), id)]
 		screen._apply_shadow_export_fallback(skills)
 		var stats: PlayerStats = state.current_player_stats()
 		stats.crit_chance = 0
 		var result := CombatResolver.resolve(skills, stats, enemy, skills[0].base_execution_ms, 7)
-		check(result.cast_events[0].poison_stacks_applied == 2, "Coated Weapons retains two Poison on noncritical " + id)
+		check(result.cast_events[0].poison_stacks_applied == 3, "Coated Weapons applies three Poison on noncritical " + id)
 	# Legacy fixtures still use their old fallback when nested export arrays
 	# fail to materialize. They do not supply the current ranked intrinsic.
 	state.reset()

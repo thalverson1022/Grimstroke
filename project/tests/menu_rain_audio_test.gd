@@ -58,9 +58,8 @@ func _initialize() -> void:
 	_require(not audio_manager._night_player.playing, "Expected contract night to stay silent in Practice Room.")
 	_require(not audio_manager._serpent_theme_player.playing, "Expected serpent theme to stay silent in Practice Room.")
 
-	var training_room = game_root._current_screen
-	var back_button: Button = training_room.find_child("BackButton", true, false)
-	back_button.pressed.emit()
+	var abandon_button: Button = game_root._settings_menu_layer._navigation_buttons["abandon"]
+	abandon_button.pressed.emit()
 	await process_frame
 	await process_frame
 	_require(audio_manager._rain_player.playing, "Expected rain to restart after returning to Title.")

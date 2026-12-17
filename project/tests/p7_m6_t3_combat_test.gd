@@ -25,10 +25,16 @@ func check_profiles_and_events(state) -> void:
 	var gormac: Monster = state.mountain_target_monster("gormac")
 	var ezmerelda: Monster = state.mountain_target_monster("ezmerelda")
 	var yeti: Monster = state.mountain_target_monster("yeti_chieftain")
-	check(boar.hp == 100000 and boar.armor == 600 and is_equal_approx(boar.poison_resistance, 9.0 / 14.0) and boar.block == 60 and boar.absorb == 60, "Boarceratops has the approved mirrored defenses")
-	check(gormac.hp == 150000 and gormac.armor == 1200 and gormac.block == 90 and gormac.absorb == 40 and gormac.poison_resistance == 0.35 and gormac.crit_negation == 0.4 and gormac.dodge_chance == 0.15, "Gormac has the approved physical defenses")
-	check(ezmerelda.hp == 150000 and ezmerelda.armor == 100 and ezmerelda.block == 20 and ezmerelda.absorb == 100 and ezmerelda.poison_resistance == 0.8 and ezmerelda.dodge_chance == 0.1, "Ezmerelda has the approved elemental defenses")
-	check(yeti.hp == 150000 and yeti.armor == 400 and yeti.block == 30 and yeti.absorb == 30 and yeti.poison_resistance == 0.6, "Yeti has the approved base defenses")
+	check(boar.hp == 100000 and boar.armor == 1200 and is_equal_approx(boar.poison_resistance, 9.0 / 14.0) and boar.block == 220 and boar.absorb == 220, "Boarceratops has the approved defenses")
+	check(gormac.hp == 134750 and gormac.armor == 1750 and gormac.block == 150 and gormac.absorb == 40 and gormac.poison_resistance == 0.35 and gormac.crit_negation == 0.4 and gormac.dodge_chance == 0.15, "Gormac has the approved physical defenses")
+	check(ezmerelda.hp == 139750 and ezmerelda.armor == 500 and ezmerelda.block == 20 and ezmerelda.absorb == 250 and ezmerelda.poison_resistance == 0.8 and ezmerelda.dodge_chance == 0.1, "Ezmerelda has the approved elemental defenses")
+	check(yeti.hp == 148153 and yeti.armor == 750 and yeti.block == 30 and yeti.absorb == 30 and yeti.poison_resistance == 0.6, "Yeti has the approved base defenses")
+	check(yeti.slow == 0.75 and yeti.suppress == 0.65, "Yeti has the approved aura")
+	var practice := TrainingRoomState.new()
+	check(practice.select_mountain_encounter("yeti_chieftain") and practice.encounter_duration_ms() == 62000, "Practice uses Yeti's authored duration")
+	check(practice.select_mountain_encounter("mysterious_hermit") and practice.encounter_duration_ms() == 62000, "Practice uses Hermit's authored duration")
+	check(practice.select_mountain_encounter("pumacorn") and practice.encounter_duration_ms() == 58000, "Practice uses Pumacorn's authored duration")
+	check(practice.select_mountain_encounter("banshee_harpee") and practice.encounter_duration_ms() == 60000, "Harpee uses the default round duration")
 	var hit := PhysicalDamageEffect.new()
 	hit.amount = 65000.0
 	var probe := Skill.new()
@@ -38,13 +44,13 @@ func check_profiles_and_events(state) -> void:
 	probe.effects = [hit]
 	var stats := PlayerStats.new()
 	var result := CombatResolver.resolve_with_potions([probe], stats, gormac, 60000, 7, true, [], true)
-	check(result.is_valid and result.cast_events.any(func(event: CombatResolver.CastEvent) -> bool: return event.stun_duration_ms == 750), "Gormac stuns a direct hit over 18,000")
+	check(result.is_valid and result.cast_events.any(func(event: CombatResolver.CastEvent) -> bool: return event.stun_duration_ms == 750), "Gormac stuns a direct hit over 12% of max HP")
 	check(result.cast_events.size() >= 4 and result.cast_events[2].interrupt_triggered and result.cast_events[3].interrupt_skipped, "Gormac interrupts the third qualifying use and skips the next use")
 	hit.amount = 1.0
 	result = CombatResolver.resolve_with_potions([probe], stats, ezmerelda, 15000, 7, true, [], true)
 	check(result.is_valid and result.cast_events.size() >= 10 and result.cast_events[9].cleanse_triggered and not result.tick_events.is_empty() and result.tick_events[0].time_ms == 2000, "Ezmerelda cleanses on the tenth attack and doubles natural Poison cadence")
 	result = CombatResolver.resolve_with_potions([probe], stats, yeti, 4000, 7, true, [], true)
-	check(result.is_valid and not result.cast_events.is_empty() and result.cast_events[0].time_ms == 2000 and not result.tick_events.is_empty() and result.tick_events[0].time_ms == 2000, "Yeti doubles execution time and natural Poison cadence")
+	check(result.is_valid and not result.cast_events.is_empty() and result.cast_events[0].time_ms == 1750 and not result.tick_events.is_empty() and result.tick_events[0].time_ms == 1650, "Yeti applies the approved execution and natural Poison cadence modifiers")
 	var opening_death := [{"id": "death_potion", "rarity": "Basic"}]
 	var dummy := Monster.new()
 	dummy.hp = 225
@@ -151,8 +157,11 @@ func check_branch(chosen: String, other: String) -> void:
 	check(not state.phase7.expedition.withdrawal_covered, "settled new attempt clears paid withdrawal coverage")
 	check(state.advance_mountain_round() and state.phase7.expedition.branches.boarceratops == chosen and not state.can_enter_playable_mountain_encounter(other), "winning one fork closes its sibling")
 	check(enter_playable(state, "yeti_chieftain"), "enter Yeti after the chosen fork")
+	check(state.current_target_duration_ms() == 62000, "Adventure uses Yeti's authored duration")
 	prepare_controlled_steal(state, 50000.0)
-	if not settle_actual(state, true).is_valid: return
+	result = settle_actual(state, true)
+	if not result.is_valid: return
+	check(result.nominal_duration_ms == 72000, "Time blessing extends Yeti's 62-second base round")
 	check(state.advance_mountain_round() and state.mountain_abandonment_cost() == 1, "uncovered exit after combat has a life cost")
 	check(state.can_enter_playable_mountain_encounter("mysterious_hermit") and state.mountain_target_monster("finale") != null, "upper route opens after Yeti and finale has an authored profile")
 	var latest := SaveSystem._serialize(state)

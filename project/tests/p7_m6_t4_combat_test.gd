@@ -51,13 +51,19 @@ func resolve_round(rotation: Array[Skill], player: PlayerStats, target: Monster,
 
 
 func check_profiles() -> void:
-	for data in [[HERMIT, 400000, 600000, 0, 0.0], [PUMA, 120000, 140000, 0, 0.0], [HARPEE, 480000, 540000, 200, 0.5]]:
+	for data in [[HERMIT, 199750, 199750, 0, 0.0], [PUMA, 105145, 120442, 0, 0.0], [HARPEE, 240000, 240000, 650, 0.5]]:
 		for round_number in [1, 2]:
 			var target := Encounters.monster(data[0], round_number)
 			check(target.hp == data[round_number] and target.armor == data[3] and target.poison_resistance == data[4] and target.block == 0 and target.absorb == 0 and target.crit_negation == 0, "%s round %d authored HP and defenses" % [data[0], round_number])
+	var below_cap := Encounters.monster(PUMA, 2, {"pumacorn_dodges": 44})
+	check(below_cap.armor == 6600 and below_cap.poison_resistance == 0.88, "Pumacorn gains 150 armor and two resistance points per dodge")
 	var adapted := Encounters.monster(PUMA, 2, {"pumacorn_dodges": 111})
-	check(adapted.armor == 2220 and adapted.poison_resistance == 0.9 and adapted.dodge_chance == 0.0, "Pumacorn caps resistance at 90% and keeps all armor")
+	check(adapted.armor == 16650 and adapted.poison_resistance == 0.9 and adapted.dodge_chance == 0.0, "Pumacorn caps resistance at 90% and keeps all armor")
 	check(Encounters.monster(PUMA).dodge_chance == 0.3 and Encounters.is_playable("finale"), "Pumacorn starts at 30% dodge and finale profiles are available")
+	var curses := {"harpee_curses": {"skill.exsanguinate": 2, "skill.pick_pocket": 3}}
+	check(Encounters.monster(HARPEE, 1, curses).hp == 240000
+		and Encounters.monster(HARPEE, 2, curses).hp == 340000,
+		"Harpee sums the carried stacks across skills when constructing round two")
 
 
 func check_hermit() -> void:
@@ -194,10 +200,11 @@ func check_route_and_retry() -> void:
 	prepare_actual(state, [stab], 500.0)
 	var first := settle_actual(state, true)
 	if first == null: return
+	check(first.nominal_duration_ms == 58000, "Pumacorn round one resolves with its authored timer")
 	var dodge: int = first.mountain_signature.get("pumacorn_dodges", 0)
 	check(dodge > 0 and state.advance_mountain_round(), "carry actual Pumacorn dodges to round two")
 	var target: Monster = state.current_target_monster()
-	check(target.hp == 140000 and target.armor == 20 * dodge and is_equal_approx(target.poison_resistance, minf(0.9, 0.01 * dodge)), "round-two preparation uses the persisted Pumacorn defenses")
+	check(target.hp == 120442 and target.armor == 150 * dodge and is_equal_approx(target.poison_resistance, minf(0.9, 0.02 * dodge)), "round-two preparation uses the persisted Pumacorn defenses")
 	var armor_before_retry: int = target.armor
 	var resistance_before_retry: float = target.poison_resistance
 	var entry_before_retry := first.mountain_signature.duplicate(true)
@@ -205,6 +212,7 @@ func check_route_and_retry() -> void:
 	prepare_actual(state, [stab], 1.0)
 	var puma_loss := settle_actual(state, false)
 	if puma_loss == null: return
+	check(puma_loss.duration_ms == 58000, "Pumacorn round two times out at its authored timer")
 	check(puma_loss.total_health_removed == 250.0 and puma_loss.mountain_signature == entry_before_retry and state.phase7.lives == 2
 		and state.carried_potions.is_empty() and state.applied_fight_potions.is_empty() and state.cathedral_blessings[0].attempts == 5, "Pumacorn defeat spends one life, the applied potion and a blessing charge")
 	check(state.retry_mountain_round(), "retry failed Pumacorn round two")
@@ -215,18 +223,21 @@ func check_route_and_retry() -> void:
 	if settle_actual(state, true) == null: return
 	check(state.advance_mountain_round() and not state.can_enter_playable_mountain_encounter(PUMA)
 		and state.can_enter_playable_mountain_encounter(HARPEE) and state.enter_mountain_encounter(HARPEE, -1, "", true), "Pumacorn victory clears its encounter and opens Harpee")
-	check(checkpoint(state).entry_signature.is_empty() and state.current_target_monster().armor == 200, "Harpee starts with only its own authored defenses")
+	check(checkpoint(state).entry_signature.is_empty() and state.current_target_monster().armor == 650, "Harpee starts with only its own authored defenses")
 	prepare_actual(state, [exsanguinate, stab], 100000.0)
 	first = settle_actual(state, true)
 	if first == null: return
 	var carry := first.mountain_signature.duplicate(true)
 	check(carry.get("harpee_curses", {}).get(exsanguinate.id) == 1 and state.advance_mountain_round(), "first Harpee victory carries the actual native cooldown start")
+	check(state.current_target_monster().hp == 260000, "The carried curse sets Harpee's round-two HP")
 	prepare_actual(state, [exsanguinate], 1.0)
 	var loss := settle_actual(state, false)
 	if loss == null: return
 	check(loss.mountain_signature.harpee_curses[exsanguinate.id] > carry.harpee_curses[exsanguinate.id] and state.phase7.lives == 1, "failed Harpee grows during the attempt and spends one life")
 	roundtrip_mountain(state, "actual Harpee defeat")
+	check(state.current_target_monster().hp == 260000, "Resuming a Harpee defeat keeps the round's starting HP")
 	check(state.retry_mountain_round() and checkpoint(state).entry_signature == carry and state.phase7.lives == 1 and PUMA in state.phase7.mountain.cleared_nodes, "Harpee retry restores only entry curses, preserves the life cost, and never repeats Pumacorn")
+	check(state.current_target_monster().hp == 260000, "Harpee retry keeps the HP set by the round-one stacks")
 	prepare_actual(state, [exsanguinate, stab], 100000.0)
 	var retry := settle_actual(state, true)
 	if retry == null: return

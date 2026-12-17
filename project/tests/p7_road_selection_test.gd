@@ -13,7 +13,7 @@ func run() -> void:
 		await size_to(dimensions)
 		var town = await prepare_town(game, false, false)
 		var road_destination: Button = town.find_child("RoadDestination", true, false)
-		check(road_destination.text == "Ascend the Peak", "town names the mountain destination Ascend the Peak")
+		check(road_destination.accessibility_name == "Ascend the Peak", "town names the mountain destination Ascend the Peak")
 		await pointer(road_destination)
 		var map = town._road_preview
 		check(town._town_lightning.is_visible_in_tree() and audio._rain_player.playing, "zoomed town map keeps the storm")
@@ -32,12 +32,12 @@ func run() -> void:
 		for id: String in map.node_buttons:
 			fits(map.node_buttons[id], "solid dot " + id)
 			fits(map.location_labels[id], "location label " + id)
-			check(map.node_buttons[id].text.is_empty() and map.node_buttons[id].tooltip_text == "%s\n\n%s" % [map.NODES[id][0], map.CLUES[id]],
+			check(map.node_buttons[id].text.is_empty() and map.node_buttons[id].tooltip_text == "%s\n\n%s" % [map.NODES[id][0], map.NODES[id][1]],
 				"tooltip contains only the enemy name and clue: " + id)
 		var tooltip: Control = map._node_tooltip("finale")
 		var heading: Label = tooltip.find_child("TooltipHeading", true, false)
-		check(heading != null and heading.text == "Ice Queen / White Dragon" and heading.get_theme_font("font") is FontVariation
-			and heading.get_theme_font_size("font_size") > map.get_theme_default_font_size(), "tooltip uses a larger bold heading with both full summit names")
+		check(heading != null and heading.text == "The White Dragon" and map.NODES["finale"][1] == "???????????" and heading.get_theme_font("font") is FontVariation
+			and heading.get_theme_font_size("font_size") > map.get_theme_default_font_size(), "summit tooltip shows The White Dragon and conceals the finale details")
 		tooltip.free()
 		await pointer(map.node_buttons["gormac"])
 		check(map.entry_button.disabled, "unreachable node cannot activate Accept")

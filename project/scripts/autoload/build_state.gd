@@ -42,17 +42,22 @@ const SHOP_REROLL_COST_STEP := 5
 const OVERKILL_GOLD_DAMAGE_STEP := 100.0
 const OVERKILL_GOLD_PER_STEP := 10
 const OVERKILL_GOLD_CAP := 50
+const GOLDEN_GREEVES_OVERKILL_MULTIPLIER := 10
 
 var introduction_pending := false
 var ghit_introduction_pending := false
 const DOJO_INTRO_COMPLETE := 2
 var dojo_intro_beat := 0
 var blacksmith_intro_beat := 0
+var skip_contract_departure_confirmation := false
+var skip_temper_confirmation := false
 var cathedral_intro_beat := 0
 var cathedral_pending_gear: Array[GearItem] = []
 var cathedral_pending_potions: Array = []
 var cathedral_pending_blessing: Dictionary = {}
 var cathedral_return_position := -1
+## A streak belongs to the current visit. Pending ritual rewards are saved separately.
+var cathedral_basic_dagger_streak := 0
 var cathedral_blessings: Array = []
 var cathedral_result := ""
 var alchemist_intro_beat := 0
@@ -113,25 +118,25 @@ const CONTRACT_SHOP_RARITY_CURVE := [
 	{
 		"depth": 6,
 		"weights": {
-			GearItem.Tier.BASIC: 54,
+			GearItem.Tier.BASIC: 55,
 			GearItem.Tier.MASTER: 26,
 			GearItem.Tier.EPIC: 10,
 			GearItem.Tier.CURSED: 4,
 			GearItem.Tier.CHAOS: 4,
 			GearItem.Tier.UNIQUE: 2,
-			GearItem.Tier.LEGENDARY: 2,
+			GearItem.Tier.LEGENDARY: 1,
 		},
 	},
 	{
 		"depth": 12,
 		"weights": {
-			GearItem.Tier.BASIC: 41,
+			GearItem.Tier.BASIC: 43,
 			GearItem.Tier.MASTER: 29,
 			GearItem.Tier.EPIC: 15,
 			GearItem.Tier.CURSED: 7,
 			GearItem.Tier.CHAOS: 5,
 			GearItem.Tier.UNIQUE: 3,
-			GearItem.Tier.LEGENDARY: 3,
+			GearItem.Tier.LEGENDARY: 1,
 		},
 	},
 ]
@@ -147,11 +152,17 @@ const SHOP_ROLL_TIERS: Array[GearItem.Tier] = [
 const SHOP_UNIQUE_ROLL_ATTEMPTS := 80
 const STANDARD_MAX_ATTEMPTS := 2
 const REWARD_UPGRADE_BASIC_TO_MASTER_BP := 1500
-const REWARD_UPGRADE_MASTER_TO_EPIC_BP := 800
-const REWARD_UPGRADE_EPIC_TO_HIGH_TIER_BP := 300
-const REWARD_HIGH_TIER_CURSED_BP := 5000
-const REWARD_HIGH_TIER_CHAOS_BP := 3000
-const REWARD_HIGH_TIER_UNIQUE_BP := 2000
+const REWARD_UPGRADE_MASTER_SPLIT_BP := 800
+const REWARD_UPGRADE_BRANCH_BP := 300
+const REWARD_UPGRADE_LEGENDARY_BP := 100
+const RARITY_UPGRADE_STEPS := [
+	[GearItem.Tier.BASIC, GearItem.Tier.MASTER, "basic_to_master", REWARD_UPGRADE_BASIC_TO_MASTER_BP],
+	[GearItem.Tier.MASTER, GearItem.Tier.EPIC, "master_to_epic_or_cursed", REWARD_UPGRADE_MASTER_SPLIT_BP],
+	[GearItem.Tier.EPIC, GearItem.Tier.UNIQUE, "epic_to_unique", REWARD_UPGRADE_BRANCH_BP],
+	[GearItem.Tier.CURSED, GearItem.Tier.CHAOS, "cursed_to_chaos", REWARD_UPGRADE_BRANCH_BP],
+	[GearItem.Tier.CHAOS, GearItem.Tier.LEGENDARY, "chaos_to_legendary", REWARD_UPGRADE_LEGENDARY_BP],
+	[GearItem.Tier.UNIQUE, GearItem.Tier.LEGENDARY, "unique_to_legendary", REWARD_UPGRADE_LEGENDARY_BP],
+]
 const REWARD_UPGRADE_BP_DENOMINATOR := 10000
 const REWARD_UPGRADE_MIN_CONTRACT_DEPTH := 1
 const REWARD_UPGRADE_MAX_CONTRACT_DEPTH := 12
@@ -178,7 +189,6 @@ const RECAP_TOTALS := {"slain": 0, "biggest_hit": 0.0, "legendaries": 0, "reroll
 var run_recap_totals: Dictionary = RECAP_TOTALS.duplicate()
 var contract_offer_index: int = 0
 var defeated_generated_boss_ids: Array[String] = []
-var mysterious_coin_unlocked := false
 var current_encounter_index: int = 0
 var encounter_failure_counts: Dictionary = {}
 var encounter_retry_counts: Dictionary = {}
@@ -218,11 +228,14 @@ func reset(preserve_adventure_seed: bool = false) -> void:
 	ghit_introduction_pending = false
 	dojo_intro_beat = 0
 	blacksmith_intro_beat = 0
+	skip_contract_departure_confirmation = false
+	skip_temper_confirmation = false
 	cathedral_intro_beat = 0
 	cathedral_pending_gear = []
 	cathedral_pending_potions = []
 	cathedral_pending_blessing = {}
 	cathedral_return_position = -1
+	cathedral_basic_dagger_streak = 0
 	cathedral_blessings = []
 	cathedral_result = ""
 	alchemist_intro_beat = 0
@@ -279,7 +292,6 @@ func reset(preserve_adventure_seed: bool = false) -> void:
 	run_recap_totals = RECAP_TOTALS.duplicate()
 	contract_offer_index = 0
 	defeated_generated_boss_ids = []
-	mysterious_coin_unlocked = false
 	current_encounter_index = 0
 	encounter_failure_counts = {}
 	encounter_retry_counts = {}
@@ -325,7 +337,7 @@ func current_target_monster() -> Monster:
 
 func current_target_duration_ms() -> int:
 	if is_mountain_ascent():
-		return MOUNTAIN_ENCOUNTERS.BASE_DURATION_MS if MOUNTAIN_ENCOUNTERS.is_playable(phase7.mountain.active_encounter) else 0
+		return MOUNTAIN_ENCOUNTERS.duration_ms(phase7.mountain.active_encounter)
 	if is_contract_fight_active():
 		return current_route_node.duration_ms
 	var encounter := current_encounter()
@@ -785,6 +797,8 @@ func commit_fight_result(result: CombatResolver.CombatResult, monster: Monster, 
 		"potion_midas": potion_effects.midas if result.is_win else 0,
 		"potion_gambler": potion_effects.gambler if result.is_win else 0, "bonus_gear_remaining": 0,
 		"cathedral_gold": CATHEDRAL.count(candidate.cathedral_blessings, "victory_gold") if result.is_win else 0}
+	if result.is_win:
+		candidate.freeze_fought_rewards(current_player_stats())
 	candidate.cathedral_blessings = CATHEDRAL.after_attempt(candidate.cathedral_blessings)
 	candidate.record_combat_stolen_gold(result.gold_stolen)
 	candidate.record_fight_result(result, monster)
@@ -881,6 +895,7 @@ func record_fight_result(result: CombatResolver.CombatResult, monster: Monster) 
 		"enemy_hp": monster.hp,
 		"duration_ms": result.duration_ms,
 		"total_damage": result.total_damage,
+		"overkill_damage": result.overkill_damage,
 		"player_dps": result.dps,
 		"required_dps": float(summary.get("required_dps", 0.0)),
 		"dps_difference": result.dps - float(summary.get("required_dps", 0.0)),
@@ -1201,7 +1216,7 @@ func open_shop_round() -> bool:
 
 
 func can_reroll_shop_offers() -> bool:
-	return shop_round_pending and gold >= shop_reroll_cost
+	return shop_round_pending and shop_reroll_count < 2147483647 and gold >= shop_reroll_cost
 
 
 func reroll_shop_offers() -> bool:
@@ -1422,13 +1437,15 @@ func _generate_unique_shop_offer(rng: RandomNumberGenerator, stable_id: String, 
 		var base_tier := _shop_tier_for_current_phase(rng, contract_depth)
 		var story := _shop_tier_upgrade_story(base_tier, stable_id, attempt, contract_depth, magic_find)
 		var tier: GearItem.Tier = int(story["final_tier"])
+		if tier == GearItem.Tier.LEGENDARY and base_tier != tier and _unowned_shop_legendary_paths().is_empty():
+			story = _rarity_upgrade_story(RunRngSystem.CONTEXT_SHOP_OFFER, base_tier, stable_id, attempt, contract_depth, magic_find, false)
+			tier = int(story["final_tier"])
 		var offer := _shop_offer_for_tier(tier, slot, rng, stable_id, contract_depth)
 		if offer != null and offer.tier != tier:
 			# Exhausted Legendary catalog fallback is not a rarity upgrade.
 			story = {"base_tier": offer.tier, "final_tier": offer.tier, "tier_steps": [offer.tier], "magic_find_upgraded": false}
-		# Authored Legendaries cannot upgrade; preserve their shared resource
-		# identity and path-based save representation without writing provenance.
-		if offer != null and offer.tier != GearItem.Tier.LEGENDARY:
+		# Direct catalog offers need no upgrade provenance.
+		if offer != null and (offer.tier != GearItem.Tier.LEGENDARY or base_tier != GearItem.Tier.LEGENDARY):
 			_apply_reward_upgrade_story(offer, story)
 		var signature := _shop_offer_signature(offer)
 		if fallback_offer == null:
@@ -1464,60 +1481,7 @@ func _upgraded_shop_tier(base_tier: GearItem.Tier, shop_context: String, offer_i
 
 
 func _shop_tier_upgrade_story(base_tier: GearItem.Tier, shop_context: String, offer_index: int, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH, magic_find: float = 0.0) -> Dictionary:
-	var tier := int(base_tier)
-	var steps: Array[int] = [tier]
-	var magic_find_upgraded := false
-	for step in [
-		[GearItem.Tier.BASIC, GearItem.Tier.MASTER, "basic_to_master", REWARD_UPGRADE_BASIC_TO_MASTER_BP],
-		[GearItem.Tier.MASTER, GearItem.Tier.EPIC, "master_to_epic", REWARD_UPGRADE_MASTER_TO_EPIC_BP],
-		[GearItem.Tier.EPIC, GearItem.Tier.CURSED, "epic_to_high_tier", REWARD_UPGRADE_EPIC_TO_HIGH_TIER_BP],
-	]:
-		if tier != int(step[0]):
-			continue
-		var result := _shop_upgrade_roll_result(shop_context, offer_index, base_tier, contract_depth, String(step[2]), int(step[3]), magic_find)
-		if bool(result["succeeded"]):
-			tier = _shop_high_tier_roll(shop_context, offer_index, base_tier, contract_depth) if tier == GearItem.Tier.EPIC else int(step[1])
-			steps.append(tier)
-			magic_find_upgraded = magic_find_upgraded or bool(result["magic_find_upgraded"])
-	return {"base_tier": int(base_tier), "final_tier": tier, "tier_steps": steps, "magic_find_upgraded": magic_find_upgraded}
-
-
-func _shop_upgrade_roll(
-	shop_context: String,
-	offer_index: int,
-	base_tier: GearItem.Tier,
-	contract_depth: int,
-	step: String,
-	chance_bp: int,
-	magic_find: float = 0.0
-) -> bool:
-	return bool(_shop_upgrade_roll_result(shop_context, offer_index, base_tier, contract_depth, step, chance_bp, magic_find)["succeeded"])
-
-
-func _shop_upgrade_roll_result(shop_context: String, offer_index: int, base_tier: GearItem.Tier, contract_depth: int, step: String, chance_bp: int, magic_find: float = 0.0) -> Dictionary:
-	var scaled_chance := _scaled_reward_upgrade_chance_bp(chance_bp, contract_depth, magic_find)
-	var base_chance := _scaled_reward_upgrade_chance_bp(chance_bp, contract_depth, 0.0)
-	var rng := RunRngSystem.rng_for_context(
-		adventure_seed,
-		RunRngSystem.CONTEXT_SHOP_OFFER,
-		[shop_context, "rarity_upgrade", offer_index, base_tier, _reward_upgrade_contract_depth(contract_depth), step]
-	)
-	var roll := rng.randi_range(1, REWARD_UPGRADE_BP_DENOMINATOR)
-	return {"succeeded": roll <= scaled_chance, "magic_find_upgraded": magic_find > 0.0 and roll > base_chance and roll <= scaled_chance}
-
-
-func _shop_high_tier_roll(shop_context: String, offer_index: int, base_tier: GearItem.Tier, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH) -> GearItem.Tier:
-	var rng := RunRngSystem.rng_for_context(
-		adventure_seed,
-		RunRngSystem.CONTEXT_SHOP_OFFER,
-		[shop_context, "rarity_upgrade", offer_index, base_tier, _reward_upgrade_contract_depth(contract_depth), "high_tier_split"]
-	)
-	var roll := rng.randi_range(1, REWARD_HIGH_TIER_CURSED_BP + REWARD_HIGH_TIER_CHAOS_BP + REWARD_HIGH_TIER_UNIQUE_BP)
-	if roll <= REWARD_HIGH_TIER_CURSED_BP:
-		return GearItem.Tier.CURSED
-	if roll <= REWARD_HIGH_TIER_CURSED_BP + REWARD_HIGH_TIER_CHAOS_BP:
-		return GearItem.Tier.CHAOS
-	return GearItem.Tier.UNIQUE
+	return _rarity_upgrade_story(RunRngSystem.CONTEXT_SHOP_OFFER, base_tier, shop_context, offer_index, contract_depth, magic_find)
 
 
 func _shop_rarity_weights_for_depth(contract_depth: int) -> Dictionary:
@@ -1607,7 +1571,7 @@ func _unowned_shop_legendary_paths() -> Array[String]:
 	var available: Array[String] = []
 	for path in shop_legendary_paths():
 		var candidate: GearItem = load(path)
-		if not owned_ids.has(candidate.id) and (candidate.legendary_effect_id != "coin" or mysterious_coin_unlocked):
+		if not owned_ids.has(candidate.id) and candidate.id != LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_ID:
 			available.append(path)
 	return available
 
@@ -1634,6 +1598,9 @@ func _gear_choices_for_reward(reward: EncounterReward, context_suffix: String = 
 			[reward_context, "legendary", reward.legendary_choice_count]
 		)
 		choices.append_array(_sample_distinct_gear(_eligible_legendary_rewards(reward.legendary_choice_pool, offered_legendary_ids), reward.legendary_choice_count, legendary_rng))
+	for gear in choices:
+		if gear.tier == GearItem.Tier.LEGENDARY:
+			offered_legendary_ids[gear.id] = true
 	if reward.generated_gear_choice_count <= 0:
 		return _detach_catalog_gear_list(choices)
 	var rng := RunRngSystem.rng_for_context(
@@ -1644,9 +1611,51 @@ func _gear_choices_for_reward(reward: EncounterReward, context_suffix: String = 
 	var slots: Array = reward.generated_gear_slots if not reward.generated_gear_slots.is_empty() else GearGenerator.ALL_SLOTS
 	var seen_stat_signatures := {}
 	var contract_depth := _current_contract_reward_depth()
-	var magic_find := current_magic_find()
+	var fought: Dictionary = reward_result_basis.get("fought_rewards", {})
+	var magic_find: float = current_magic_find() if fought.is_empty() else fought.magic_find
+	var is_elite := is_contract_fight_active() and current_route_node.node_type == ContractRouteNode.NodeType.ELITE
+	var premium := GearItem.Tier.BASIC
+	var premium_by_find := false
+	var premium_rng := RunRngSystem.rng_for_context(adventure_seed, RunRngSystem.CONTEXT_REWARD_CHOICE,
+		[reward_context, "m8_elite_premium"])
+	if is_elite and context_suffix.is_empty():
+		var depth := completed_contract_count + 1
+		var thresholds := _elite_premium_thresholds(depth, magic_find)
+		var base_thresholds := _elite_premium_thresholds(depth, 0.0)
+		var ticket := premium_rng.randi_range(1, 10000)
+		if ticket <= thresholds.x:
+			premium = GearItem.Tier.LEGENDARY
+			premium_by_find = ticket > base_thresholds.x
+		elif ticket <= thresholds.x + thresholds.y:
+			premium = GearItem.Tier.UNIQUE
+			premium_by_find = ticket > base_thresholds.x + base_thresholds.y
 	for i in reward.generated_gear_choice_count:
 		var upgrade_story := _reward_tier_upgrade_story(reward.generated_gear_tier, reward_context, i, contract_depth, magic_find)
+		var premium_legendary := i == 0 and premium == GearItem.Tier.LEGENDARY
+		if premium_legendary or upgrade_story["final_tier"] == GearItem.Tier.LEGENDARY:
+			var pool: Array[GearItem] = []
+			for path in _unowned_shop_legendary_paths():
+				pool.append(load(path) as GearItem)
+			var available := _eligible_legendary_rewards(pool, offered_legendary_ids)
+			if not available.is_empty():
+				var catalog_rng := premium_rng if premium_legendary else rng
+				var legendary := _detach_catalog_gear(available[catalog_rng.randi_range(0, available.size() - 1)])
+				if premium_legendary:
+					upgrade_story = {"base_tier": int(reward.generated_gear_tier),
+						"tier_steps": [int(reward.generated_gear_tier), int(GearItem.Tier.LEGENDARY)],
+						"magic_find_upgraded": premium_by_find}
+				_apply_reward_upgrade_story(legendary, upgrade_story)
+				offered_legendary_ids[legendary.id] = true
+				choices.append(legendary)
+				continue
+			if premium_legendary:
+				premium = GearItem.Tier.UNIQUE
+			if upgrade_story["final_tier"] == GearItem.Tier.LEGENDARY:
+				upgrade_story = _rarity_upgrade_story(RunRngSystem.CONTEXT_REWARD_CHOICE, reward.generated_gear_tier, reward_context, i, contract_depth, magic_find, false)
+		if i == 0 and premium == GearItem.Tier.UNIQUE:
+			upgrade_story = {"base_tier": int(reward.generated_gear_tier), "final_tier": int(GearItem.Tier.UNIQUE),
+				"tier_steps": [int(reward.generated_gear_tier), int(GearItem.Tier.UNIQUE)],
+				"magic_find_upgraded": premium_by_find}
 		var upgraded_tier := int(upgrade_story["final_tier"])
 		var generated := _generate_reward_choice_item(upgraded_tier, slots, rng, reward_context, i, contract_depth, seen_stat_signatures)
 		_apply_reward_upgrade_story(generated, upgrade_story)
@@ -1654,38 +1663,45 @@ func _gear_choices_for_reward(reward: EncounterReward, context_suffix: String = 
 	return _detach_catalog_gear_list(choices)
 
 
+func _rarity_magic_find_multiplier(magic_find: float) -> float:
+	var bonus := maxf(0.0, magic_find)
+	return 1.0 + bonus / (1.0 + 0.5 * bonus)
+
+
+func _elite_premium_thresholds(depth: int, magic_find: float) -> Vector2i:
+	var steps := clampi(depth - 1, 0, 17)
+	var find_multiplier := _rarity_magic_find_multiplier(magic_find)
+	return Vector2i(roundi((200 + 23 * steps) * find_multiplier),
+		roundi((400 + 25 * steps) * find_multiplier))
+
+
 func _upgraded_reward_tier(base_tier: GearItem.Tier, reward_context: String, choice_index: int, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH, magic_find: float = 0.0) -> GearItem.Tier:
 	return int(_reward_tier_upgrade_story(base_tier, reward_context, choice_index, contract_depth, magic_find)["final_tier"])
 
 
 func _reward_tier_upgrade_story(base_tier: GearItem.Tier, reward_context: String, choice_index: int, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH, magic_find: float = 0.0) -> Dictionary:
+	return _rarity_upgrade_story(RunRngSystem.CONTEXT_REWARD_CHOICE, base_tier, reward_context, choice_index, contract_depth, magic_find)
+
+
+func _rarity_upgrade_story(rng_context: String, base_tier: GearItem.Tier, source_key: String, index: int, contract_depth: int, magic_find: float, allow_legendary: bool = true) -> Dictionary:
 	var tier := int(base_tier)
 	var steps: Array[int] = [tier]
 	var magic_find_upgraded := false
-	if tier == GearItem.Tier.BASIC:
-		var basic_roll := _reward_upgrade_roll_result(reward_context, choice_index, base_tier, contract_depth, "basic_to_master", REWARD_UPGRADE_BASIC_TO_MASTER_BP, magic_find)
-		if bool(basic_roll["succeeded"]):
-			tier = GearItem.Tier.MASTER
-			steps.append(tier)
-			magic_find_upgraded = magic_find_upgraded or bool(basic_roll["magic_find_upgraded"])
-	if tier == GearItem.Tier.MASTER:
-		var master_roll := _reward_upgrade_roll_result(reward_context, choice_index, base_tier, contract_depth, "master_to_epic", REWARD_UPGRADE_MASTER_TO_EPIC_BP, magic_find)
-		if bool(master_roll["succeeded"]):
-			tier = GearItem.Tier.EPIC
-			steps.append(tier)
-			magic_find_upgraded = magic_find_upgraded or bool(master_roll["magic_find_upgraded"])
-	if tier == GearItem.Tier.EPIC:
-		var high_roll := _reward_upgrade_roll_result(reward_context, choice_index, base_tier, contract_depth, "epic_to_high_tier", REWARD_UPGRADE_EPIC_TO_HIGH_TIER_BP, magic_find)
-		if bool(high_roll["succeeded"]):
-			tier = _reward_high_tier_roll(reward_context, choice_index, base_tier, contract_depth)
-			steps.append(tier)
-			magic_find_upgraded = magic_find_upgraded or bool(high_roll["magic_find_upgraded"])
-	return {
-		"base_tier": int(base_tier),
-		"final_tier": tier,
-		"tier_steps": steps,
-		"magic_find_upgraded": magic_find_upgraded,
-	}
+	for step in RARITY_UPGRADE_STEPS:
+		if tier != int(step[0]) or (not allow_legendary and int(step[1]) == GearItem.Tier.LEGENDARY):
+			continue
+		var result := _rarity_upgrade_roll_result(rng_context, source_key, index, base_tier, contract_depth, String(step[2]), int(step[3]), magic_find)
+		if not bool(result["succeeded"]):
+			break
+		var previous_tier := tier
+		tier = int(step[1])
+		if previous_tier == GearItem.Tier.MASTER:
+			var split := _rarity_upgrade_rng(rng_context, source_key, index, base_tier, contract_depth, "master_rarity_split")
+			if split.randi_range(0, 1) == 1:
+				tier = GearItem.Tier.CURSED
+		steps.append(tier)
+		magic_find_upgraded = magic_find_upgraded or bool(result["magic_find_upgraded"])
+	return {"base_tier": int(base_tier), "final_tier": tier, "tier_steps": steps, "magic_find_upgraded": magic_find_upgraded}
 
 
 func _apply_reward_upgrade_story(gear: GearItem, story: Dictionary) -> void:
@@ -1696,56 +1712,23 @@ func _apply_reward_upgrade_story(gear: GearItem, story: Dictionary) -> void:
 	gear.reward_magic_find_upgraded = bool(story.get("magic_find_upgraded", false))
 
 
-func _reward_upgrade_roll(
-	reward_context: String,
-	choice_index: int,
-	base_tier: GearItem.Tier,
-	contract_depth: int,
-	step: String,
-	chance_bp: int,
-	magic_find: float = 0.0
-) -> bool:
-	return bool(_reward_upgrade_roll_result(reward_context, choice_index, base_tier, contract_depth, step, chance_bp, magic_find)["succeeded"])
+func _rarity_upgrade_rng(rng_context: String, source_key: String, index: int, base_tier: GearItem.Tier, contract_depth: int, step: String) -> RandomNumberGenerator:
+	return RunRngSystem.rng_for_context(adventure_seed, rng_context,
+		[source_key, "rarity_upgrade", index, base_tier, _reward_upgrade_contract_depth(contract_depth), step])
 
 
-func _reward_upgrade_roll_result(
-	reward_context: String,
-	choice_index: int,
-	base_tier: GearItem.Tier,
-	contract_depth: int,
-	step: String,
-	chance_bp: int,
-	magic_find: float = 0.0
-) -> Dictionary:
+func _rarity_upgrade_roll_result(rng_context: String, source_key: String, index: int, base_tier: GearItem.Tier, contract_depth: int, step: String, chance_bp: int, magic_find: float) -> Dictionary:
 	var scaled_chance := _scaled_reward_upgrade_chance_bp(chance_bp, contract_depth, magic_find)
-	var depth_scaled_chance := _scaled_reward_upgrade_chance_bp(chance_bp, contract_depth, 0.0)
-	var rng := RunRngSystem.rng_for_context(
-		adventure_seed,
-		RunRngSystem.CONTEXT_REWARD_CHOICE,
-		[reward_context, "rarity_upgrade", choice_index, base_tier, _reward_upgrade_contract_depth(contract_depth), step]
-	)
+	var base_chance := _scaled_reward_upgrade_chance_bp(chance_bp, contract_depth, 0.0)
+	var rng := _rarity_upgrade_rng(rng_context, source_key, index, base_tier, contract_depth, step)
 	var roll := rng.randi_range(1, REWARD_UPGRADE_BP_DENOMINATOR)
 	return {
 		"succeeded": roll <= scaled_chance,
-		"magic_find_upgraded": magic_find > 0.0 and roll > depth_scaled_chance and roll <= scaled_chance,
+		"magic_find_upgraded": roll > base_chance and roll <= scaled_chance,
 		"roll": roll,
 		"chance_bp": scaled_chance,
-		"base_chance_bp": depth_scaled_chance,
+		"base_chance_bp": base_chance,
 	}
-
-
-func _reward_high_tier_roll(reward_context: String, choice_index: int, base_tier: GearItem.Tier, contract_depth: int = REWARD_UPGRADE_MIN_CONTRACT_DEPTH) -> GearItem.Tier:
-	var rng := RunRngSystem.rng_for_context(
-		adventure_seed,
-		RunRngSystem.CONTEXT_REWARD_CHOICE,
-		[reward_context, "rarity_upgrade", choice_index, base_tier, _reward_upgrade_contract_depth(contract_depth), "high_tier_split"]
-	)
-	var roll := rng.randi_range(1, REWARD_HIGH_TIER_CURSED_BP + REWARD_HIGH_TIER_CHAOS_BP + REWARD_HIGH_TIER_UNIQUE_BP)
-	if roll <= REWARD_HIGH_TIER_CURSED_BP:
-		return GearItem.Tier.CURSED
-	if roll <= REWARD_HIGH_TIER_CURSED_BP + REWARD_HIGH_TIER_CHAOS_BP:
-		return GearItem.Tier.CHAOS
-	return GearItem.Tier.UNIQUE
 
 
 func _current_contract_reward_depth() -> int:
@@ -1764,20 +1747,8 @@ func _reward_upgrade_depth_bonus_bp(base_chance_bp: int, contract_depth: int) ->
 
 func _scaled_reward_upgrade_chance_bp(base_chance_bp: int, contract_depth: int, magic_find: float = 0.0) -> int:
 	var depth_scaled_chance := base_chance_bp + _reward_upgrade_depth_bonus_bp(base_chance_bp, contract_depth)
-	var magic_find_multiplier := maxf(0.0, 1.0 + magic_find)
+	var magic_find_multiplier := _rarity_magic_find_multiplier(magic_find)
 	return clampi(int(round(float(depth_scaled_chance) * magic_find_multiplier)), 0, REWARD_UPGRADE_BP_DENOMINATOR)
-
-
-func _reward_upgrade_high_tier_options() -> Array:
-	return [
-		GearItem.Tier.CURSED,
-		GearItem.Tier.CHAOS,
-		GearItem.Tier.UNIQUE,
-	]
-
-
-func _is_reward_upgrade_high_tier(tier: GearItem.Tier) -> bool:
-	return _reward_upgrade_high_tier_options().has(tier)
 
 
 func _reward_upgrade_int_array(value: Variant) -> Array[int]:
@@ -1853,9 +1824,7 @@ func _affix_signature(affix: StatModifier) -> String:
 	]
 
 
-## Picks `count` distinct entries from `pool` using seeded `rng`, without
-## replacement. Used for Knives' randomized Legendary choice (P2:R9:T5) so
-## the same Adventure seed always produces the same 2-of-5 result.
+## Picks up to `count` distinct entries from `pool` in seeded order.
 func _sample_distinct_gear(pool: Array[GearItem], count: int, rng: RandomNumberGenerator) -> Array[GearItem]:
 	var remaining: Array[GearItem] = pool.duplicate()
 	var picked: Array[GearItem] = []
@@ -1968,14 +1937,52 @@ func modified_gold_reward(base_amount: int) -> int:
 func overkill_gold_for_result(result: CombatResolver.CombatResult) -> int:
 	if result == null or not result.is_valid or not result.is_win or not is_finite(result.overkill_damage):
 		return 0
-	# Cap before converting to integer, then derive freshly from original damage.
-	var component := int(minf(float(OVERKILL_GOLD_CAP), floor(maxf(0.0, result.overkill_damage) / OVERKILL_GOLD_DAMAGE_STEP) * OVERKILL_GOLD_PER_STEP))
-	var stats := current_player_stats()
-	return component * (2 if stats.legendary_golden_greeves else 1)
+	return _overkill_component(result.overkill_damage, current_player_stats().legendary_golden_greeves)
+
+
+func _overkill_component(damage: float, golden_greeves: bool) -> int:
+	if not is_finite(damage): return 0
+	var component := int(minf(float(OVERKILL_GOLD_CAP), floor(maxf(0.0, damage) / OVERKILL_GOLD_DAMAGE_STEP) * OVERKILL_GOLD_PER_STEP))
+	return component * (GOLDEN_GREEVES_OVERKILL_MULTIPLIER if golden_greeves else 1)
+
+
+## Freeze the fight's gold and Magic Find before the player can edit the build.
+## Older unclaimed suspensions fall back to the saved build once, when loaded.
+func freeze_fought_rewards(stats: PlayerStats) -> void:
+	if not reward_result_basis.get("is_win", false) or not reward_result_basis.get("fought_rewards", {}).is_empty():
+		return
+	var reward := current_reward()
+	var damage: float = reward_result_basis.overkill_damage
+	var overkill := _overkill_component(damage, stats.legendary_golden_greeves)
+	if reward != null and _uses_generated_victory_curve() and is_finite(damage):
+		var cap := mini(24, floori(0.75 * reward.gold_amount))
+		var steps := floori(clampf(damage, 0.0, 400.0) / 100.0)
+		overkill = mini(cap, 6 * steps) * (GOLDEN_GREEVES_OVERKILL_MULTIPLIER if stats.legendary_golden_greeves else 1)
+	var midas := int(reward_result_basis.get("potion_midas", 0))
+	var blessing := int(reward_result_basis.get("cathedral_gold", 0))
+	var amount := 0
+	if reward != null:
+		amount = maxi(0, int(floor(float(maxi(0, reward.gold_amount) + overkill) *
+			_victory_gold_find_multiplier(stats.gold_reward_multiplier) * (1 + midas) * (1 + blessing))))
+	reward_result_basis.fought_rewards = {"gold": amount, "overkill_gold": overkill,
+		"magic_find": maxf(0.0, stats.magic_find)}
+
+
+func _uses_generated_victory_curve() -> bool:
+	return active_contract != null and active_contract.has_generated_route_state()
+
+
+func _victory_gold_find_multiplier(multiplier: float) -> float:
+	if not _uses_generated_victory_curve():
+		return multiplier
+	var bonus := maxf(0.0, multiplier - 1.0)
+	return minf(multiplier, 1.0) + bonus / (1.0 + 0.5 * bonus)
 
 
 func current_overkill_gold() -> int:
 	if is_mountain_ascent(): return 0
+	var fought: Dictionary = reward_result_basis.get("fought_rewards", {})
+	if run_phase == RunPhase.RESULT and last_fight_won and not fought.is_empty(): return fought.overkill_gold
 	if last_combat_result != null:
 		return overkill_gold_for_result(last_combat_result)
 	if reward_result_basis.is_empty():
@@ -1997,10 +2004,12 @@ func current_base_reward_gold() -> int:
 
 func current_modified_reward_gold() -> int:
 	if has_c30_completion(): return committed_reward_gold
+	var fought: Dictionary = reward_result_basis.get("fought_rewards", {})
+	if run_phase == RunPhase.RESULT and last_fight_won and not fought.is_empty(): return fought.gold
 	var copies := int(reward_result_basis.get("potion_midas", 0)) if run_phase == RunPhase.RESULT and last_fight_won else 0
 	var blessings := int(reward_result_basis.get("cathedral_gold", 0)) if run_phase == RunPhase.RESULT and last_fight_won else 0
 	var stats := current_player_stats()
-	return max(0, int(floor(float(current_base_reward_gold()) * stats.gold_reward_multiplier * (1 + copies) * (1 + blessings))))
+	return max(0, int(floor(float(current_base_reward_gold()) * _victory_gold_find_multiplier(stats.gold_reward_multiplier) * (1 + copies) * (1 + blessings))))
 
 
 func current_player_stats() -> PlayerStats:
@@ -2029,7 +2038,7 @@ func shop_purchase_price_for(offer: GearItem) -> int:
 	if base_price <= 0:
 		return 0
 	var multiplier := maxf(0.0, 1.0 - current_shop_discount())
-	return maxi(1, int(floor(float(base_price) * multiplier)))
+	return maxi(sell_value_for(offer) + 1, int(floor(float(base_price) * multiplier)))
 
 
 func add_talent_points(amount: int) -> void:
@@ -2211,7 +2220,6 @@ func destroy_inventory_item(gear: GearItem) -> bool:
 	if not has_inventory_item(gear):
 		return false
 	_retire_mountain_mirror_item(gear)
-	_unlock_destroyed_coin(gear)
 	_remove_from_backpack(gear)
 	build_changed.emit()
 	run_state_changed.emit()
@@ -2223,7 +2231,6 @@ func destroy_equipped_item(slot: GearItem.SlotType) -> bool:
 	if gear == null:
 		return false
 	_retire_mountain_mirror_item(gear)
-	_unlock_destroyed_coin(gear)
 	match slot:
 		GearItem.SlotType.WEAPON:
 			equipped_weapon = null
@@ -2537,11 +2544,6 @@ func _with_legendary_encounter_context(stats: PlayerStats) -> PlayerStats:
 	return stats
 
 
-func _unlock_destroyed_coin(gear: GearItem) -> void:
-	if gear.id == "gear.lucky_coin":
-		mysterious_coin_unlocked = true
-
-
 func _legendary_claim_eligible(gear: GearItem) -> bool:
 	if gear.tier != GearItem.Tier.LEGENDARY:
 		return true
@@ -2753,7 +2755,7 @@ func commit_mountain_round_result(result: CombatResolver.CombatResult, signature
 	if MOUNTAIN.is_final_victory(attempt):
 		candidate._record_mountain_conquest()
 		candidate._lock_peak_reward()
-	candidate._record_mountain_history(attempt, result.effective_window_ms)
+	candidate._record_mountain_history(attempt, result.effective_window_ms, result.overkill_damage)
 	if result.is_win and context.entry.round == MOUNTAIN.ROUNDS[context.encounter]:
 		candidate.run_recap_totals.slain += 1
 	for cast: CombatResolver.CastEvent in result.cast_events:
@@ -2808,14 +2810,16 @@ func ensure_peak_victory_result() -> bool:
 
 func peak_reward_pending() -> bool:
 	var reward: Dictionary = phase7.mountain.get("peak_reward", {})
-	return peak_victory_pending() and not reward.is_empty() and not reward.paths.is_empty() and reward.claimed == ""
+	return peak_victory_pending() and not reward.is_empty() and reward.claimed == "" and reward.paths.any(
+		func(path: String) -> bool: return path != LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH)
 
 
 func peak_reward_choices() -> Array[GearItem]:
 	var choices: Array[GearItem] = []
 	if not peak_reward_pending(): return choices
 	for path: String in phase7.mountain.peak_reward.paths:
-		choices.append(load(path) as GearItem)
+		if path != LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH:
+			choices.append(load(path) as GearItem)
 	return choices
 
 
@@ -2914,7 +2918,7 @@ func mountain_abandonment_cost() -> int:
 func _mountain_available() -> bool:
 	return not is_test_mode and is_mountain_ascent() and phase7.status == "alive"
 
-func _record_mountain_history(attempt: Dictionary, effective_window_ms: int) -> void:
+func _record_mountain_history(attempt: Dictionary, effective_window_ms: int, overkill_damage: float) -> void:
 	var metrics: Dictionary = attempt.metrics
 	var target := mountain_target_monster(attempt.encounter)
 	var hp := 0 if target == null else target.hp
@@ -2930,6 +2934,7 @@ func _record_mountain_history(attempt: Dictionary, effective_window_ms: int) -> 
 		"enemy_hp": hp,
 		"duration_ms": metrics.duration_ms,
 		"total_damage": metrics.total_damage,
+		"overkill_damage": overkill_damage,
 		"player_dps": metrics.dps,
 		"required_dps": required_dps,
 		"dps_difference": metrics.dps - required_dps,
@@ -3016,7 +3021,7 @@ func reserve_adventure_offer(offer_id: String, revision: int, action_id: String)
 
 ## Accept an exact offer and starting encounter as a single persisted transition.
 ## Preview selection never writes a reservation or mutates the route resources.
-func accept_adventure_offer(offer_id: String, route_id: String, revision: int, action_id: String) -> bool:
+func accept_adventure_offer(offer_id: String, route_id: String, revision: int, action_id: String, remember_skip: bool = false) -> bool:
 	if _cathedral_blocks_departure(): return false
 	if ghit_introduction_pending or not can_visit_town() or not phase7.tutorial_completed or phase7.status != "alive": return false
 	if has_pending_reward_choice() or not phase7.result.is_empty() or run_phase == RunPhase.RESULT: return false
@@ -3039,6 +3044,7 @@ func accept_adventure_offer(offer_id: String, route_id: String, revision: int, a
 	candidate.phase7.expedition.entered_encounter = selected.id
 	candidate.phase7.expedition.branches[""] = selected.id
 	candidate.phase7.location = "expedition"
+	if remember_skip: candidate.skip_contract_departure_confirmation = true
 	var success := SaveSystem.commit_candidate(self, candidate, revision, action_id)
 	candidate.free()
 	return success
@@ -3107,7 +3113,7 @@ func blacksmith_quote(action: String, item_id: String, slot_token: String) -> Di
 	return BLACKSMITH.quote(blacksmith_owned_item(item_id), action, slot_token, gold)
 
 
-func commit_blacksmith(action: String, item_id: String, slot_token: String, fee: int, revision: int, action_id: String, destination: String = "Blacksmith") -> bool:
+func commit_blacksmith(action: String, item_id: String, slot_token: String, fee: int, revision: int, action_id: String, destination: String = "Blacksmith", remember_skip: bool = false) -> bool:
 	if destination != "Blacksmith" or revision != phase7.revision or action_id != next_adventure_action_id() or phase7.actions.has(action_id):
 		SaveSystem.last_error = "This Blacksmith offer is no longer current."
 		return false
@@ -3125,6 +3131,7 @@ func commit_blacksmith(action: String, item_id: String, slot_token: String, fee:
 		SaveSystem.last_error = "Could not resolve this Blacksmith action."
 		return false
 	candidate.gold -= fee
+	if action == "reroll" and remember_skip: candidate.skip_temper_confirmation = true
 	if action == "forge": candidate.run_recap_totals.imbued += 1
 	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
 	candidate.free()
@@ -3141,6 +3148,10 @@ func _cathedral_blocks_departure() -> bool:
 	return true
 
 
+func cathedral_tithe_price(tier: int, level: int) -> int:
+	return CATHEDRAL.price(tier, level, town_services.levels[UPGRADE_CATALOG.TITHE_RELIC])
+
+
 func cathedral_quote(item_id: String, level: int) -> Dictionary:
 	if not can_visit_town() or phase7.location != "town" or cathedral_intro_beat != 2:
 		return {"ok": false, "reason": "The altar is unavailable."}
@@ -3148,9 +3159,13 @@ func cathedral_quote(item_id: String, level: int) -> Dictionary:
 		return {"ok": false, "reason": "Claim or decline the last ritual's rewards first."}
 	var item := blacksmith_owned_item(item_id)
 	if item == null: return {"ok": false, "reason": "Place gear on the altar to make an offering."}
-	var fee := CATHEDRAL.price(item.tier, level)
+	var fee := cathedral_tithe_price(item.tier, level)
 	if fee == 0: return {"ok": false, "reason": "This offering is ineligible."}
 	if gold < fee: return {"ok": false, "reason": "Not enough gold for this tithe."}
+	if item.id == CATHEDRAL.LUCKY_COIN_ID:
+		for owned: GearItem in inventory + equipped_gear():
+			if owned != null and owned.id == LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_ID:
+				return {"ok": false, "reason": "You already own the Mysterious Lucky Coin."}
 	return {"ok": true, "fee": fee, "equipped": equipped_item_for_slot(item.slot) == item}
 
 
@@ -3164,12 +3179,27 @@ func commit_cathedral(item_id: String, level: int, fee: int, revision: int, acti
 		return false
 	var candidate = SaveSystem.detached_candidate(self)
 	var item: GearItem = candidate.blacksmith_owned_item(item_id)
-	var rng := RunRng.rng_for_context(adventure_seed, "cathedral_ritual", [phase7.next_action, item_id.get_slice("/", 2)])
-	var draw := CATHEDRAL.draw_result(item.tier, level, rng)
-	var outcome := CATHEDRAL.resolve(candidate, item, draw.id, rng)
 	candidate.gold -= fee
+	var basic_dagger := item.tier == GearItem.Tier.BASIC and item.slot == GearItem.SlotType.WEAPON and GearGenerator.item_family_for(item) == "Dagger"
+	candidate.cathedral_basic_dagger_streak = cathedral_basic_dagger_streak + 1 if basic_dagger else 0
+	var hidden_reward: GearItem
+	if candidate.cathedral_basic_dagger_streak == 3:
+		candidate.cathedral_basic_dagger_streak = 0
+		hidden_reward = CATHEDRAL.BANDIT_BLADE
+	elif CATHEDRAL.qualifies_for_signet(item, level):
+		hidden_reward = CATHEDRAL.SIGNET_OF_THE_OLD_KINGS
+	if item.id == CATHEDRAL.LUCKY_COIN_ID:
+		var coin := _detach_catalog_gear(load(LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH) as GearItem)
+		coin.instance_id = item.instance_id
+		candidate._apply_cathedral_outcome(item, {"kind": "returned", "gear": coin}, GearItem.Tier.LEGENDARY)
+	elif hidden_reward != null:
+		candidate._apply_cathedral_outcome(item, {"kind": "gear", "gear": _detach_catalog_gear(hidden_reward)}, GearItem.Tier.LEGENDARY)
+	else:
+		var rng := RunRng.rng_for_context(adventure_seed, "cathedral_ritual", [phase7.next_action, item_id.get_slice("/", 2)])
+		var draw := CATHEDRAL.draw_result(item.tier, level, rng)
+		var outcome := CATHEDRAL.resolve(candidate, item, draw.id, rng)
+		candidate._apply_cathedral_outcome(item, outcome, draw.block)
 	candidate.run_recap_totals.sacrificed += 1
-	candidate._apply_cathedral_outcome(item, outcome, draw.block)
 	return _commit_town_candidate(candidate, true, false)
 
 
@@ -3219,6 +3249,10 @@ func resolve_cathedral_reward(item_id: String, claim: bool, revision: int, actio
 func _take_cathedral_reward(item_id: String, claim: bool) -> bool:
 	for gear in cathedral_pending_gear:
 		if gear.instance_id != item_id: continue
+		var coin_exchange := gear.id == LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_ID
+		if coin_exchange and not claim:
+			SaveSystem.last_error = "Collect the Mysterious Lucky Coin from the altar."
+			return false
 		if claim:
 			var reason := cathedral_claim_error(gear)
 			if not reason.is_empty():
@@ -3230,7 +3264,7 @@ func _take_cathedral_reward(item_id: String, claim: bool) -> bool:
 			else:
 				var position := cathedral_return_position if cathedral_return_position >= 0 else first_free_backpack_position()
 				_place_in_backpack(gear, position)
-			if cathedral_return_position == -1 and gear.tier == GearItem.Tier.LEGENDARY:
+			if (cathedral_return_position == -1 or coin_exchange) and gear.tier == GearItem.Tier.LEGENDARY:
 				run_recap_totals.legendaries += 1
 		cathedral_pending_gear.erase(gear)
 		cathedral_return_position = -1
@@ -3268,9 +3302,11 @@ func cathedral_extra_fight_time_ms() -> int:
 	return 10000 * CATHEDRAL.count(cathedral_blessings, "time")
 
 
-const DOJO_RESPEC_BASE_GOLD := 50
+const DOJO_RESPEC_BASE_GOLD := 60
 
 func dojo_respec_fee() -> int:
+	if not phase7.get("free_dojo_respec_used", false):
+		return 0
 	var count: int = phase7.paid_respec_count
 	# At 58 doublings the exact fee exceeds the maximum signed wallet value.
 	return DOJO_RESPEC_BASE_GOLD << count if count < 58 else -1
@@ -3280,7 +3316,7 @@ func dojo_respec_block_reason() -> String:
 	if not can_visit_town() or phase7.location != "town" or run_phase == RunPhase.FIGHTING:
 		return "Return to town to respec."
 	if not phase7.tutorial_completed:
-		return "Finish the tutorial to unlock paid respecs. Tutorial refunds are free in Talents."
+		return "Finish the tutorial to unlock Dojo respecs. Tutorial refunds are free in Talents."
 	if ranked_build == null or ranked_build.points_spent() == 0:
 		return "Allocate talent points before requesting a respec."
 	var fee := dojo_respec_fee()
@@ -3301,7 +3337,10 @@ func commit_dojo_respec(destination: String, fee: int, revision: int, action_id:
 		candidate.free()
 		return false
 	candidate.gold -= fee
-	candidate.phase7.paid_respec_count += 1
+	if fee == 0:
+		candidate.phase7.free_dojo_respec_used = true
+	else:
+		candidate.phase7.paid_respec_count += 1
 	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
 	candidate.free()
 	if committed and fee > 0: gold_spent.emit()
@@ -3322,13 +3361,12 @@ func resolve_dojo_training(defenses: Dictionary, seconds: int, seed: int, revisi
 	var target := DOJO_TARGET_RULES.make_dummy(defenses)
 	if target == null:
 		return {"error": "The dummy defenses are outside the training limits."}
-	# Training uses the current build and blessings without spending a charge.
+	# Training uses the current build and blessings. Theft stays in the combat result.
 	var stats := current_player_stats()
 	var result := CombatResolver.resolve(rotation, stats, target, seconds * 1000, seed)
-	if not result.is_valid or result.gold_stolen < 0 or result.gold_stolen > 9223372036854775807 - gold:
+	if not result.is_valid or result.gold_stolen < 0:
 		return {"error": "Could not resolve this training attempt."}
 	var candidate = SaveSystem.detached_candidate(self)
-	candidate.gold += result.gold_stolen
 	var committed := SaveSystem.commit_candidate(self, candidate, revision, action_id)
 	candidate.free()
 	if not committed:
@@ -3425,7 +3463,7 @@ func potion_capacity() -> int:
 	return UPGRADE_CATALOG.potion_capacity(town_services)
 
 func potion_purchase_price(potion: Dictionary) -> int:
-	return maxi(1, int(floor(POTION_CATALOG.base_price(potion) * maxf(0.0, 1.0 - current_shop_discount()))))
+	return maxi(potion_sell_value(potion) + 1, int(floor(POTION_CATALOG.base_price(potion) * maxf(0.0, 1.0 - current_shop_discount()))))
 
 func potion_sell_value(potion: Dictionary) -> int:
 	return int(floor(POTION_CATALOG.base_price(potion) * 0.5))
@@ -3437,7 +3475,7 @@ func potion_purchase_error(offer: Dictionary) -> String:
 	return ""
 
 func potion_reroll_price() -> int:
-	return shop_reroll_cost * 5
+	return UPGRADE_CATALOG.potion_reroll_price(town_services, potion_reroll_count)
 
 
 func potion_reroll_error() -> String:

@@ -64,7 +64,6 @@ func seed_adventure(state) -> void:
 	state.shop_reroll_count = 2
 	state.shop_reroll_cost = 15
 	state.shop_round_pending = true
-	state.mysterious_coin_unlocked = true
 	state.encounter_failure_counts = {"tavern:0": 2}
 	state.encounter_retry_counts = {"tavern:0": 1}
 func field_for(slot: int, prefix := "equipped_") -> String:

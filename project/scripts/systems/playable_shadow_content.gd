@@ -47,8 +47,8 @@ static func extend_registry(registry: BuildContentRegistry) -> void:
 	tree.icon = preload("res://assets/subclass_icons/rogue/shadow.png")
 	tree.ranked_content_ready = true
 	var mod = preload("res://scripts/systems/playable_mixed_content.gd")
-	tree.innate_modifiers = [mod.modifier(StatCatalog.CRIT_APPLIES_ELEMENT, 0.2)]
-	tree.primary_point_modifiers = [mod.modifier(StatCatalog.CRIT_APPLIES_ELEMENT, 0.02)]
+	tree.innate_modifiers = [mod.modifier(StatCatalog.CRIT_APPLIES_ELEMENT, 1.0)]
+	tree.primary_point_modifiers = [mod.modifier(StatCatalog.BASE_DAMAGE, 1.0)]
 	for path in TALENT_PATHS:
 		var talent := load(path).duplicate(true) as Talent
 		tree.talents.append(talent)

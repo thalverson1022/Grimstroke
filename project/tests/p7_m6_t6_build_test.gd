@@ -33,7 +33,7 @@ func _check_mushroom() -> void:
 		var target := Encounters.monster("finale", round_number, {}, entry)
 		var again := Encounters.monster("finale", round_number, {}, entry)
 		check(target.hp == (480000 if round_number == 1 else 600000)
-			and target.armor == (300 if round_number == 1 else 600)
+			and target.armor == (713 if round_number == 1 else 1200)
 			and is_equal_approx(target.poison_resistance, 0.45 if round_number == 1 else 0.5),
 			"Mushroom modifies the round %d starting profile" % round_number)
 		check(target != again and target.hp == again.hp and target.armor == again.armor

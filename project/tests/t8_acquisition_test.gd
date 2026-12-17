@@ -267,11 +267,13 @@ func _test_explicit_choice_identity_filter(s) -> void:
 	s.pending_reward_choices.assign(choices)
 	ck(s.choose_pending_reward_gear(item) and s.pending_reward_choices.is_empty() and s.equipped_item_for_slot(item.slot) == item, "explicit_choice_identity_filter: actual choice grants one and clears alternatives")
 	_fresh(s)
-	var pool_reward: EncounterReward = load("res://data/contract_routes/gilded_serpent/knives.tres").reward
+	var pool_reward := EncounterReward.new()
+	pool_reward.legendary_choice_pool.assign(LegendaryCatalog.all_items())
+	pool_reward.legendary_choice_count = 2
 	var original_ids := _ids(pool_reward.legendary_choice_pool)
-	ck(s.grant_gear(pool_reward.legendary_choice_pool[0], true), "explicit_choice_identity_filter: actual Knives pool owned item")
+	ck(s.grant_gear(pool_reward.legendary_choice_pool[0], true), "explicit_choice_identity_filter: grant one catalog item")
 	var actual := _ids(s._gear_choices_for_reward(pool_reward))
-	ck(actual.size() == pool_reward.legendary_choice_count and not actual.has(original_ids[0]) and _ids(pool_reward.legendary_choice_pool) == original_ids, "explicit_choice_identity_filter: actual authored reward excludes owned without mutating source")
+	ck(actual.size() == pool_reward.legendary_choice_count and not actual.has(original_ids[0]) and _ids(pool_reward.legendary_choice_pool) == original_ids, "explicit_choice_identity_filter: authored pool excludes owned without mutating source")
 
 func _test_shop_replay_and_prices(s) -> void:
 	_fresh(s)

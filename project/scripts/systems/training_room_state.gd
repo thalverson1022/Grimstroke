@@ -382,7 +382,7 @@ func encounter_target() -> Monster:
 
 
 func encounter_duration_ms() -> int:
-	return duration_ms if mountain_selection.is_empty() else ROAD.BASE_DURATION_MS
+	return duration_ms if mountain_selection.is_empty() else ROAD.duration_ms(mountain_encounter_id())
 
 
 func select_mountain_encounter(selection: String) -> bool:
@@ -1395,6 +1395,9 @@ func _finish_rank_edit(success: bool) -> bool:
 
 
 # Controlled Practice fixture; Adventure encounter attempts remain separate.
+const DEFAULT_PRACTICE_LIVES := 3
+const MAX_PRACTICE_LIVES := 99
+var practice_max_lives := DEFAULT_PRACTICE_LIVES
 var legendary_missing_attempts := 0
 
 func _with_legendary_practice_context(stats: PlayerStats) -> PlayerStats:
@@ -1409,9 +1412,23 @@ func _with_legendary_practice_context(stats: PlayerStats) -> PlayerStats:
 
 
 func set_legendary_missing_attempts(value: int) -> bool:
-	if allocation_locked or value < 0 or value > 99:
+	if value < 0 or value > MAX_PRACTICE_LIVES:
 		return false
-	legendary_missing_attempts = value
+	var maximum := maxi(practice_max_lives, value)
+	return set_practice_lives(maximum - value, maximum)
+
+
+func current_practice_lives() -> int:
+	return maxi(0, practice_max_lives - legendary_missing_attempts)
+
+
+func set_practice_lives(current: int, maximum: int) -> bool:
+	if allocation_locked or maximum < 1 or maximum > MAX_PRACTICE_LIVES or current < 0 or current > maximum:
+		return false
+	if practice_max_lives == maximum and legendary_missing_attempts == maximum - current:
+		return true
+	practice_max_lives = maximum
+	legendary_missing_attempts = maximum - current
 	build_changed.emit()
 	fight_setup_changed.emit()
 	return true

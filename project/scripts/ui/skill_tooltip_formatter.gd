@@ -47,7 +47,7 @@ static func compact_tooltip(skill: Skill, state) -> String:
 		extra = "Consumes Footwork: %d%% faster per stack." % (stats.footwork_rank * 4 * buff_strength(stats))
 	if skill.id == "skill.pick_pocket":
 		extra = "Cannot be dodged; not an attack for Retrigger or enemy counters. Credited theft can trigger Bribery."
-	elif skill.id in ["skill.touch_of_darkness", "skill.beguiling_presence"]:
+	elif skill.id == "skill.touch_of_darkness":
 		extra = "Bonuses use actual consumed stacks; no fuel grants no buff. Independent activations add bonuses."
 	if skill.cooldown_ms > 0:
 		extra += (" " if extra != "" else "") + "%.1fs shared cooldown." % (cooldown_ms(skill, stats) / 1000.0)
@@ -106,7 +106,7 @@ static func conditions_for(skill: Skill, state) -> String:
 		return "Consumes all Poison and grants +%d%% attack speed and +%d base physical damage per stack actually consumed for %s seconds. Bonuses add to other sources. No fuel grants no buff." % [10 * buff_strength(stats), 2 * buff_strength(stats), buff_seconds(12000, stats)]
 	if skill.id == "skill.beguiling_presence":
 		var critical_note := "Signet converts the uncapped critical chance bonus to attack speed at 1.5x; cannot crit." if stats.legendary_signet else "Effective critical chance caps at 100%."
-		return "Consumes all Decay and grants +%d base elemental damage and +%d percentage points of critical chance per stack actually consumed for %s seconds. %s No fuel grants no buff." % [buff_strength(stats), 2 * buff_strength(stats), buff_seconds(10000, stats), critical_note]
+		return "Consumes all Decay and grants +%d base elemental damage and +%d percentage points of critical chance per stack actually consumed for %s seconds. %s Cleanse immunity lasts for the full duration, even at zero stacks." % [elemental_consume_bonus(skill, stats), 2 * buff_strength(stats), buff_seconds(10000, stats), critical_note]
 
 	if skill.stolen_gold_base_cap > 0:
 		return "Adds +1 physical base damage per %d gold stolen this fight, rounded down, capped at +%d before damage bonuses and critical hits. Starting stash and reward gold do not count. Does not spend gold. Practice retry resets stolen gold to zero." % [skill.stolen_gold_per_damage, skill.stolen_gold_base_cap]
@@ -225,7 +225,7 @@ static func effect_summary(skill: Skill, state = null) -> String:
 			parts.append(_decay_stack_summary(1, stats))
 		elif effect is Consume:
 			if effect.grants_touch_of_darkness: parts.append("Consume all Poison: +%d%% IAS and +%d base physical damage per stack for %ss" % [10 * buff_strength(stats), 2 * buff_strength(stats), buff_seconds(12000, stats)])
-			elif effect.elemental_per_consumed > 0: parts.append("Consume all Decay: +%d base elemental and +%d percentage points of crit chance per stack for %ss%s" % [buff_strength(stats), 2 * buff_strength(stats), buff_seconds(10000, stats), " (uncapped input converted by Signet; cannot crit)" if stats.legendary_signet else ""])
+			elif effect.elemental_per_consumed > 0: parts.append("Consume all Decay: +%d base elemental and +%d percentage points of crit chance per stack for %ss%s. Immune to Cleanse for the full duration, even at zero stacks." % [roundi(effect.elemental_per_consumed * buff_strength(stats)), 2 * buff_strength(stats), buff_seconds(10000, stats), " (uncapped input converted by Signet; cannot crit)" if stats.legendary_signet else ""])
 			elif effect.poison_per_consumed > 0: parts.append("Consume up to %d Decay into Poison" % effect.amount)
 		elif effect is StackScalingPhysicalDamageEffect:
 			parts.append("+%d dmg/poison stack" % roundi(CombatResolver.DEATH_STRIKE_DAMAGE_PER_POISON_STACK if skill.id == CombatResolver.DEATH_STRIKE_SKILL_ID else effect.damage_per_stack))
@@ -304,6 +304,13 @@ static func _damage_range_text(min_damage: float, max_damage: float) -> String:
 # Presentation reads the resolved flags; timer arithmetic is shared with combat.
 static func legendary_enabled(stats: PlayerStats, id: String) -> bool:
 	return bool(stats.special_effects.get("legendary", {}).get(id, false))
+
+
+static func elemental_consume_bonus(skill: Skill, stats: PlayerStats) -> int:
+	for effect in skill.effects:
+		if effect is Consume and effect.elemental_per_consumed > 0.0:
+			return roundi(effect.elemental_per_consumed * buff_strength(stats))
+	return 0
 
 
 static func buff_strength(stats: PlayerStats) -> int:

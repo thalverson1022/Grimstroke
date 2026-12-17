@@ -1,6 +1,7 @@
 extends Control
 
 const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
+const TAVERN_CONTRACT_PREVIEW = preload("res://scenes/town/tavern_contract_preview.gd")
 const LIGHTNING_OVERLAY = preload("res://scripts/ui/title_lightning_flash_overlay.gd")
 const TOWN_THUNDER_SOUND := "res://assets/audio/fx/thunder.mp3"
 const LOCATION_AUDIO_FADE := 0.6
@@ -14,6 +15,15 @@ const LOCATION_AUDIO := {
 const SAVE_QUEUE = preload("res://scripts/systems/town_build_save_queue.gd")
 const FORGE_PANEL = preload("res://scripts/ui/forge_panel.gd")
 const MOUNTAIN_ROAD_MAP = preload("res://scripts/ui/mountain_road_preview.gd")
+const TOWN_DESTINATION_MAP := preload("res://scenes/town/town_destination_map.gd")
+const LOCATION_ZOOM_SEC := 0.65
+const INTRO_SIGN_UV := Vector2(0.835, 0.722)
+const INTRO_SIGN_SCREEN := Vector2(0.665, 0.45)
+const INTRO_ZOOM_SCALE := 2.15
+const INTRO_ZOOM_SEC := 0.85
+const TAVERN_DOOR_UV := Vector2(0.609, 0.661)
+const RETURN_ZOOM_AT_CROSSFADE_END := 0.72
+var _town_map: TOWN_DESTINATION_MAP
 var _road_preview: MOUNTAIN_ROAD_MAP
 var _confirmed_road_anchor: Variant = null
 var _road_zoom := 0.0
@@ -48,20 +58,10 @@ const DESTINATION_ART := {
 	"Weapon Master": "res://assets/backgrounds/weapon_master_background.jpg",
 }
 static var _destination_art_cache: Dictionary = {}
-const DESCRIPTIONS := {
-	"Tavern": "A quiet drink rarely stays quiet.\nBegin the four-fight Tavern tutorial.",
-	"Shop": "Buy and sell equipment. Stock stays until a contract is completed.",
-	"Blacksmith": "Improve your equipment and shape its affixes.\nService not yet available.",
-	"Alchemist": "Buy and sell potions. Life restoration and relic upgrades are not yet available.",
-	"Cathedral": "Offer tribute and seek a blessing.\nService not yet available.",
-	"Weapon Master": "Refund allocated talent points after the tutorial.",
-	"Road": "Inspect the Mountain Road."
-}
 var shared_drawers
 var _fixed_inventory_space: Control
 var _footer_inventory_space: Control
 var destination := ""
-var _secondary_notice: Label
 var _body: VBoxContainer
 var _status: Label
 var _title: Label
@@ -82,8 +82,10 @@ var _return_destination_focus := ""
 var _introduction: Control
 var _introduction_fading := false
 var _introduction_tween: Tween
+var _introduction_zoom := 0.0
 var _tavern_entering := false
 var _contract_map: Control
+var _contract_preview_tween: Tween
 var _preview_offer_id := ""
 var _ghit_story: Control
 var _ghit_pitch := false
@@ -238,13 +240,6 @@ func _ready() -> void:
 	_title.add_theme_font_size_override("font_size", 40)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
-	_secondary_notice = Label.new()
-	_secondary_notice.name = "EarnedSecondaryNotice"
-	_secondary_notice.text = "Secondary specialization earned.\nChoose it in Talents whenever you are preparing."
-	_secondary_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_secondary_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_secondary_notice.hide()
-	outer.add_child(_secondary_notice)
 	_layout_row = HBoxContainer.new()
 	_layout_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_layout_row.add_theme_constant_override("separation", 16)
@@ -341,6 +336,12 @@ func _ready() -> void:
 	_build_alchemist_story()
 	_build_blacksmith_story()
 	_build_cathedral_story()
+	_town_map = TOWN_DESTINATION_MAP.new()
+	_town_map.name = "TownDestinationMap"
+	add_child(_town_map)
+	_town_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_town_map.configure(DESTINATIONS, DESTINATION_NAMES)
+	_town_map.destination_pressed.connect(navigate_destination)
 	show_destination("Tavern" if BuildState.ghit_introduction_pending else initial_destination)
 	if arriving_from_peak and not CombatEffectIcons.reduced_motion:
 		_navigation_busy = true
@@ -375,7 +376,7 @@ func _layout_activity() -> void:
 			if _inventory_tween == null or not _inventory_tween.is_running():
 				_inventory_drawer.position = Vector2(size.x - _inventory_drawer.size.x - 32, 88)
 	var compact_contract: bool = destination == "Tavern" and BuildState.phase7.tutorial_completed
-	var compact: bool = destination == "" or compact_contract or destination in ["Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master"]
+	var compact: bool = compact_contract or destination in ["Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master"]
 	_layout_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_main_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if compact else Control.SIZE_EXPAND_FILL
 	_main_panel.custom_minimum_size.x = minf(420, size.x - 40) if compact else 0
@@ -392,7 +393,7 @@ func _layout_activity() -> void:
 	elif compact_contract:
 		_main_panel.custom_minimum_size.y = minf(_body.get_combined_minimum_size().y + _main_panel.get_theme_stylebox("panel").get_minimum_size().y, maxf(200, size.y - 190))
 	else:
-		_main_panel.custom_minimum_size.y = minf(430, maxf(200, size.y - 190)) if destination == "" else 0
+		_main_panel.custom_minimum_size.y = 0
 
 func _fit_shop_panel() -> void:
 	if destination not in ["Shop", "Alchemist"] or _body == null: return
@@ -464,8 +465,7 @@ func dismiss_latest_overlay() -> bool:
 		return true
 	if _contract_map != null and _contract_map.visible:
 		if shared_drawers != null and shared_drawers.dismiss_drawer_above(_contract_map): return true
-		if UI_MOTION.active(_contract_map): return true
-		_contract_map.close_offer_preview()
+		_close_contract_preview()
 		return true
 	if is_instance_valid(_forge_panel) and _forge_panel.dismiss_picker(): return true
 	if shared_drawers != null: return shared_drawers.dismiss_latest_drawer()
@@ -480,7 +480,7 @@ func _on_talents_visibility_changed() -> void:
 
 func _go_back() -> void:
 	if _contract_map != null and _contract_map.visible:
-		if not _preview_transitioning(): _contract_map.close_offer_preview()
+		_close_contract_preview()
 		return
 	if _required_story_pending(): return
 	if _navigation_busy or not _ensure_saved(): return
@@ -509,7 +509,6 @@ func choose_secondary_tree_from_talents(tree: SubclassTree) -> bool:
 	_transaction_busy = true
 	var chosen: bool = BuildState.choose_secondary_tree(tree)
 	_transaction_busy = false
-	_secondary_notice.visible = destination == "" and BuildState.needs_secondary_subclass_choice()
 	return chosen
 
 func _on_build_changed() -> void:
@@ -555,6 +554,7 @@ func _save_and_title() -> void:
 	_set_exit_input_blocked(true)
 	var saved: bool = SaveSystem.suspend_run(BuildState)
 	if saved:
+		BuildState.cathedral_basic_dagger_streak = 0
 		_title_save_committed = true
 		_leaving = true
 		_stop_forge_anvil()
@@ -615,6 +615,10 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 	if not BuildState.can_visit_town():
 		_status.text = "Finish your expedition and its rewards before visiting town."
 		return
+	if destination == "Cathedral" and value != destination:
+		BuildState.cathedral_basic_dagger_streak = 0
+	if _contract_map is TAVERN_CONTRACT_PREVIEW and _contract_map.visible:
+		_finish_scenic_preview_close()
 	if value == "Blacksmith":
 		_start_forge_anvil()
 	else:
@@ -690,8 +694,7 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 		shadow_space.content_margin_top = 210
 		_main_panel.add_theme_stylebox_override("panel", shadow_space)
 	else:
-		var activity_style := CardStyle.make_stylebox(10 if value == "" else 14)
-		if value == "": activity_style.bg_color.a = 0.85
+		var activity_style := CardStyle.make_stylebox(14)
 		if value == "Shop": activity_style.bg_color.a = 0.82
 		if value in ["Blacksmith", "Cathedral"]:
 			activity_style.content_margin_left = 2
@@ -716,46 +719,25 @@ func _apply_destination(value: String, focus_content: bool = true) -> void:
 	_ghit_story.hide()
 	UI_MOTION.settle_visibility(_dojo_story, false)
 	_dojo_story_transitioning = false
-	_main_panel.show()
-	_secondary_notice.visible = value == "" and BuildState.needs_secondary_subclass_choice()
+	_main_panel.visible = value != ""
+	_town_map.visible = value == "" and not BuildState.introduction_pending
+	if _town_map.visible: _town_map.refresh(not BuildState.phase7.first_conquest.is_empty())
 	var showing_tavern_story: bool = value == "Tavern" and (not BuildState.phase7.tutorial_completed or BuildState.ghit_introduction_pending)
 	_title.text = "" if value in ["Shop", "Alchemist", "Weapon Master", "Blacksmith"] or showing_tavern_story else "Mountain Road" if value == "Road" else DESTINATION_NAMES.get(value, value)
 	_back.visible = value != ""
 	_back.text = "Return to title" if value == "" else "Leave"
 	_back.tooltip_text = ""
-	if value == "":
-		var destination_heading := _label("Pick Your Destination")
-		destination_heading.theme_type_variation = &"PanelHeader"
-		destination_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var grid := GridContainer.new()
-		grid.columns = 1
-		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_theme_constant_override("h_separation", 16)
-		grid.add_theme_constant_override("v_separation", 6)
-		_body.add_child(grid)
-		for place in DESTINATIONS:
-			var button := _button(DESTINATION_NAMES[place], func(): navigate_destination(place), grid)
-			button.clip_text = false
-			button.name = place.replace(" ", "") + "Destination"
-			button.tooltip_text = ""
-			if place == "Road" and not BuildState.phase7.first_conquest.is_empty():
-				button.disabled = true
-				button.tooltip_text = "Peak Deeps conquered."
-			button.custom_minimum_size.y = 44
-	else:
-		if value not in ["Tavern", "Blacksmith", "Cathedral", "Shop", "Alchemist", "Weapon Master", "Road"]:
-			_label(DESCRIPTIONS.get(value, "Service not yet available."))
-		match value:
-			"Tavern": _tavern()
-			"Road": _road()
-			"Shop": _shop()
-			"Alchemist": _alchemist()
-			"Weapon Master": _dojo()
-			"Blacksmith": _blacksmith()
-			"Cathedral": _cathedral()
+	match value:
+		"Tavern": _tavern()
+		"Road": _road()
+		"Shop": _shop()
+		"Alchemist": _alchemist()
+		"Weapon Master": _dojo()
+		"Blacksmith": _blacksmith()
+		"Cathedral": _cathedral()
 	var available := _body.find_children("*", "Button", true, false).filter(func(node): return not node.disabled)
 	var focus := _destination_focus(available)
-	if value != "Road" and focus_content and not _destination_uses_unfocused_selection(): focus.grab_focus.call_deferred()
+	if value not in ["", "Road"] and focus_content and not _destination_uses_unfocused_selection(): focus.grab_focus.call_deferred()
 
 func _destination_uses_unfocused_selection() -> bool:
 	return (destination == "Tavern" and BuildState.phase7.tutorial_completed and not BuildState.ghit_introduction_pending) or (destination == "Blacksmith" and BuildState.blacksmith_intro_beat == 3)
@@ -796,51 +778,160 @@ func _offers() -> void:
 	_layout_activity()
 
 func _open_contract_preview(id: String) -> void:
-	if _leaving or _navigation_busy or _transaction_busy or _required_story_pending() or _preview_transitioning(): return
+	if _leaving or _navigation_busy or _transaction_busy or _exit_busy or _required_story_pending(): return
+	if destination != "Tavern" or (_contract_map != null and _contract_map.visible): return
 	var offer: ContractDef = BuildState.pending_contract_offer_by_id(id)
-	if offer == null: return
+	if offer == null or not _ensure_saved(): return
 	_preview_offer_id = id
-	show_destination("Tavern", false)
+	var scenic := offer.has_generated_route_state()
+	if _contract_map != null and scenic != (_contract_map is TAVERN_CONTRACT_PREVIEW):
+		remove_child(_contract_map)
+		_contract_map.queue_free()
+		_contract_map = null
 	if _contract_map == null:
-		_contract_map = preload("res://scenes/combat/map_overlay.tscn").instantiate()
+		# Older supported saves can contain authored offers without depth/lanes.
+		_contract_map = TAVERN_CONTRACT_PREVIEW.new() if scenic else preload("res://scenes/combat/map_overlay.tscn").instantiate()
 		_contract_map.name = "TownContractPreview"
+		_contract_map.hide()
 		add_child(_contract_map)
-		_contract_map.z_index = 0
 		move_child(_contract_map, _talents.get_index())
 		_contract_map.visibility_changed.connect(_on_contract_preview_visibility_changed)
 		_contract_map.offer_accept_requested.connect(_leave_for_contract)
-	_contract_map.show_offer_preview(offer)
+		if scenic: _contract_map.back_requested.connect(_close_contract_preview)
+	if scenic: _open_scenic_preview(offer)
+	else: _contract_map.show_offer_preview(offer)
+
+
+func _open_scenic_preview(offer: ContractDef) -> void:
+	var preview := _contract_map as TAVERN_CONTRACT_PREVIEW
+	GEAR_DRAG.cancel_in(get_viewport())
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and _content_margin.is_ancestor_of(focus): focus.release_focus()
+	_content_margin.process_mode = Node.PROCESS_MODE_DISABLED
+	preview.prepare(offer)
+	preview.modulate.a = 0.0
+	preview.show()
+	_background_blend.texture = preview.route_view.biome_texture()
+	_background_blend.flip_h = false
+	_background_blend.modulate.a = 0.0
+	if CombatEffectIcons.reduced_motion:
+		_reveal_scenic_background()
+		_finish_scenic_preview_open()
+		return
+	_contract_preview_tween = UI_MOTION.tween(self)
+	_contract_preview_tween.tween_property(_content_margin, "modulate:a", 0.0, UI_MOTION.CONTENT)
+	_contract_preview_tween.tween_callback(_reveal_scenic_background)
+	_contract_preview_tween.tween_property(_background_blend, "modulate:a", 1.0, UI_MOTION.BACKGROUND)
+	_contract_preview_tween.tween_property(preview, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	_contract_preview_tween.tween_callback(_finish_scenic_preview_open)
+
+
+func _reveal_scenic_background() -> void:
+	_content_margin.hide()
+	_background_blend.show()
+
+
+func _finish_scenic_preview_open() -> void:
+	_contract_preview_tween = null
+	_background_blend.modulate.a = 1.0
+	_contract_map.modulate.a = 1.0
+	_contract_map.set_interactive(true)
+	if shared_drawers != null: shared_drawers.refresh_modal_state()
+
+
+func _close_contract_preview() -> void:
+	if _contract_map == null or not _contract_map.visible or _preview_transitioning() or _leaving: return
+	if not _contract_map is TAVERN_CONTRACT_PREVIEW:
+		_contract_map.close_offer_preview()
+		return
+	_contract_map.set_interactive(false)
+	if CombatEffectIcons.reduced_motion:
+		_finish_scenic_preview_close()
+		return
+	_contract_preview_tween = UI_MOTION.tween(self)
+	_contract_preview_tween.tween_property(_contract_map, "modulate:a", 0.0, UI_MOTION.CONTENT)
+	_contract_preview_tween.tween_property(_background_blend, "modulate:a", 0.0, UI_MOTION.BACKGROUND)
+	_contract_preview_tween.tween_callback(func():
+		_background_blend.hide()
+		_content_margin.modulate.a = 0.0
+		_content_margin.show())
+	_contract_preview_tween.tween_property(_content_margin, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	_contract_preview_tween.tween_callback(_finish_scenic_preview_close)
+
+
+func _finish_scenic_preview_close() -> void:
+	if _contract_preview_tween != null: _contract_preview_tween.kill()
+	_contract_preview_tween = null
+	_background_blend.hide()
+	_background_blend.texture = null
+	_content_margin.modulate.a = 1.0
+	_content_margin.process_mode = Node.PROCESS_MODE_INHERIT
+	_content_margin.show()
+	_contract_map.set_interactive(false)
+	_contract_map.hide()
+	if shared_drawers != null: shared_drawers.refresh_modal_state()
+
+
+func _selected_preview_encounter() -> ContractRouteNode:
+	if _contract_map is TAVERN_CONTRACT_PREVIEW: return _contract_map.selected_node()
+	var node: ContractRouteNode = _contract_map._pending_contract_route_node
+	return node if node != null and _contract_map._route_node_is_selectable(node) else null
 
 func _leave_for_contract() -> void:
 	if _leaving or _navigation_busy or _transaction_busy or _preview_transitioning() or not _ensure_saved(): return
 	if _contract_map == null or not _contract_map.visible or get_node_or_null("ContractDepartureConfirmation") != null: return
-	var node: ContractRouteNode = _contract_map._pending_contract_route_node
-	if node == null or not _contract_map._route_node_is_selectable(node): return
+	var node := _selected_preview_encounter()
+	if node == null: return
 	var offer_id := _preview_offer_id
-	var route_id := node.id
 	var revision: int = BuildState.phase7.revision
-	var action_id: String = BuildState.next_adventure_action_id()
+	if BuildState.skip_contract_departure_confirmation:
+		_commit_contract_departure(offer_id, node, revision)
+		return
+
 	var dialog := preload("res://scripts/ui/compact_confirmation.gd").new()
 	dialog.name = "ContractDepartureConfirmation"
 	dialog.title = "Prepared to leave town?"
-	dialog.dialog_text = "Are you ready? Once you leave you can only return to town at the cost of 1 life."
 	dialog.ok_button_text = "Accept"
+	dialog.dialog_text = "Are you ready? Once you leave you can only return to town at the cost of 1 life."
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	var message := Label.new()
+	message.custom_minimum_size.x = 360
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.text = dialog.dialog_text
+	content.add_child(message)
+	var skip := CheckBox.new()
+	skip.name = "SkipContractDepartureConfirmation"
+	skip.text = "Don't show this again"
+	skip.add_theme_font_size_override("font_size", 18)
+	skip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		skip.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	content.add_child(skip)
+	dialog.add_child(content)
 	dialog.confirmed.connect(func():
-		if _leaving or _transaction_busy or _preview_offer_id != offer_id or not _contract_map.visible or _contract_map._pending_contract_route_node != node:
-			dialog.queue_free()
-			return
-		_transaction_busy = true
-		var saved: bool = BuildState.accept_adventure_offer(offer_id, route_id, revision, action_id)
-		_transaction_busy = false
-		if saved:
-			_leaving = true
-			depart_pressed.emit()
-		else:
-			_contract_map._map_story_label.text = "Departure was not saved. Retry Accept. " + SaveSystem.last_error
+		_commit_contract_departure(offer_id, node, revision, skip.button_pressed)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)
+	dialog.get_label().hide()
 	dialog.popup_compact()
+
+
+func _commit_contract_departure(offer_id: String, node: ContractRouteNode, revision: int, remember_skip: bool = false) -> bool:
+	if _leaving or _transaction_busy or _preview_offer_id != offer_id or not _contract_map.visible or _selected_preview_encounter() != node:
+		return false
+	_transaction_busy = true
+	var saved: bool = BuildState.accept_adventure_offer(offer_id, node.id, revision, BuildState.next_adventure_action_id(), remember_skip)
+	_transaction_busy = false
+	if saved:
+		_leaving = true
+		depart_pressed.emit()
+	else:
+		var message := "Could not depart. Try Accept again. " + SaveSystem.last_error
+		if _contract_map is TAVERN_CONTRACT_PREVIEW: _contract_map.report_departure_error(message)
+		else: _contract_map._map_story_label.text = message
+	return saved
 
 
 func _fit_dojo_panel() -> void:
@@ -1059,7 +1150,12 @@ func _refresh_dojo_respec() -> void:
 	var fee: int = BuildState.dojo_respec_fee()
 	var badge := _dojo_respec_button.get_node("PriceBadge") as PanelContainer
 	var price := badge.find_child("PriceLabel", true, false) as Label
-	price.text = "%dg" % fee if fee >= 0 else "%d × 2^%dg" % [BuildState.DOJO_RESPEC_BASE_GOLD, BuildState.phase7.paid_respec_count]
+	if fee == 0:
+		price.text = "Free"
+	elif fee > 0:
+		price.text = "%dg" % fee
+	else:
+		price.text = "%d × 2^%dg" % [BuildState.DOJO_RESPEC_BASE_GOLD, BuildState.phase7.paid_respec_count]
 	var badge_width := maxf(58.0, badge.get_combined_minimum_size().x)
 	badge.offset_left = -badge_width - 6.0
 	_dojo_respec_button.custom_minimum_size.x = maxf(164.0, 104.0 + badge_width)
@@ -1086,8 +1182,11 @@ func _open_dojo_confirmation() -> void:
 	_dojo_confirmation = dialog
 	dialog.name = "DojoRespecConfirmation"
 	dialog.title = "Confirm full respec"
-	dialog.dialog_text = ("Spend %d gold to refund all %d allocated talent points? You keep your subclasses.\n\n"
-		+ "Newly locked skills will leave your sequence. You may need to edit it.") % [fee, BuildState.ranked_build.points_spent()]
+	var points := BuildState.ranked_build.points_spent()
+	var refund := "Use your free Dojo respec to refund all %d allocated talent points?" % points
+	if fee > 0:
+		refund = "Spend %d gold to refund all %d allocated talent points?" % [fee, points]
+	dialog.dialog_text = refund + " You keep your subclasses.\n\nNewly locked skills will leave your sequence. You may need to edit it."
 	dialog.ok_button_text = "Respec"
 	dialog.cancel_button_text = "Cancel"
 	dialog.confirmed.connect(func():
@@ -1128,6 +1227,15 @@ func _set_road_zoom(value: float) -> void:
 
 func _set_road_reveal(value: float) -> void:
 	if is_instance_valid(_road_preview): _road_preview.set_reveal(value)
+
+func animate_tavern_departure(tween: Tween) -> bool:
+	if destination != "Tavern" or not _leaving or not _tavern_entering: return false
+	var door := MOUNTAIN_ROAD_MAP.source_point(TAVERN_DOOR_UV, _background.size)
+	tween.tween_property(_tavern_story, "modulate:a", 0.0, UI_MOTION.CONTENT)
+	tween.tween_property(_back, "modulate:a", 0.0, UI_MOTION.CONTENT)
+	tween.tween_method(MOUNTAIN_ROAD_MAP.zoom_into_departure.bind(_background, door), 0.0, 1.0, LOCATION_ZOOM_SEC)
+	return true
+
 
 func mountain_departure_anchor() -> Variant:
 	if _confirmed_road_anchor is Vector2: return _confirmed_road_anchor
@@ -1677,8 +1785,8 @@ func _confirm_abandon() -> void:
 	abandon_pressed.emit()
 
 func navigation_capabilities() -> Dictionary:
-	var available: bool = not _leaving and not _transaction_busy and not _exit_busy and not _dojo_story_transitioning
-	return {"talents": available and not BuildState.introduction_pending and not _introduction_fading and not _ghit_fading and not _preview_transitioning(), "save": available, "abandon": available}
+	var available: bool = not _leaving and not _transaction_busy and not _exit_busy and not _dojo_story_transitioning and not _preview_transitioning()
+	return {"talents": available and not BuildState.introduction_pending and not _introduction_fading and not _ghit_fading, "save": available, "abandon": available}
 
 func activate_navigation(action: String, opener: Control) -> void:
 	if _leaving: return
@@ -1708,8 +1816,16 @@ func navigate_destination(value: String) -> void:
 	_transition_target = value
 	_transition_committed = false
 	_body.process_mode = Node.PROCESS_MODE_DISABLED
+	_town_map.process_mode = Node.PROCESS_MODE_DISABLED
+	if CombatEffectIcons.reduced_motion:
+		_commit_activity_transition()
+		_complete_activity_transition()
+		return
 	if value == "Road" or destination == "Road":
 		_animate_road_transition(value)
+		return
+	if value == "" or destination == "":
+		_animate_town_location(value)
 		return
 	_background_blend.texture = _destination_background(value)
 	_background_blend.flip_h = value in ["Blacksmith", "Alchemist"]
@@ -1723,16 +1839,56 @@ func navigate_destination(value: String) -> void:
 	_activity_tween.tween_method(_set_activity_opacity, 0.0, 1.0, UI_MOTION.CONTENT)
 	_activity_tween.tween_callback(_complete_activity_transition)
 
+func _animate_town_location(value: String) -> void:
+	_reset_background_blend()
+	_background_blend.texture = _destination_background(value)
+	_background_blend.flip_h = value in ["Blacksmith", "Alchemist"]
+	_background_blend.modulate.a = 0.0
+	var place := destination if value.is_empty() else value
+	_activity_tween = UI_MOTION.tween(self)
+	_activity_tween.tween_method(_set_activity_opacity, 1.0, 0.0, UI_MOTION.CONTENT)
+	if value.is_empty():
+		_set_location_zoom(1.0, _background_blend, place)
+	else:
+		_activity_tween.tween_method(_set_location_zoom.bind(_background, place), 0.0, 1.0, LOCATION_ZOOM_SEC)
+	_activity_tween.tween_callback(_background_blend.show)
+	_activity_tween.tween_property(_background_blend, "modulate:a", 1.0, UI_MOTION.BACKGROUND)
+	if value.is_empty():
+		_activity_tween.parallel().tween_method(_set_location_zoom.bind(_background_blend, place),
+			1.0, RETURN_ZOOM_AT_CROSSFADE_END, UI_MOTION.BACKGROUND)
+	_activity_tween.tween_callback(func():
+		_commit_activity_transition()
+		if value.is_empty(): _set_location_zoom(RETURN_ZOOM_AT_CROSSFADE_END, _background, place))
+	if value.is_empty():
+		_activity_tween.tween_method(_set_location_zoom.bind(_background, place),
+			RETURN_ZOOM_AT_CROSSFADE_END, 0.0, LOCATION_ZOOM_SEC)
+	_activity_tween.tween_method(_set_activity_opacity, 0.0, 1.0, UI_MOTION.CONTENT)
+	_activity_tween.tween_callback(_complete_activity_transition)
+
+
+func _set_location_zoom(progress: float, art: TextureRect, place: String) -> void:
+	MOUNTAIN_ROAD_MAP.zoom_into_departure(progress, art, _town_map.marker_position(place))
+	if art == _background: _town_lightning.queue_redraw()
+
+
+func _reset_background_blend() -> void:
+	_background_blend.hide()
+	_background_blend.scale = Vector2.ONE
+	_background_blend.position = Vector2.ZERO
+
+
 func _commit_activity_transition() -> void:
 	if _transition_committed: return
 	_transition_committed = true
 	_apply_destination(_transition_target, false)
-	_background_blend.hide()
+	_set_activity_opacity(0.0)
+	_reset_background_blend()
 
 func _complete_activity_transition() -> void:
 	_navigation_busy = false
 	if is_instance_valid(_gear_panel): _gear_panel.refresh_potion_belt.call_deferred()
 	_body.process_mode = Node.PROCESS_MODE_INHERIT
+	_town_map.process_mode = Node.PROCESS_MODE_INHERIT
 	_set_activity_opacity(1.0)
 	if destination == "Road":
 		_set_road_zoom(1.0)
@@ -1740,8 +1896,8 @@ func _complete_activity_transition() -> void:
 		return
 	var opener := find_child(_return_destination_focus.replace(" ", "") + "Destination", true, false) as Button if destination == "" and _return_destination_focus != "" else null
 	_return_destination_focus = ""
-	if opener != null: opener.grab_focus.call_deferred()
-	else:
+	if opener != null and not opener.disabled: opener.grab_focus.call_deferred()
+	elif destination != "":
 		var available := _body.find_children("*", "Button", true, false).filter(func(node): return not node.disabled)
 		var focus := _destination_focus(available)
 		if not _destination_uses_unfocused_selection(): focus.grab_focus.call_deferred()
@@ -1753,8 +1909,9 @@ func _cancel_activity_transition() -> void:
 	if is_instance_valid(_gear_panel): _gear_panel.refresh_potion_belt.call_deferred()
 	_transition_committed = false
 	_return_destination_focus = ""
-	_background_blend.hide()
+	_reset_background_blend()
 	_set_activity_opacity(1.0)
+	_town_map.process_mode = Node.PROCESS_MODE_INHERIT
 	if destination == "Road":
 		_set_road_zoom(1.0)
 		_set_road_reveal(1.0)
@@ -1771,9 +1928,12 @@ func _build_introduction() -> void:
 	_introduction = preload("res://scenes/combat/story_overlay.tscn").instantiate()
 	_introduction.name = "TownIntroduction"
 	_introduction.use_parent_background = true
+	_introduction.parent_story_top = 0.65
 	add_child(_introduction)
 	_introduction.proceed_pressed.connect(_on_introduction_proceed)
 	if BuildState.introduction_pending:
+		_background.resized.connect(_refit_introduction_camera)
+		_set_introduction_zoom(1.0)
 		_content_margin.hide()
 		if shared_drawers == null:
 			_stats_button.hide()
@@ -1792,20 +1952,54 @@ func _on_introduction_proceed() -> void:
 		return
 	_introduction_fading = true
 	_introduction._proceed_button.disabled = true
-	_main_panel.modulate.a = 0.0
+	_town_map.modulate.a = 0.0
+	_town_map.process_mode = Node.PROCESS_MODE_DISABLED
+	if CombatEffectIcons.reduced_motion:
+		_set_introduction_zoom(0.0)
+		_reveal_introduction_map()
+		_finish_introduction()
+		return
 	_introduction_tween = UI_MOTION.tween(self)
 	_introduction_tween.tween_property(_introduction, "modulate:a", 0.0, UI_MOTION.CONTENT)
-	_introduction_tween.tween_callback(func():
-		_introduction.hide()
-		_content_margin.show()
-		_stats_button.show()
-		_inventory_button.show())
-	_introduction_tween.tween_property(_main_panel, "modulate:a", 1.0, UI_MOTION.CONTENT)
-	_introduction_tween.tween_callback(func():
-		_introduction_fading = false
-		if shared_drawers != null: shared_drawers.refresh_modal_state()
-		var first := find_child("TavernDestination", true, false) as Button
-		if first != null: first.grab_focus())
+	_introduction_tween.tween_callback(_introduction.hide)
+	_introduction_tween.tween_method(_set_introduction_zoom, 1.0, 0.0, INTRO_ZOOM_SEC)
+	_introduction_tween.tween_callback(_reveal_introduction_map)
+	_introduction_tween.tween_property(_town_map, "modulate:a", 1.0, UI_MOTION.CONTENT)
+	_introduction_tween.tween_callback(_finish_introduction)
+
+
+func _refit_introduction_camera() -> void:
+	if _introduction_zoom > 0.0:
+		_set_introduction_zoom(_introduction_zoom)
+
+
+func _set_introduction_zoom(progress: float) -> void:
+	_introduction_zoom = progress
+	var viewport := _background.size
+	var zoom := lerpf(1.0, INTRO_ZOOM_SCALE, progress)
+	var sign := MOUNTAIN_ROAD_MAP.source_point(INTRO_SIGN_UV, viewport)
+	var focus := sign.lerp(viewport * INTRO_SIGN_SCREEN, progress)
+	_background.scale = Vector2.ONE * zoom
+	_background.position = (focus - sign * zoom).clamp(viewport * (1.0 - zoom), Vector2.ZERO)
+	_town_lightning.queue_redraw()
+
+
+func _reveal_introduction_map() -> void:
+	_introduction.hide()
+	_content_margin.show()
+	_town_map.refresh(not BuildState.phase7.first_conquest.is_empty())
+	_town_map.show()
+	_stats_button.show()
+	_inventory_button.show()
+
+
+func _finish_introduction() -> void:
+	_introduction_fading = false
+	_town_map.modulate.a = 1.0
+	_town_map.process_mode = Node.PROCESS_MODE_INHERIT
+	if shared_drawers != null: shared_drawers.refresh_modal_state()
+	var first := find_child("TavernDestination", true, false) as Button
+	if first != null: first.grab_focus()
 
 
 func _destination_background(value: String) -> Texture2D:
@@ -1833,6 +2027,9 @@ func _load_town_art(path: String) -> Texture2D:
 
 func _set_activity_opacity(value: float) -> void:
 	_main_panel.modulate.a = value
+	_title.modulate.a = value
+	_back.modulate.a = value
+	if _town_map != null: _town_map.modulate.a = value
 	if is_instance_valid(_forge_panel) and is_instance_valid(_forge_panel.drawer):
 		_forge_panel.drawer.modulate.a = value
 	if is_instance_valid(_shop_reroll): _shop_reroll.modulate.a = value
@@ -1921,7 +2118,7 @@ func _on_ghit_proceed() -> void:
 
 
 func _preview_transitioning() -> bool:
-	return _contract_map != null and UI_MOTION.active(_contract_map)
+	return _contract_preview_tween != null or (_contract_map != null and UI_MOTION.active(_contract_map))
 
 func _on_contract_preview_visibility_changed() -> void:
 	if _contract_map.visible:
@@ -2083,6 +2280,7 @@ func _cathedral() -> void:
 	_cathedral_panel.name = "CathedralOffering"
 	_cathedral_panel.artwork = _load_town_art("res://assets/backgrounds/church_interface.png")
 	_cathedral_panel.hud_host = _shop_stage
+	if shared_drawers != null: _cathedral_panel.blessing_target = shared_drawers.blessing_target
 	_cathedral_panel.can_select = inventory_service_available
 	_cathedral_panel.can_transact = _can_confirm_cathedral
 	_cathedral_panel.commit_ritual = _commit_cathedral
@@ -2101,9 +2299,9 @@ func _close_forge_overlays() -> void:
 func _can_confirm_blacksmith() -> bool:
 	return destination == "Blacksmith" and BuildState.blacksmith_intro_beat == 3 and not _blacksmith_story_transitioning and not _leaving and not _navigation_busy and not _transaction_busy and not _exit_busy and not _talents.visible and _ensure_saved()
 
-func _commit_blacksmith(action: String, item_id: String, token: String, fee: int, revision: int, action_id: String) -> bool:
+func _commit_blacksmith(action: String, item_id: String, token: String, fee: int, revision: int, action_id: String, remember_skip: bool = false) -> bool:
 	_transaction_busy = true
-	var committed: bool = BuildState.commit_blacksmith(action, item_id, token, fee, revision, action_id, destination)
+	var committed: bool = BuildState.commit_blacksmith(action, item_id, token, fee, revision, action_id, destination, remember_skip)
 	_transaction_busy = false
 	if committed and action == "forge" and _forge_imbue_player != null: _forge_imbue_player.play()
 	return committed

@@ -31,6 +31,7 @@ const DIFFICULTY_LABELS := {
 const MONSTER_KIND_OPTIONS := ["normal", "captain", "elite", "boss"]
 
 var manual_only := false
+var compact_defenses := false
 var _armor_spin: SpinBox
 var _poison_resist_spin: SpinBox
 var _defense_spins: Dictionary = {}
@@ -40,6 +41,9 @@ var _generator_contract_level_spin: SpinBox
 var _generator_difficulty_option: OptionButton
 var _generator_type_option: OptionButton
 var _refreshing_defenses := false
+var _roll_button: Button
+var _title: Label
+var _target_health: Label
 
 
 func _ready() -> void:
@@ -50,11 +54,14 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 8)
 	add_child(content)
 
-	var title := Label.new()
-	title.text = "Target"
-	title.theme_type_variation = &"PanelHeader"
-	title.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
-	content.add_child(title)
+	_title = Label.new()
+	_title.text = "Target"
+	_title.theme_type_variation = &"PanelHeader"
+	_title.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
+	content.add_child(_title)
+	_target_health = Label.new()
+	_target_health.hide()
+	content.add_child(_target_health)
 
 	if manual_only:
 		_add_defense_spin(content, "time", "Time (s)", TARGET_RULES.MIN_SECONDS, TARGET_RULES.MAX_SECONDS, 1, true)
@@ -63,9 +70,16 @@ func _ready() -> void:
 		_defense_spins.hp.set_value_no_signal(TARGET_RULES.DEFAULT_HEALTH)
 	else:
 		_build_generator_controls(content)
+	var defenses: Container = content
+	if compact_defenses:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 14)
+		content.add_child(grid)
+		defenses = grid
 	for field in TARGET_RULES.DEFENSES:
 		var spec: Array = TARGET_RULES.DEFENSES[field]
-		_add_defense_spin(content, field, spec[0], 0, spec[1], spec[2], spec[3])
+		_add_defense_spin(defenses, field, spec[0], 0, spec[1], spec[2], spec[3])
 
 
 func _build_generator_controls(content: VBoxContainer) -> void:
@@ -116,22 +130,23 @@ func _build_generator_controls(content: VBoxContainer) -> void:
 	_add_dropdown_column(archetype_row, "Secondary", _secondary_archetype_option)
 	_refresh_archetype_options()
 
-	var roll_button := Button.new()
-	roll_button.name = "RollGeneratedMonsterButton"
-	roll_button.text = "Reroll"
-	roll_button.tooltip_text = "Roll a new random generated Practice Room target"
-	roll_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	roll_button.pressed.connect(_on_roll_generated_pressed)
-	content.add_child(roll_button)
+	_roll_button = Button.new()
+	_roll_button.name = "RollGeneratedMonsterButton"
+	_roll_button.text = "Reroll"
+	_roll_button.tooltip_text = "Roll a new random generated Practice Room target"
+	_roll_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_roll_button.pressed.connect(_on_roll_generated_pressed)
+	content.add_child(_roll_button)
 
 
-func _build_labeled_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
+func _build_labeled_row(parent: Container, label_text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
 	var label := Label.new()
 	label.text = label_text
-	label.custom_minimum_size = Vector2(120, 0)
+	label.custom_minimum_size = Vector2(104 if parent is GridContainer else 120, 0)
 	row.add_child(label)
 	return row
 
@@ -174,7 +189,7 @@ func _populate_archetype_options(dropdown: OptionButton, selected_archetype_id: 
 	dropdown.select(0)
 
 
-func _add_defense_spin(parent: VBoxContainer, field: String, label_text: String, min_value: float, max_value: float, step: float, rounded: bool) -> void:
+func _add_defense_spin(parent: Container, field: String, label_text: String, min_value: float, max_value: float, step: float, rounded: bool) -> void:
 	var row := _build_labeled_row(parent, label_text)
 	var spin := SpinBox.new()
 	spin.name = "%sSpin" % field.to_pascal_case()
@@ -263,8 +278,31 @@ func refresh_defenses(defenses: Dictionary) -> void:
 	for field in _defense_spins:
 		var spin: SpinBox = _defense_spins[field]
 		var value: Variant = defenses.get(field, 0)
-		spin.value = roundi(float(value) * 100.0) if PERCENT_FIELDS.has(field) else float(value)
+		spin.set_value_no_signal(roundi(float(value) * 100.0) if PERCENT_FIELDS.has(field) else float(value))
 	_refreshing_defenses = false
+
+
+func set_target_editable(editable: bool) -> void:
+	for spin: SpinBox in _defense_spins.values():
+		spin.editable = editable
+	if _generator_contract_level_spin == null: return
+	_generator_contract_level_spin.editable = editable
+	for button: Button in [_generator_difficulty_option, _generator_type_option, _primary_archetype_option, _secondary_archetype_option, _roll_button]:
+		button.disabled = not editable
+
+
+func show_authored_target(monster: Monster) -> void:
+	_title.text = monster.display_name if monster != null else "Target"
+	_target_health.visible = monster != null
+	for spin: SpinBox in _defense_spins.values():
+		spin.allow_greater = monster != null
+		spin.allow_lesser = monster != null
+	if monster == null: return
+	_target_health.text = "%d HP" % monster.hp
+	var defenses := {}
+	for field in TARGET_RULES.DEFENSES:
+		defenses[field] = monster.get(field)
+	refresh_defenses(defenses)
 
 
 func refresh_generated_info(_draft: GeneratedMonsterDraft) -> void:

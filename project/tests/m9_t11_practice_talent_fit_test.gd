@@ -9,6 +9,7 @@ func run() -> void:
 	root.add_child(room)
 	await settle()
 	var state = room._state
+	var toolbar_edge: float = room.DRAWER_TOP
 	var trees: Array = state.selected_class.trees
 	for i in trees.size():
 		assert(state.set_primary_tree(null))
@@ -22,7 +23,7 @@ func run() -> void:
 		verify(bar.max_value-bar.page <= 1.0,"full Practice tree fits without scrolling at1600x900")
 		var panel: Control = room._talent_overlay_content.get_parent()
 		verify(Rect2(Vector2.ZERO,Vector2(root.size)).encloses(panel.get_global_rect()),"talent panel within viewport")
-		verify(panel.get_global_rect().position.y>=room.find_child("TopActionBar",true,false).get_global_rect().end.y,"system bar clear")
+		verify(panel.get_global_rect().position.y>=toolbar_edge,"system bar clear")
 		if OS.get_cmdline_user_args().has("--visual"):
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(FIT_OUT+trees[i].id+".png")
@@ -32,7 +33,7 @@ func run() -> void:
 	await settle()
 	var panel: Control = room._talent_overlay_content.get_parent()
 	verify(Rect2(Vector2.ZERO,Vector2(root.size)).encloses(panel.get_global_rect()),"small viewport remains bounded")
-	verify(panel.get_global_rect().position.y>=room.find_child("TopActionBar",true,false).get_global_rect().end.y,"small viewport system bar clear")
+	verify(panel.get_global_rect().position.y>=toolbar_edge,"small viewport system bar clear")
 	room.queue_free()
 	await settle()
 	print("PASS Practice talent fit: ",checks)

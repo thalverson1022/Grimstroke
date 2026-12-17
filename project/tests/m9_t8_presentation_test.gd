@@ -12,19 +12,17 @@ func run() -> void:
 	check(state.configure_ranked_build(registry.trees["tree.bladedancer"]), "legal build")
 	var catalog := LegendaryCatalog.all_items()
 	check(catalog.size() == 20, "twenty fixed identities")
-	var expected_text := {"serpents_scales": "Poison ticks have a 20% chance to not consume Poison stacks", "golden_greeves": "Overkill gold is doubled", "hands_of_the_lightning_lord": "Critical hits have a 20% chance to Retrigger"}
+	var expected_text := {"serpents_scales": "Poison ticks have a 20% chance to not consume Poison stacks", "golden_greeves": "Overkill gold is increased by x1000%", "hands_of_the_lightning_lord": "Critical hits have a 20% chance to Retrigger"}
 	for effect_id in expected_text:
 		check(LegendaryCatalog.effect_text(load("res://data/gear/" + effect_id + ".tres")) == expected_text[effect_id], "exact approved compact effect text")
 	check(state._unowned_shop_legendary_paths().size() == 19, "coin remains gated")
-	state.mysterious_coin_unlocked = true
-	check(state._unowned_shop_legendary_paths().size() == 20, "coin unlock adds only coin")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 424242
 	var counts := {}
 	for i in 6000:
 		var offer: GearItem = state._shop_offer_for_tier(GearItem.Tier.LEGENDARY, GearItem.SlotType.WEAPON, rng, "test:%d" % i)
 		counts[offer.id] = int(counts.get(offer.id, 0)) + 1
-	check(counts.size() == 20, "all IDs reachable conditional on Legendary")
+	check(counts.size() == 19, "regular Legendary identities are reachable outside the Cathedral exchange")
 	for count in counts.values(): check(count > 220 and count < 380, "uniform identity sampling witness")
 	for fixed in catalog:
 		check(SaveSystem._gear_from_save_entry(SaveSystem._gear_entry_to_data(fixed)) == fixed, "canonical path identity")

@@ -6,19 +6,15 @@ func check(ok: bool, message: String) -> void:
 		failed = true
 		printerr("FAILED: " + message)
 func check_row(row: Container) -> void:
-	var chips := {}
-	for child in row.find_children("*", "HBoxContainer", true, false):
-		var icon = child.get_node_or_null("Icon")
-		if icon != null: chips[icon.texture] = child
-	for pair in [["status.shred","status.penetration"],["status.decay","status.potency"]]:
-		if not chips.has(GameIcons.icon_for(pair[0])) or not chips.has(GameIcons.icon_for(pair[1])):
-			check(false, "Expected both paired counters")
-			continue
-		var top = chips[GameIcons.icon_for(pair[0])]
-		var bottom = chips[GameIcons.icon_for(pair[1])]
-		check(absf(top.global_position.x - bottom.global_position.x) < 1, "Aligned icon columns")
-		check(bottom.global_position.y >= top.get_global_rect().end.y, "Lower counter is below upper without overlap")
-		check(bottom.get_node("Text").text == "x0", "Inactive count remains visible")
+	var ids := ["status.poison", "status.shred", "status.penetration", "status.decay", "status.potency"]
+	var chips := row.get_children()
+	check(chips.size() == ids.size(), "Expected all five debuffs in the same row")
+	if chips.size() != ids.size(): return
+	for index in ids.size():
+		var chip: Control = chips[index]
+		check(chip.get_node("Icon").texture == GameIcons.icon_for(ids[index]), "Debuff order matches " + ids[index])
+		check(chip.get_node("Text").text == "x0", "Inactive count remains visible")
+		check(absf(chip.global_position.y - chips[0].global_position.y) < 1.0, "Debuffs align on one row")
 func capture(row: Container, mode: String) -> void:
 	for resolution in [Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)]:
 		root.size = resolution
@@ -60,7 +56,7 @@ func _run() -> void:
 	practice.queue_free()
 	await process_frame
 	state.reset()
-	print("Status column placement: " + ("FAIL" if failed else "PASS"))
+	print("Debuff row placement: " + ("FAIL" if failed else "PASS"))
 	quit(1 if failed else 0)
 
 func seed_hud(screen) -> void:

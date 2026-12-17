@@ -20,6 +20,9 @@ func run() -> void:
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
 		await size_to(dimensions)
 		await fresh_town(game)
+		var menu = game._settings_menu_layer
+		var manual_button: Button = menu._navigation_buttons["manual"]
+		check(manual_button.disabled and not menu._manual_attention.visible, "a fresh Adventure starts with the Manual locked")
 		check(state.depart_adventure("tutorial",state.phase7.revision,state.next_adventure_action_id()), "tutorial fixture")
 		state.current_encounter_index = RunFlow.tavern_encounter_count()-1
 		state.run_phase = state.RunPhase.RESULT
@@ -27,8 +30,12 @@ func run() -> void:
 		state.claimed_reward_encounter_indices.append(state.current_encounter_index)
 		check(state.complete_expedition_to_town(), "complete tutorial to real generated offers: " + SaveSystem.last_error)
 		await settle()
+		check(manual_button.disabled and not menu._manual_attention.visible, "the Manual stays locked while Ghit's introduction is pending")
 		check(state.acknowledge_ghit_introduction(), "acknowledge broker: " + SaveSystem.last_error)
 		await settle()
+		check(state.pending_contract_offers.size() == 3 and not manual_button.disabled and menu._manual_attention.visible,
+			"receiving the first three contracts unlocks and highlights the Manual")
+		await shot("manual_discovery_" + str(dimensions.x))
 		var offer: ContractDef = state.pending_contract_offers[0]
 		check(state.accept_adventure_offer(state.contract_offer_key(offer),offer.offer_node.next_nodes[0].id,state.phase7.revision,state.next_adventure_action_id()), "commit exact contract entry")
 		game._show_adventure_destination()
@@ -48,28 +55,42 @@ func run() -> void:
 			await process_frame
 		check(combat._preparation_warmup_finished and stage._stage_texture_cache.size() > 10, "preparation warms retained sprite frames before Fight")
 		var map_button: Button = game._settings_menu_layer._navigation_buttons["map"]
-		var manual_button: Button = game._settings_menu_layer._navigation_buttons["manual"]
 		map_button.pressed.emit()
 		await fade_sample(combat._map_overlay,"combat_map_open_"+str(dimensions.x))
 		var map = combat._map_overlay
 		var footer := map._map_proceed_button.get_parent() as Control
 		var actions := footer.get_children().filter(func(button): return button.visible)
-		check(actions == [map._map_abandon_button, map._map_proceed_button] and actions.all(func(button): return button.disabled) and actions[1].text == "Fight", "inspection map shows only disabled Abandon and Fight")
+		check(actions == [map._map_proceed_button, map._map_abandon_button] and actions.all(func(button): return button.disabled) and actions[0].text == "Fight", "inspection map shows disabled Fight followed by Abandon")
 		map_button.pressed.emit()
 		await fade_sample(combat._map_overlay,"combat_map_close_"+str(dimensions.x))
 		check(not map.visible, "second Map press completes close fade")
 		await point_click(map_button)
-		check(map.visible, "top Map pointer opens inspection")
+		check(map.visible and map_button.button_pressed, "top Map pointer opens inspection and stays inset")
+		check(map._scenic_feedback.text.is_empty() and not map._scenic_feedback.is_visible_in_tree(), "contract inspection has no footer status text")
 		await point_click(map_button)
-		check(not map.visible, "top Map pointer closes inspection")
+		check(not map.visible and not map_button.button_pressed, "top Map pointer closes inspection and releases its inset")
+		state.defeated_generated_boss_ids.append("Swamp::Swamp Hydra")
 		await point_click(manual_button)
-		var manual: Control = combat._monster_manual_overlay
+		var manual: Control = menu._manual
+		check(manual_button.button_pressed and not menu._manual_attention.visible, "opening the Manual clears its highlight")
 		var backdrop := manual.get_child(0) as Button
-		check(manual.visible and not backdrop.flat and backdrop.get_theme_stylebox("normal").bg_color == map.get_child(0).color and backdrop.offset_top == map.get_child(0).offset_top, "Manual uses the Map's translucent backdrop below the top buttons")
+		var log_backdrop := menu._adventure_log.get_child(0) as Button
+		check(manual.visible and not backdrop.flat and backdrop.get_global_rect() == manual.get_global_rect()
+			and backdrop.get_global_rect() == log_backdrop.get_global_rect()
+			and backdrop.get_theme_stylebox("normal").bg_color == log_backdrop.get_theme_stylebox("normal").bg_color,
+			"Manual and Combat Log use the same full-screen translucent backdrop")
 		check(manual.find_child("MonsterManualCloseButton", true, false) == null, "Manual has no separate Close button")
+		var scroll := manual.find_child("MonsterManualScroll", true, false) as ScrollContainer
+		var grid := manual.find_child("MonsterManualBossGrid", true, false) as GridContainer
+		check(is_equal_approx(scroll.size.y, grid.get_combined_minimum_size().y) and scroll.size.x <= 660,
+			"Manual fits its checklist without empty border space")
+		var defeated_boss := grid.find_child("BossRow_swamp_swamp_hydra", true, false)
+		check(defeated_boss != null and defeated_boss.get_child_count() == 2 and defeated_boss.get_child(0).text == "[x]",
+			"the completed boss row has only its checked box and name")
 		await shot("combat_manual_dim_" + str(dimensions.x))
 		await point_click(manual_button)
-		check(not manual.visible, "second Manual pointer press closes the overlay")
+		state.defeated_generated_boss_ids.pop_back()
+		check(not manual.visible and not menu._manual_attention.visible, "closing the Manual leaves its highlight cleared")
 		combat._on_flee_pressed()
 		var flee = combat.get_node("FleeConfirmation")
 		check(flee.dialog_text == "The coward's way out. This will cost you 1 life. Are you sure you want to runaway?", "Flee uses the possessive wording")
@@ -84,7 +105,7 @@ func run() -> void:
 		for i in 10: state.rotation.append(attack)
 		state.set_locked(true)
 		await settle()
-		var action_buttons: Array = [combat._enemy_panel.fight_button(), combat._flee_button, combat._view_log_button]
+		var action_buttons: Array = [combat._enemy_panel.fight_button(), combat._flee_button]
 		var action_rects: Array = action_buttons.map(func(button): return button.get_global_rect())
 		var revision: int = state.phase7.revision
 		var writer_calls := [0]

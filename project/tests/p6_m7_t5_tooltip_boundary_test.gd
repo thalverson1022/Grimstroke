@@ -72,7 +72,7 @@ func run() -> void:
 	state.equipped_charm = gear
 	check(SkillTooltipFormatter.effect_summary(pocket,state).contains("15 credited"),"Pick Pocket floored Increased Gold")
 	check(SkillTooltipFormatter.compact_tooltip(pocket,state).contains("8.0s shared cooldown"),"Pick Pocket shared cooldown")
-	check(SkillTooltipFormatter.effect_summary(skills["skill.big_score"],state).contains("6x your full crit"),"Big Score defining condition")
+	check(SkillTooltipFormatter.effect_summary(skills["skill.big_score"],state).contains("5x your full crit"),"Big Score defining condition")
 	var toxic: Talent = registry.talents["talent.assassin.toxic_tradeoff"]
 	for rank in 5:
 		var text := View.effects(toxic,rank+1)

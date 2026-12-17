@@ -8,11 +8,16 @@ const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 ## its behavior before extraction.
 
 const CARD_TITLE_FONT_SIZE := 20
+const PANEL_MAX_HEIGHT := 550.0
 const RUN_ROW_FONT_SIZE := 17
+const RUN_NAME_WIDTH := 158
+const RUN_ENEMY_WIDTH := 138
+const RUN_OVERKILL_WIDTH := 94
 const MODAL_Z_INDEX := 930
 const INSPECTOR_SCENE := preload("res://scenes/combat/combat_log_inspector.gd")
 
 var practice_mode := false
+var _run_tab_index := 0
 var dojo_training := false
 var category_preview := false
 var _tabs: TabContainer
@@ -45,21 +50,11 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 8)
 	panel.add_child(content)
 
-	var header := HBoxContainer.new()
 	var header_title := Label.new()
 	header_title.text = "Combat Log"
 	header_title.theme_type_variation = &"PanelHeader"
 	header_title.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
-	header.add_child(header_title)
-	var header_spacer := Control.new()
-	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(header_spacer)
-	var close_button := Button.new()
-	close_button.name = "CombatLogClose"
-	close_button.text = "Close"
-	close_button.pressed.connect(close)
-	header.add_child(close_button)
-	content.add_child(header)
+	content.add_child(header_title)
 
 	_tabs = TabContainer.new()
 	_tabs.name = "LogTabs"
@@ -87,13 +82,15 @@ func _ready() -> void:
 
 	_log_label = RichTextLabel.new()
 	_log_label.name = "Event Log"
-	_log_label.custom_minimum_size = Vector2(0, 120)
+	_log_label.fit_content = false
+	_log_label.scroll_active = true
 	_log_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.add_child(_log_label)
 
 	_run_scroll = _scroll_tab("Run Log")
-	if dojo_training: _tabs.set_tab_hidden(_tabs.get_tab_count() - 1, true)
+	_run_tab_index = _tabs.get_tab_count() - 1
+	if dojo_training: _tabs.set_tab_hidden(_run_tab_index, true)
 	var run_tab := VBoxContainer.new()
 	run_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	run_tab.add_theme_constant_override("separation", 8)
@@ -122,15 +119,16 @@ func _ready() -> void:
 
 func _resize_panel() -> void:
 	# A fixed viewport bounds the active page; chart minimums stay inside scrolls.
-	# Centered training logs must clear the Adventure menu along the top.
-	var vertical_margin := 180 if dojo_training else 32
-	_panel.custom_minimum_size = Vector2(minf(1040, size.x - 48), maxf(320, size.y - vertical_margin))
+	# Keep the centered card below the top navigation at either window size.
+	_panel.custom_minimum_size = Vector2(minf(1040, size.x - 48), clampf(size.y - 168, 0, PANEL_MAX_HEIGHT))
 
 
 func _scroll_tab(title: String) -> ScrollContainer:
 	var scroll := ScrollContainer.new()
 	scroll.name = title
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.focus_mode = Control.FOCUS_ALL
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.add_child(scroll)
@@ -193,6 +191,14 @@ func show_log() -> void:
 	UI_MOTION.show(self)
 
 
+func has_fight_details() -> bool:
+	return _category_result != null
+
+
+func show_run_history() -> void:
+	_tabs.current_tab = _run_tab_index
+
+
 func set_run_history(history: Array) -> void:
 	_run_history = []
 	for value in history:
@@ -208,6 +214,7 @@ func _refresh_run_history() -> void:
 	if _run_list == null:
 		return
 	for child in _run_list.get_children():
+		_run_list.remove_child(child)
 		child.queue_free()
 	if not practice_mode:
 		_run_list.add_child(_history_header_row())
@@ -225,9 +232,10 @@ func _history_header_row() -> HBoxContainer:
 	var row := _base_history_row()
 	row.add_child(_history_cell("Fight Number", 112, UIColors.TEXT_GOLD))
 	row.add_child(_history_cell("Contract", 86, UIColors.TEXT_GOLD))
-	row.add_child(_history_cell("Name", 180, UIColors.TEXT_GOLD))
-	row.add_child(_history_cell("Enemy", 210, UIColors.TEXT_GOLD))
+	row.add_child(_history_cell("Name", RUN_NAME_WIDTH, UIColors.TEXT_GOLD))
+	row.add_child(_history_cell("Enemy", RUN_ENEMY_WIDTH, UIColors.TEXT_GOLD))
 	row.add_child(_history_cell("DPS", 78, UIColors.TEXT_GOLD, HORIZONTAL_ALIGNMENT_RIGHT))
+	row.add_child(_history_cell("Overkill %", RUN_OVERKILL_WIDTH, UIColors.TEXT_GOLD, HORIZONTAL_ALIGNMENT_RIGHT))
 	row.add_child(_history_cell("Result", 70, UIColors.TEXT_GOLD))
 	return row
 
@@ -238,9 +246,10 @@ func _history_row(entry: Dictionary) -> HBoxContainer:
 	var contract_count := int(entry.get("contract_count", 0))
 	var contract_count_text := "%d" % contract_count if contract_count > 0 else "-"
 	row.add_child(_history_cell(contract_count_text, 86))
-	row.add_child(_history_cell(String(entry.get("contract_name", "")), 180))
+	row.add_child(_history_cell(String(entry.get("contract_name", "")).trim_suffix(" Contract"), RUN_NAME_WIDTH))
 	row.add_child(_enemy_cell(entry))
 	row.add_child(_history_cell("%.1f" % float(entry.get("player_dps", 0.0)), 78, UIColors.TEXT_NORMAL, HORIZONTAL_ALIGNMENT_RIGHT))
+	row.add_child(_overkill_cell(entry))
 	row.add_child(_history_cell("Win" if bool(entry.get("is_win", false)) else "Loss", 70, UIColors.TEXT_POISON if bool(entry.get("is_win", false)) else UIColors.TEXT_WARNING))
 	return row
 
@@ -269,12 +278,28 @@ func _enemy_cell(entry: Dictionary) -> RichTextLabel:
 	label.bbcode_enabled = true
 	label.fit_content = true
 	label.scroll_active = false
-	label.custom_minimum_size = Vector2(210, 28)
+	label.custom_minimum_size = Vector2(RUN_ENEMY_WIDTH, 28)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_size_override("normal_font_size", RUN_ROW_FONT_SIZE)
 	var color := _enemy_color_for_entry(entry).to_html(false)
 	var name := String(entry.get("enemy_name", "Unknown"))
 	label.text = "[color=#%s]%s[/color]" % [color, name]
+	return label
+
+
+func _overkill_cell(entry: Dictionary) -> Label:
+	var label := _history_cell("0.0%", RUN_OVERKILL_WIDTH, UIColors.TEXT_NORMAL, HORIZONTAL_ALIGNMENT_RIGHT)
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.tooltip_text = "Damage beyond the enemy's maximum HP, as a percentage of that HP."
+	var hp := int(entry.get("enemy_hp", 0))
+	if hp <= 0:
+		label.text = "—"
+	elif bool(entry.get("is_win", false)):
+		var exact := entry.has("overkill_damage")
+		var excess := float(entry.get("overkill_damage", float(entry.get("total_damage", 0.0)) - hp))
+		label.text = ("%.1f%%" if exact else "~%.1f%%") % (100.0 * (maxf(0.0, excess) / hp))
+		if not exact:
+			label.tooltip_text = "Estimated from damage recorded in the older Run Log entry."
 	return label
 
 

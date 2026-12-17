@@ -44,7 +44,8 @@ func normal_contracts() -> void:
 	var state := context()
 	check(Hover.model(skills["skill.virulent_poison"], state).effect == "Next 5 ticks of Poison deal 2x damage", "Normal Virulent retains accepted M7 text")
 	check(Hover.model(skills["skill.touch_of_darkness"], state).effect == "Consume all stacks of Poison. Each stack consumed grants x10% Attack Speed and +2 Base Physical Damage", "Normal Touch retains M7 text")
-	check(Hover.model(skills["skill.beguiling_presence"], state).effect == "Consume all stacks of Decay. Each stack consumed grants +1 Base Elemental Damage", "Normal Beguiling retains M7 minimal omission")
+	check(Hover.model(skills["skill.beguiling_presence"], state).effect == "Consume all stacks of Decay. Each consumed stack grants +2 Base Elemental Damage. You become immune to Cleanse for the full duration, even at zero stacks.", "Normal Beguiling shows its revised elemental bonus")
+	check(Hover.model(skills["skill.beguiling_presence"], state).cooldown == "Cooldown: 20s", "Beguiling displays the revised cooldown")
 	check(not text("skill.killers_mark", state).contains("Decay"), "Normal Death Strike has no Umbral bonus")
 	check(Formatter.conditions_for(skills["skill.beguiling_presence"], state).contains("caps at 100%"), "Normal effective crit still capped")
 	var forced: Skill = load("res://data/skills/poison_strike_legendary.tres")
@@ -108,7 +109,7 @@ func crown_and_timers() -> void:
 	check(stats.legendary_crown and is_equal_approx(stats.increased_buff_duration, 0.2), "Actual Crown resolves strength flag and duration affix")
 	check(Hover.model(skills["skill.virulent_poison"], state).effect == "Next 5 ticks of Poison deal 3x damage", "Crown doubles bonus above baseline, not multiplier")
 	check(Hover.model(skills["skill.touch_of_darkness"], state).effect.contains("x20% Attack Speed and +4 Base Physical Damage"), "Crown doubles Touch bonuses only")
-	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+2 Base Elemental Damage"), "Crown doubles Beguiling strength")
+	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+4 Base Elemental Damage"), "Crown doubles Beguiling strength")
 	check(Hover.model(skills["skill.touch_of_darkness"], state).duration == "Duration: 14.4s", "Actual Crown Touch duration")
 	check(Hover.model(skills["skill.beguiling_presence"], state).duration == "Duration: 12s", "Actual Crown Beguiling duration")
 	check(Hover.model(skills["skill.master_of_poisons"], state).duration == "Duration: 6s", "Actual Crown Master duration")
@@ -118,11 +119,11 @@ func crown_and_timers() -> void:
 	check(Hover.model(skills["skill.virulent_poison"], state).duration == "", "Crown preserves untimed Virulent omission")
 	check(Category.tooltip(skills["skill.virulent_poison"], state).contains("3x damage"), "Category preview cannot bypass resolved Crown strength")
 	state.equipped_charm = gear("signet_of_the_old_kings")
-	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+2 Base Elemental Damage and +6% Attack Speed"), "Crown and Signet show actual converted per-stack bonuses")
+	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+4 Base Elemental Damage and +6% Attack Speed"), "Crown and Signet show actual converted per-stack bonuses")
 	var detail := Formatter.conditions_for(skills["skill.beguiling_presence"], state)
 	check(detail.contains("uncapped critical chance") and detail.contains("cannot crit") and not detail.contains("caps at 100%"), "Signet details preserve uncapped conversion input")
 	state.equipped_helm = null
-	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+1 Base Elemental Damage and +3% Attack Speed"), "Signet alone conversion")
+	check(Hover.model(skills["skill.beguiling_presence"], state).effect.contains("+2 Base Elemental Damage and +3% Attack Speed"), "Signet alone conversion")
 	state.equipped_charm = null
 	check(not Hover.model(skills["skill.beguiling_presence"], state).effect.contains("Attack Speed"), "Unequip refresh removes conversion wording")
 	# Fractional authored affix tests the ceiling to milliseconds used by combat.

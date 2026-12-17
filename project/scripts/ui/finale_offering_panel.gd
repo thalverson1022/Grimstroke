@@ -404,7 +404,7 @@ func _confirm() -> void:
 
 
 func _offering_tooltip(button: Control, offering_id: String) -> Control:
-	return CardStyle.build_text_tooltip(button, CATALOG.HOVER_EFFECTS[offering_id], CATALOG.CHOICE_LABELS[offering_id])
+	return CardStyle.build_text_tooltip(button, CATALOG.HOVER_EFFECTS[offering_id], CATALOG.hover_title(offering_id))
 
 
 func _button(parent: Control, node_name: String, title: String) -> GearCompareButton:

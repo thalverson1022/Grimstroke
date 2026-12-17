@@ -1,10 +1,5 @@
 extends SceneTree
-## Focused P2:R4:T7 check for Knives' Legendary reward choice, plus
-## P2:R9:T4 hand-verification of the 3 additional Legendaries (Bandit
-## Blade, Umbral Stiletto, Bejeweled Push Dagger) and P2:R9:T5's seeded
-## 2-of-5 choice (no longer a fixed Wyvern Kriss/Mithril Karambit pair --
-## reproducibility of that choice across seeds is covered separately in
-## run_rng_context_test.gd, alongside the shop's other seeded-RNG checks).
+## Verify Knives' gear claim and the original Legendary weapons' effects.
 
 
 func _initialize() -> void:
@@ -48,24 +43,13 @@ func _initialize() -> void:
 	assert(build_state.gold == 42)
 	assert(build_state.has_pending_reward_choice())
 
-	# P2:R9:T5 -- Knives now offers a seeded random choice of 2 of a 5-item
-	# Legendary pool instead of a fixed Wyvern Kriss/Mithril Karambit pair.
-	# This asserts the choice is well-formed (2 distinct Legendary-tier
-	# items, both members of the authored pool) rather than which 2
-	# specifically -- seed reproducibility of the choice itself is covered
-	# in run_rng_context_test.gd.
 	assert(build_state.pending_reward_choices.size() == 2)
 	assert(build_state.pending_reward_choices[0].id != build_state.pending_reward_choices[1].id)
-	assert(build_state.pending_reward_choices.all(func(gear): return gear.tier == GearItem.Tier.LEGENDARY))
-	var legendary_pool_ids: Array[String] = []
-	for gear in knives.reward.legendary_choice_pool:
-		legendary_pool_ids.append(gear.id)
-	for choice in build_state.pending_reward_choices:
-		assert(legendary_pool_ids.has(choice.id))
+	assert(build_state.pending_reward_choices[1].tier != GearItem.Tier.LEGENDARY)
 
 	var chosen: GearItem = build_state.pending_reward_choices[0]
 	assert(build_state.choose_pending_reward_gear(chosen))
-	assert(build_state.equipped_weapon == chosen)
+	assert(build_state.has_inventory_item(chosen) or build_state.equipped_item_for_slot(chosen.slot) == chosen)
 	assert(not build_state.has_pending_reward_choice())
 	assert(build_state.continue_after_win())
 	assert(build_state.run_phase == BuildState.RunPhase.CONTRACT_ROUTE)
@@ -121,7 +105,7 @@ func _initialize() -> void:
 	assert(is_equal_approx(bejeweled_stats.crit_chance, 0.15))
 	assert(is_equal_approx(bejeweled_stats.min_cast_time_proc_chance, 0.2))
 
-	print("Legendary reward check: OK")
+	print("PASS: Knives reward and Legendary effects")
 	quit()
 
 

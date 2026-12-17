@@ -6,8 +6,10 @@ extends RefCounted
 
 const LEGACY_SAVE_PATH := "user://save.json"
 const SAVE_PATH := "user://adventure_p7.json"
-const SAVE_VERSION := 9
-const RULESET := "grimstroke.phase7.m6"
+const SAVE_VERSION := 10
+const RULESET := "grimstroke.phase7.m8"
+const M6_SAVE_VERSION := 9
+const M6_RULESET := "grimstroke.phase7.m6"
 const M5_SAVE_VERSION := 8
 const M5_RULESET := "grimstroke.phase7.m5"
 const TOWN_UPGRADES = preload("res://scripts/systems/town_upgrade_catalog.gd")
@@ -532,11 +534,14 @@ static func _data_error(data: Dictionary) -> String:
 
 ## Share this call's validated build with its dry-run/load consumer.
 ## The same immutable input formerly decoded and validated the build twice.
-static func _validated_data(data: Dictionary) -> Dictionary:
+static func _validated_data(data: Dictionary, validate_retired: bool = false) -> Dictionary:
 	if data.has("suspension") and (typeof(data.suspension) != TYPE_STRING or data.suspension != SUSPENSION): return {"error": "Unsupported Adventure suspension marker."}
 	if typeof(data.get("save_version")) != TYPE_INT: return {"error": "Invalid Adventure save version."}
 	var m5: bool = data.save_version == M5_SAVE_VERSION and data.get("ruleset") == M5_RULESET
-	if not m5 and (data.save_version != SAVE_VERSION or data.get("ruleset") != RULESET): return {"error": "Unsupported Adventure envelope or ruleset."}
+	var m6: bool = data.save_version == M6_SAVE_VERSION and data.get("ruleset") == M6_RULESET
+	var current: bool = data.save_version == SAVE_VERSION and data.get("ruleset") == RULESET
+	if not current and not (validate_retired and (m5 or m6)):
+		return {"error": "Unsupported Adventure envelope or ruleset."}
 	var seed: Variant = data.get("adventure_seed", 1)
 	if typeof(seed) != TYPE_INT: return {"error": "Invalid Adventure seed."}
 	var schema := Phase7AdventureState.M5_SCHEMA if m5 else Phase7AdventureState.SCHEMA
@@ -574,8 +579,8 @@ static func _validated_data(data: Dictionary) -> Dictionary:
 
 ## Full dry-run decoding is also required for backup rotation: an unsupported
 ## nested route cannot be discarded merely because its envelope is recognized.
-static func _full_data_error(data: Dictionary) -> String:
-	var checked := _validated_data(data)
+static func _full_data_error(data: Dictionary, validate_retired: bool = false) -> String:
+	var checked := _validated_data(data, validate_retired)
 	var error: String = checked.error
 	if error != "": return error
 	data = checked.data
@@ -687,6 +692,8 @@ static func _load_run_result(state) -> Dictionary:
 	if candidate_stats.derivation_error != "":
 		candidate.free()
 		return _outcome("failed", candidate_stats.derivation_error)
+	if candidate.run_phase == candidate.RunPhase.RESULT and candidate.last_fight_won and not candidate.has_c30_completion() and not candidate.has_claimed_current_reward() and candidate.phase7.mountain.is_empty():
+		candidate.freeze_fought_rewards(candidate_stats)
 	if not candidate.secondary_subclass_offer_ids.is_empty():
 		var seen: Array[String] = []
 		for id in candidate.secondary_subclass_offer_ids:
@@ -888,15 +895,18 @@ static func _valid_run_shapes(data: Dictionary, expected_item_schema: int = 0) -
 		for key in ["contract_name", "enemy_name", "enemy_role", "enemy_color"]:
 			if row.has(key) and typeof(row[key]) != TYPE_STRING:
 				return false
-		for key in ["total_damage", "player_dps", "required_dps", "dps_difference"]:
+		for key in ["total_damage", "overkill_damage", "player_dps", "required_dps", "dps_difference"]:
 			if row.has(key) and (typeof(row[key]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(row[key]))):
 				return false
+		if float(row.get("overkill_damage", 0.0)) < 0.0:
+			return false
 		if row.has("is_win") and typeof(row.is_win) != TYPE_BOOL:
 			return false
 	for field in ["adventure_seed", "gold", "completed_contract_count", "current_encounter_index", "run_phase", "run_outcome", "shop_round_index", "contract_offer_index", "shop_reroll_count", "shop_reroll_cost"]:
 		if typeof(data.get(field, 0)) != TYPE_INT or data.get(field, 0) < 0:
 			return false
-	for field in ["shop_unlocked", "shop_round_pending", "shop_reroll_used", "last_fight_won", "tavern_map_choice_made"]:
+	for field in ["shop_unlocked", "shop_round_pending", "shop_reroll_used", "last_fight_won", "tavern_map_choice_made",
+		"skip_contract_departure_confirmation", "skip_temper_confirmation"]:
 		if typeof(data.get(field, false)) != TYPE_BOOL:
 			return false
 	if data.has("reward_result_basis"):
@@ -913,6 +923,14 @@ static func _valid_run_shapes(data: Dictionary, expected_item_schema: int = 0) -
 		if reward_potion_count > 3 or (reward_potion_count > 0 and not basis.is_win): return false
 		if int(basis.get("bonus_gear_remaining", 0)) > mini(int(basis.get("potion_gambler", 0)), data.pending_reward_choices.size()):
 			return false
+		var fought: Variant = basis.get("fought_rewards", {})
+		if typeof(fought) != TYPE_DICTIONARY: return false
+		if not fought.is_empty():
+			if not basis.is_valid or not basis.is_win or fought.size() != 3: return false
+			for field in ["gold", "overkill_gold"]:
+				if typeof(fought.get(field)) != TYPE_INT or fought[field] < 0: return false
+			var magic_find: Variant = fought.get("magic_find")
+			if typeof(magic_find) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(magic_find)) or magic_find < 0: return false
 	return true
 
 static func _serialize(state) -> Dictionary:
@@ -944,6 +962,8 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"ghit_introduction_pending": state.ghit_introduction_pending,
 		"dojo_intro_beat": state.dojo_intro_beat,
 		"blacksmith_intro_beat": state.blacksmith_intro_beat,
+		"skip_contract_departure_confirmation": state.skip_contract_departure_confirmation,
+		"skip_temper_confirmation": state.skip_temper_confirmation,
 		"cathedral_intro_beat": state.cathedral_intro_beat,
 		"cathedral_pending_gear": _gear_list_to_data(state.cathedral_pending_gear),
 		"cathedral_pending_potions": state.cathedral_pending_potions.duplicate(true),
@@ -953,7 +973,6 @@ static func _serialize_run_fields(state) -> Dictionary:
 		"cathedral_result": state.cathedral_result,
 		"alchemist_intro_beat": state.alchemist_intro_beat,
 		"shop_intro_beat": state.shop_intro_beat,
-		"mysterious_coin_unlocked": state.mysterious_coin_unlocked,
 		"selected_class": _resource_path_or_null(state.selected_class),
 		"selected_trees": _resource_paths(state.selected_trees),
 		"selected_talents": _resource_paths(state.selected_talents),
@@ -1009,14 +1028,15 @@ static func _serialize_run_fields(state) -> Dictionary:
 		),
 		"run_outcome": state.run_outcome,
 		"last_fight_won": state.last_fight_won,
-		# Original result basis only: reward-time equipment derives its component afresh.
+		# Carry the original result and the reward receipt through suspension.
 		"reward_result_basis": {"is_valid": state.last_combat_result.is_valid if state.last_combat_result != null else bool(state.reward_result_basis.get("is_valid", false)),
 			"is_win": state.last_combat_result.is_win if state.last_combat_result != null else bool(state.reward_result_basis.get("is_win", false)),
 			"overkill_damage": state.last_combat_result.overkill_damage if state.last_combat_result != null else float(state.reward_result_basis.get("overkill_damage", 0.0)),
 			"potion_midas": int(state.reward_result_basis.get("potion_midas", 0)),
 			"potion_gambler": int(state.reward_result_basis.get("potion_gambler", 0)),
 			"cathedral_gold": int(state.reward_result_basis.get("cathedral_gold", 0)),
-			"bonus_gear_remaining": int(state.reward_result_basis.get("bonus_gear_remaining", 0))},
+			"bonus_gear_remaining": int(state.reward_result_basis.get("bonus_gear_remaining", 0)),
+			"fought_rewards": state.reward_result_basis.get("fought_rewards", {}).duplicate(true)},
 		"tavern_map_choice_made": state.tavern_map_choice_made,
 		# build_locked is intentionally not persisted -- any load should
 		# require re-confirming the build lock before fighting again.
@@ -1024,7 +1044,6 @@ static func _serialize_run_fields(state) -> Dictionary:
 
 
 static func _deserialize(data: Dictionary, state, validated_offer_data: Dictionary = {}) -> bool:
-	state.mysterious_coin_unlocked = data.get("mysterious_coin_unlocked", false)
 	last_generated_load_notices = PackedStringArray()
 	last_gear_load_notices = PackedStringArray()
 	var resolved_class: ClassDef = null
@@ -1086,7 +1105,10 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.ghit_introduction_pending = data.get("ghit_introduction_pending", false)
 	state.dojo_intro_beat = data.get("dojo_intro_beat", 0)
 	state.blacksmith_intro_beat = data.get("blacksmith_intro_beat", 0)
+	state.skip_contract_departure_confirmation = data.get("skip_contract_departure_confirmation", false)
+	state.skip_temper_confirmation = data.get("skip_temper_confirmation", false)
 	state.cathedral_intro_beat = data.get("cathedral_intro_beat", 0)
+	state.cathedral_basic_dagger_streak = 0
 	state.cathedral_pending_gear = _gear_list_from_save_data(data.get("cathedral_pending_gear", []), "cathedral_pending_gear")
 	state.cathedral_pending_potions = data.get("cathedral_pending_potions", []).duplicate(true)
 	state.cathedral_pending_blessing = data.get("cathedral_pending_blessing", {}).duplicate(true)
@@ -1096,6 +1118,7 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.alchemist_intro_beat = data.get("alchemist_intro_beat", 0)
 	state.shop_intro_beat = data.get("shop_intro_beat", 0)
 	state.phase7 = data.phase7.duplicate(true)
+	state.phase7.free_dojo_respec_used = data.phase7.get("free_dojo_respec_used", false)
 	if state.phase7.status == "alive":
 		var recorded_lives: int = data.get("cathedral_blessings", []).count("life")
 		state.phase7.lives = mini(state.phase7.max_lives, state.phase7.lives + recorded_lives)
@@ -1122,12 +1145,16 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.shop_round_index = int(data.get("shop_round_index", 0))
 	state.shop_offers = _gear_list_from_save_data(data.get("shop_offers", []), "shop_offers")
 	state.town_shop_slots = data.get("town_shop_slots", []).duplicate(true)
+	if data.has("town_services"):
+		state.shop_reroll_cost = TOWN_UPGRADES.reroll_price(data.town_services, state.shop_reroll_count)
 	state.town_potion_offers = data.get("town_potion_offers", []).duplicate(true)
 	state.potion_reroll_count = data.get("potion_reroll_count", 0)
 	state.carried_potions = data.get("carried_potions", []).duplicate(true)
 	# Legacy selections did not spend their carried copies. Leave those copies in the belt.
 	state.applied_fight_potions = data.get("applied_fight_potions", []).duplicate(true)
 	state.town_services = data.town_services.duplicate(true)
+	var add_tithe_relic: bool = not state.town_services.levels.has(TOWN_UPGRADES.TITHE_RELIC)
+	if add_tithe_relic: state.town_services.levels[TOWN_UPGRADES.TITHE_RELIC] = 0
 	if data.has("backpack_positions"):
 		var positions: Array = data.backpack_positions
 		if positions.size() != state.inventory.size(): return false
@@ -1137,6 +1164,8 @@ static func _deserialize(data: Dictionary, state, validated_offer_data: Dictiona
 	state.town_upgrade_offers = data.town_upgrade_offers.duplicate(true)
 	state.relic_purchase_order = data.get("relic_purchase_order", TOWN_UPGRADES.legacy_order(state.town_services)).duplicate()
 	if not data.has("relic_purchase_order"): TOWN_UPGRADES.retire_potion_offer(state.town_upgrade_offers, state.town_services)
+	if add_tithe_relic:
+		TOWN_UPGRADES.add_new_relic_to_legacy_stock(state.town_upgrade_offers, state.town_services, data.phase7.run_id, state.shop_round_index)
 	state.pending_reward_choices = _gear_list_from_save_data(data.get("pending_reward_choices", []), "pending_reward_choices")
 	var resolved_equipped := _equipped_gear_from_save_data(data)
 	state.equipped_weapon = resolved_equipped.get(GearItem.SlotType.WEAPON)
@@ -2144,7 +2173,7 @@ static func _run_encounter_history_from_data(list) -> Array[Dictionary]:
 		if not value is Dictionary:
 			continue
 		var row: Dictionary = value
-		out.append({
+		var entry := {
 			"fight_number": int(row.get("fight_number", out.size() + 1)),
 			"contract_count": int(row.get("contract_count", 0)),
 			"contract_name": String(row.get("contract_name", "")),
@@ -2158,7 +2187,10 @@ static func _run_encounter_history_from_data(list) -> Array[Dictionary]:
 			"required_dps": maxf(0.0, float(row.get("required_dps", 0.0))),
 			"dps_difference": float(row.get("dps_difference", 0.0)),
 			"is_win": bool(row.get("is_win", false)),
-		})
+		}
+		if row.has("overkill_damage"):
+			entry["overkill_damage"] = float(row.overkill_damage)
+		out.append(entry)
 	return out
 
 
@@ -2270,7 +2302,9 @@ static func _town_stock_error(data: Dictionary) -> String:
 	for field in ["shop_round_index", "shop_reroll_count", "shop_reroll_cost"]:
 		if typeof(data.get(field)) != TYPE_INT or data[field] < 0 or data[field] > 2147483647: return "Invalid stock counter."
 	if typeof(data.get("shop_reroll_used")) != TYPE_BOOL or data.shop_reroll_used != (data.shop_reroll_count > 0): return "Invalid reroll receipt."
-	if data.shop_reroll_cost != TOWN_UPGRADES.reroll_price(services, data.shop_reroll_count): return "Invalid next reroll fee."
+	var fee: int = data.shop_reroll_cost
+	if fee != TOWN_UPGRADES.reroll_price(services, data.shop_reroll_count) and fee != TOWN_UPGRADES.legacy_reroll_price(services, data.shop_reroll_count):
+		return "Invalid next reroll fee."
 	var run_id: String = data.phase7.run_id
 	var cycle: int = data.shop_round_index
 	var potion_rerolls: Variant = data.get("potion_reroll_count", 0)

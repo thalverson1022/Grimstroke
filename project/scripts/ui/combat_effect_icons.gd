@@ -239,7 +239,7 @@ func _refresh_inspector() -> void:
 	lines.append("\nEnemy statuses: Poison %d | Shred %d | Decay %d" % [int(model.statuses.get("poison", 0)), int(model.statuses.get("shred", 0)), int(model.statuses.get("decay", 0))])
 	var mug: Skill = preload("res://scripts/systems/p6_thief_contracts.gd").skill("mug")
 	lines.append("Stash: %d | Stolen this fight: %d | Mug bonus: +%d/%d" % [model.stash, model.stolen, mug.stolen_gold_damage_bonus(model.stolen), mug.stolen_gold_base_cap])
-	lines.append("Gilded counted stash: %d/500 | Gilded crit damage contribution: +%.0f%%\nSilvered crit chance contribution: +%.0f%% (cap %.0f%%)" % [int(model.gold_stats.get("gilded_counted_gold", 0)), float(model.gold_stats.get("gilded_crit_bonus", 0)) * 100, float(model.gold_stats.get("silvered_crit_bonus", 0)) * 100, float(model.gold_stats.get("silvered_cap", 0)) * 100])
+	lines.append("Gilded counted stash: %d/500 | Gilded crit damage contribution: +%.1f%%\nSilvered crit chance contribution: +%.0f%% (cap %.0f%%)" % [int(model.gold_stats.get("gilded_counted_gold", 0)), float(model.gold_stats.get("gilded_crit_bonus", 0)) * 100, float(model.gold_stats.get("silvered_crit_bonus", 0)) * 100, float(model.gold_stats.get("silvered_cap", 0)) * 100])
 	if model.gold_stats.has("crit_chance"):
 		lines.append("Total crit chance: %.1f%% | Total crit damage: %.2fx" % [float(model.gold_stats.crit_chance) * 100, float(model.gold_stats.crit_multiplier)])
 	lines.append("\nShared skill cooldowns")

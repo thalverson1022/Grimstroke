@@ -1,6 +1,7 @@
 extends Control
 
 const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
+const CONTRACT_OFFER_CARD = preload("res://scripts/ui/contract_offer_card.gd")
 ## Full-screen combat presentation. Drawers/navigation remain owned by GameRoot;
 ## this screen owns the stage, compact preparation controls and result overlays.
 
@@ -9,6 +10,8 @@ var _reward_continue_busy := false
 signal main_menu_pressed
 signal adventure_restart_pressed
 signal save_and_quit_pressed
+signal combat_log_ready(result: CombatResolver.CombatResult, monster: Monster)
+signal combat_log_preview_changed(enabled: bool)
 
 const CHARACTER_STATS_SCENE := preload("res://scenes/combat/character_stats_panel.tscn")
 const ENEMY_SCENE := preload("res://scenes/combat/enemy_panel.tscn")
@@ -16,7 +19,6 @@ const ACTIVE_TALENTS_SCENE := preload("res://scenes/combat/active_talents_panel.
 const AVAILABLE_SKILLS_SCENE := preload("res://scenes/combat/available_skills_panel.tscn")
 const SKILL_BUILD_SCENE := preload("res://scenes/combat/skill_build_panel.tscn")
 const GEAR_SCENE := preload("res://scenes/combat/gear_panel.tscn")
-const LOG_OVERLAY_SCENE := preload("res://scenes/combat/log_overlay.tscn")
 const TALENT_OVERLAY_SCENE := preload("res://scenes/combat/talent_overlay.tscn")
 const STORY_OVERLAY_SCENE := preload("res://scenes/combat/story_overlay.tscn")
 const SECONDARY_SUBCLASS_OVERLAY_SCENE := preload("res://scenes/combat/secondary_subclass_overlay.tscn")
@@ -24,7 +26,6 @@ const REWARD_CHOICE_OVERLAY_SCENE := preload("res://scenes/combat/reward_choice_
 const SHOP_OVERLAY_SCENE := preload("res://scenes/combat/shop_overlay.tscn")
 const CONTRACT_OVERLAY_SCENE := preload("res://scenes/combat/contract_overlay.tscn")
 const MAP_OVERLAY_SCENE := preload("res://scenes/combat/map_overlay.tscn")
-const MONSTER_MANUAL_OVERLAY_SCENE := preload("res://scenes/combat/monster_manual_overlay.tscn")
 const COMBAT_STAGE_SCRIPT := preload("res://scripts/ui/combat_stage.gd")
 const COMBAT_STATUS_ICONS := preload("res://scripts/ui/combat_status_icons.gd")
 const TAVERN_FIREPLACE_GLOW_OVERLAY_SCRIPT := preload("res://scripts/ui/tavern_fireplace_glow_overlay.gd")
@@ -149,7 +150,6 @@ var _seed_label: Label
 var _phase_label: Label
 var _lock_label: Label
 var _next_action_label: Label
-var _view_log_button: Button
 var _fight_button_row: HBoxContainer
 var _flee_button: Button
 var _retry_button: Button
@@ -157,7 +157,6 @@ var _restart_adventure_button: Button
 var _skill_cluster: VBoxContainer
 var _combat_content: VBoxContainer
 var _category_preview
-var _log_overlay
 var _map_overlay
 var _mountain_overlay: ColorRect
 var _mountain_map
@@ -169,7 +168,6 @@ var _playback_harpee_rotation: Array[Skill] = []
 var _playback_harpee_cooldown_factor := 1.0
 var _playback_finale_signature: Dictionary = {}
 var _harpee_icons: Dictionary = {}
-var _monster_manual_overlay
 var _talent_overlay
 var _contract_offer_after_talents := false
 var _story_overlay
@@ -204,6 +202,7 @@ var _hud_name_label: Label
 var _hud_hp_text_label: Label
 var _hud_health_bar: ProgressBar
 var _hud_effect_row: FlowContainer
+var _hud_control_row: FlowContainer
 var _potion_defense_restore: Dictionary = {}
 var _hud_status_row: FlowContainer
 var _hud_status_chips := {}
@@ -248,8 +247,7 @@ var _playback_controls: PlaybackControls
 var hud_status_chip_flash_count := 0
 var _player_effects: VBoxContainer
 var _applied_potion_row: HBoxContainer
-var _cathedral_buff_row: HFlowContainer
-var _cathedral_playback_blessings: Array = []
+var _cathedral_playback_blessings: Variant = null
 var _applied_potion_icons: Dictionary = {}
 var _effect_icons: CombatEffectIcons
 var _skip_playback_on_fight := false
@@ -343,7 +341,7 @@ func _ready() -> void:
 	_playback_presenter.set_combat_stage(_combat_stage)
 	_playback_presenter.set_skill_build_panel(_skill_build_panel)
 	_playback_presenter.set_popup_layer(_popup_layer)
-	_playback_presenter.set_hud_widgets(_hud_hp_text_label, _hud_health_bar, _hud_info_label, _hud_resist_label, _clear_hud_status_chips, _add_hud_status_chip, _flash_hud_status_chips)
+	_playback_presenter.set_hud_widgets(_hud_hp_text_label, _hud_health_bar, _hud_info_label, _hud_resist_label, _clear_hud_status_chips, _add_hud_status_chip, _flash_hud_status_chips, _refresh_defense_tooltips)
 	_playback_presenter.finished.connect(_on_playback_finished)
 	_playback_presenter.gold_stolen_played.connect(_on_playback_gold_stolen)
 	_playback_presenter.cast_played.connect(_on_mountain_cast_played)
@@ -362,25 +360,19 @@ func _ready() -> void:
 	# via the panel's public fight_button() accessor rather than reaching
 	# into its private field.
 	var fight_button: Button = _enemy_panel.fight_button()
-	fight_button.custom_minimum_size = Vector2(148, 52)
 	_fight_button_row.add_child(fight_button)
 	_flee_button.reparent(_fight_button_row)
-	_flee_button.custom_minimum_size = fight_button.custom_minimum_size
-	_view_log_button = Button.new()
-	_view_log_button.text = "Combat Log"
-	_view_log_button.custom_minimum_size = fight_button.custom_minimum_size
-	_view_log_button.disabled = true
-	_view_log_button.pressed.connect(func(): _log_overlay.show_log())
-	_fight_button_row.add_child(_view_log_button)
-	# Keep this action row and its captions stationary across press/disable.
-	# The shared theme intentionally uses different padding for these states.
-	for button in [fight_button, _flee_button, _view_log_button]:
-		var normal: StyleBox = button.get_theme_stylebox("normal")
-		for state_name in ["hover", "pressed", "disabled", "focus"]:
-			var style: StyleBox = button.get_theme_stylebox(state_name).duplicate()
-			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-				style.set_content_margin(side, normal.get_content_margin(side))
-			button.add_theme_stylebox_override(state_name, style)
+	# Use the same compact padding in every state so the row stays still.
+	for button: Button in [fight_button, _flee_button]:
+		CardStyle.use_compact_combat_padding(button)
+	var action_size := fight_button.get_combined_minimum_size().max(_flee_button.get_combined_minimum_size())
+	fight_button.custom_minimum_size = action_size
+	_flee_button.custom_minimum_size = action_size
+	# Keep the left-aligned icon and label together within the shared button width.
+	var flee_label_width := _flee_button.get_theme_font("font").get_string_size(_flee_button.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, _flee_button.get_theme_font_size("font_size")).x
+	var flee_content_width := flee_label_width + _flee_button.get_theme_constant("icon_max_width") +		+ _flee_button.get_theme_constant("h_separation")
+	CardStyle.use_compact_combat_padding(_flee_button, maxf(5.0, floorf((action_size.x - flee_content_width) * 0.5)))
 	_sync_combat_play_area_reserved_height()
 	call_deferred("_sync_combat_play_area_reserved_height")
 
@@ -422,9 +414,6 @@ func _ready() -> void:
 		_build_finale_overlay()
 		for control in [_combat_window, _hud_health_bar, _fight_button_row]:
 			control.item_rect_changed.connect(_sync_mountain_result_layout, CONNECT_DEFERRED)
-	_monster_manual_overlay = MONSTER_MANUAL_OVERLAY_SCENE.instantiate()
-	add_child(_monster_manual_overlay)
-	_monster_manual_overlay.z_index = TOP_MODAL_OVERLAY_Z_INDEX
 	_talent_overlay = TALENT_OVERLAY_SCENE.instantiate()
 	_talent_overlay.secondary_tree_chosen.connect(_on_talent_secondary_tree_chosen)
 	_talent_overlay.visibility_changed.connect(_on_talent_overlay_visibility_changed)
@@ -442,12 +431,7 @@ func _ready() -> void:
 	_secondary_subclass_overlay = SECONDARY_SUBCLASS_OVERLAY_SCENE.instantiate()
 	_secondary_subclass_overlay.tree_chosen.connect(_on_secondary_tree_pressed)
 	add_child(_secondary_subclass_overlay)
-	_log_overlay = LOG_OVERLAY_SCENE.instantiate()
-	add_child(_log_overlay)
-	_log_overlay.z_index = TOP_MODAL_OVERLAY_Z_INDEX
-	preload("res://scripts/ui/play_area_focus.gd").fit_below(_log_overlay, _combat_window)
-	_log_overlay.set_run_history(BuildState.run_encounter_history)
-	for overlay in [_map_overlay, _monster_manual_overlay, _talent_overlay, _log_overlay]:
+	for overlay in [_map_overlay, _talent_overlay]:
 		overlay.visibility_changed.connect(_track_overlay_visibility.bind(overlay))
 	if _mountain_overlay != null:
 		_mountain_overlay.visibility_changed.connect(_track_overlay_visibility.bind(_mountain_overlay))
@@ -606,9 +590,13 @@ func _build_combat_window() -> PanelContainer:
 	_flee_button = Button.new()
 	_flee_button.name = "FleeEncounterButton"
 	_flee_button.text = "Flee"
+	_flee_button.icon = GameIcons.load_texture("res://assets/ui/icons/flee_speed_lines.png")
+	_flee_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_flee_button.expand_icon = true
+	_flee_button.add_theme_constant_override("icon_max_width", 32)
 	_flee_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_flee_button.pressed.connect(_on_flee_pressed)
-	# Reparented into the shared Fight/Flee/Combat Log action row in _ready.
+	# Reparented into the centered Fight/Flee row in _ready.
 	content.add_child(_flee_button)
 
 	_restart_adventure_button = Button.new()
@@ -622,7 +610,7 @@ func _build_combat_window() -> PanelContainer:
 	combat_content_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(combat_content_spacer)
 
-	# Fight + Combat Log now live inside the Combat window's lower band. The
+	# Fight and Flee live inside the combat window's lower band. The
 	# band is reserved out of the combat play area, so sprites/HUD/outcome
 	# presentation stay anchored where they were before the panel grew.
 	_fight_button_row = HBoxContainer.new()
@@ -767,6 +755,7 @@ func _build_enemy_hud() -> VBoxContainer:
 	values_row.anchor_right = 1.0
 	values_row.anchor_top = 0.0
 	values_row.anchor_bottom = 0.0
+	values_row.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	values_row.offset_left = -560.0
 	values_row.offset_right = 0.0
 	values_row.offset_top = 18.0
@@ -799,7 +788,7 @@ func _build_enemy_hud() -> VBoxContainer:
 	armor_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	armor_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	armor_icon.mouse_filter = Control.MOUSE_FILTER_STOP
-	armor_icon.tooltip_text = "Armor: Reduces Physical Damage"
+	armor_icon.tooltip_text = COMBAT_STATUS_ICONS.armor_tooltip(0)
 	values_row.add_child(armor_icon)
 	_hud_info_label = Label.new()
 	_hud_info_label.tooltip_text = armor_icon.tooltip_text
@@ -814,7 +803,7 @@ func _build_enemy_hud() -> VBoxContainer:
 	poison_resist_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	poison_resist_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	poison_resist_icon.mouse_filter = Control.MOUSE_FILTER_STOP
-	poison_resist_icon.tooltip_text = "Resistance: Reduces elemental damage"
+	poison_resist_icon.tooltip_text = COMBAT_STATUS_ICONS.resistance_tooltip(0.0)
 	values_row.add_child(poison_resist_icon)
 	if BuildState.is_mountain_ascent():
 		preload("res://scripts/ui/focus_tooltip.gd").bind_text(armor_icon)
@@ -837,22 +826,27 @@ func _build_enemy_hud() -> VBoxContainer:
 	_hud_health_bar = ENEMY_HEALTH_BAR.create()
 	_enemy_hud.add_child(_hud_health_bar)
 
+	var enemy_effects := VBoxContainer.new()
+	enemy_effects.add_theme_constant_override("separation", COMBAT_STATUS_ICONS.ROW_GAP)
+	_enemy_hud.add_child(enemy_effects)
+
 	_hud_effect_row = FlowContainer.new()
 	_hud_effect_row.name = "EnemyEffectRow"
 	_hud_effect_row.alignment = FlowContainer.ALIGNMENT_END
 	_hud_effect_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_effect_row.custom_minimum_size = Vector2(0, 24)
 	_hud_effect_row.add_theme_constant_override("h_separation", 8)
-	_hud_effect_row.add_theme_constant_override("v_separation", 2)
-	_enemy_hud.add_child(_hud_effect_row)
+	_hud_effect_row.add_theme_constant_override("v_separation", COMBAT_STATUS_ICONS.ROW_GAP)
+	enemy_effects.add_child(_hud_effect_row)
+	_hud_control_row = COMBAT_STATUS_ICONS.add_enemy_control_row(enemy_effects)
 
 	_hud_status_row = FlowContainer.new()
 	_hud_status_row.alignment = FlowContainer.ALIGNMENT_END
 	_hud_status_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_status_row.custom_minimum_size = Vector2(0, 26)
 	_hud_status_row.add_theme_constant_override("h_separation", 8)
-	_hud_status_row.add_theme_constant_override("v_separation", 2)
-	_enemy_hud.add_child(_hud_status_row)
+	_hud_status_row.add_theme_constant_override("v_separation", COMBAT_STATUS_ICONS.ROW_GAP)
+	enemy_effects.add_child(_hud_status_row)
 	_mountain_round_panel = MOUNTAIN_ROUND_PANEL.new()
 	_mountain_round_panel.z_index = RESULT_OVERLAY_Z_INDEX + 1
 	_enemy_hud.add_child(_mountain_round_panel)
@@ -871,11 +865,6 @@ func _build_enemy_hud() -> VBoxContainer:
 	_applied_potion_row.add_theme_constant_override("separation", 8)
 	_applied_potion_row.hide()
 	_player_effects.add_child(_applied_potion_row)
-	_cathedral_buff_row = HFlowContainer.new()
-	_cathedral_buff_row.name = "CathedralPlayerBlessings"
-	_cathedral_buff_row.custom_minimum_size.x = 128
-	_cathedral_buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_player_effects.add_child(_cathedral_buff_row)
 	_player_effects.add_child(_effect_icons)
 	return _enemy_hud
 
@@ -893,6 +882,8 @@ func _refresh_enemy_hud() -> void:
 	# or leak the already-resolved outcome early.
 	if _playback_active:
 		return
+	if _skill_build_panel != null:
+		_skill_build_panel.set_cooldown_skills_interrupted(FINALE_OFFERINGS.SONG in BuildState.finale_effect_context().get("selected_offerings", []))
 	_set_applied_potion_icons([])
 	if _shop_overlay != null and _shop_overlay.visible:
 		_enemy_hud.visible = false
@@ -943,10 +934,10 @@ func _refresh_enemy_hud() -> void:
 		display_enemy.block = 0.0
 		display_enemy.absorb = 0.0
 		if effects.tears_ms <= 0 and not stats.cathedral_defense_suppression:
-			var gain := int(finale.entry_signature.get("crown", 0))
+			var gain := CombatResolver.crown_defense_gain(int(finale.entry_signature.get("crown", 0)))
 			display_enemy.block = enemy.block + gain
 			display_enemy.absorb = enemy.absorb + gain
-			display_enemy.block = CombatResolver._effective_enemy_block(stats, display_enemy) * (1.0 - 0.5 * stats.finders_keepers_rank)
+			display_enemy.block = CombatResolver._effective_enemy_block(stats, display_enemy) * (1.0 - 0.25 * stats.finders_keepers_rank)
 			display_enemy.absorb = CombatResolver._effective_enemy_absorb(stats, display_enemy)
 	_set_enemy_hud_display(enemy.display_name, float(enemy.hp) - float(opening.opening_health_removed), enemy.hp, opening.armor, opening.poison_resistance)
 	_refresh_enemy_effect_chips(display_enemy, reductions)
@@ -966,8 +957,6 @@ func _refresh_enemy_hud() -> void:
 
 
 func _set_applied_potion_icons(potions: Array) -> void:
-	var blessings: Array = _cathedral_playback_blessings if _playback_active else BuildState.cathedral_blessings
-	preload("res://scripts/ui/cathedral_blessing_icons.gd").populate(_cathedral_buff_row, blessings)
 	_applied_potion_icons.clear()
 	for child in _applied_potion_row.get_children():
 		_applied_potion_row.remove_child(child)
@@ -1052,26 +1041,20 @@ func _refresh_mountain_round_panel(enemy: Monster) -> void:
 		if BuildState.run_phase == BuildState.RunPhase.RESULT and receipt.get("encounter", "") == "finale":
 			var phase := MOUNTAIN_ROUND_PANEL.Phase.WON if receipt.outcome == "win" else MOUNTAIN_ROUND_PANEL.Phase.LOST
 			var healed := float(receipt.metrics.get("enemy_healing", -1.0))
-			var locked_skills: Array = []
 			if _hud_result != null:
 				healed = _hud_result.enemy_healing
-				for cast in _hud_result.cast_events:
-					if cast.song_locked and not cast.cooldown_blocked and cast.skill.id not in locked_skills:
-						locked_skills.append(cast.skill.id)
 			_mountain_round_panel.present_finale(enemy, receipt.entry, receipt.signature, phase,
-				[], _finale_mirror_name(receipt.entry), healed, locked_skills, 1, false)
+				_finale_song_sequence(receipt.entry), _finale_mirror_name(receipt.entry), healed, 1, false)
 		else:
 			_mountain_round_panel.present_finale(enemy, entry, entry.entry_signature,
 				MOUNTAIN_ROUND_PANEL.Phase.PREPARING, _finale_song_sequence(entry), _finale_mirror_name(entry),
-				-1.0, [], 1, false)
+				-1.0, 1, false)
 		return
 	_mountain_round_panel.hide()
 	if enemy.id == HARPEE: _refresh_harpee_tooltip()
 
 
 func _on_mountain_cast_played(cast: CombatResolver.CastEvent) -> void:
-	if cast.song_locked and not cast.cooldown_blocked:
-		_mountain_round_panel.lock_finale_skill(cast.skill)
 	if cast.mountain_curse_stacks <= 0: return
 	_playback_harpee_curses[cast.skill.id] = cast.mountain_curse_stacks
 	_refresh_harpee_tooltip()
@@ -1133,19 +1116,21 @@ func _set_enemy_hud_display(display_name: String, hp_remaining: float, hp_max: i
 	if _hud_resist_label != null:
 		var finale: bool = BuildState.is_mountain_ascent() and BuildState.phase7.mountain.active_encounter == "finale"
 		_hud_resist_label.text = ("%.1f%%" if finale else "%.0f%%") % (poison_resistance * 100.0)
-	_refresh_defense_tooltips()
+	_refresh_defense_tooltips(armor, poison_resistance)
 	_refresh_fight_timer_badge()
 
 
-func _refresh_defense_tooltips() -> void:
-	var armor_tip := "Armor: Reduces Physical Damage"
-	var resistance_tip := "Resistance: Reduces elemental damage"
+func _refresh_defense_tooltips(armor: int, resistance: float) -> void:
+	var armor_tip := COMBAT_STATUS_ICONS.armor_tooltip(armor)
+	var resistance_tip := COMBAT_STATUS_ICONS.resistance_tooltip(resistance)
 	if BuildState.is_mountain_ascent() and BuildState.phase7.mountain.active_encounter == PUMACORN:
 		var entry: Dictionary = BuildState.phase7.mountain.checkpoints.get(PUMACORN, {})
 		if entry.get("round", 0) == 2:
 			var dodges := int(entry.entry_signature.get("pumacorn_dodges", 0))
-			armor_tip += "\nHardened Adaptation · %d dodges granted +%d armor." % [dodges, dodges * 20]
-			resistance_tip += "\nHardened Adaptation · %d dodges granted +%d%% resistance." % [dodges, mini(dodges, 90)]
+			var adaptation_armor: int = dodges * BuildState.MOUNTAIN_ENCOUNTERS.PUMACORN_ARMOR_PER_DODGE
+			var adaptation_resistance: int = BuildState.MOUNTAIN_ENCOUNTERS.pumacorn_resistance_percent(dodges)
+			armor_tip += "\nHardened Adaptation · %d dodges granted +%d armor." % [dodges, adaptation_armor]
+			resistance_tip += "\nHardened Adaptation · %d dodges granted +%d%% resistance." % [dodges, adaptation_resistance]
 	_hud_armor_icon.tooltip_text = armor_tip
 	_hud_info_label.tooltip_text = armor_tip
 	_hud_resist_icon.tooltip_text = resistance_tip
@@ -1160,6 +1145,9 @@ func _refresh_enemy_effect_chips(monster: Monster, reductions: Vector2 = Vector2
 		return
 	for indicator in _enemy_effect_indicators(monster, reductions):
 		_add_enemy_effect_chip(indicator)
+	var interrupt: Control = _hud_status_chips.get(MECHANIC_INTERRUPT_ICON.get_instance_id())
+	if is_instance_valid(interrupt):
+		_hud_control_row.move_child(interrupt, -1)
 
 
 func _clear_enemy_effect_chips() -> void:
@@ -1168,11 +1156,16 @@ func _clear_enemy_effect_chips() -> void:
 	for child in _hud_effect_row.get_children():
 		_hud_effect_row.remove_child(child)
 		child.queue_free()
+	for child in _hud_control_row.get_children():
+		if child.has_meta("effect_id"):
+			_hud_control_row.remove_child(child)
+			child.queue_free()
 
 
 func _add_enemy_effect_chip(indicator: Dictionary) -> void:
+	var row := _hud_control_row if indicator["id"] in COMBAT_STATUS_ICONS.CONTROL_MECHANICS else _hud_effect_row
 	var chip: HBoxContainer = COMBAT_STATUS_ICONS.add_icon_label(
-		_hud_effect_row,
+		row,
 		indicator["icon"],
 		String(indicator["text"]),
 		indicator["color"],
@@ -1190,6 +1183,7 @@ func _add_enemy_effect_chip(indicator: Dictionary) -> void:
 			# Give the tall hourglass room to use the same visible width.
 			icon.custom_minimum_size.y = ceilf(defense_size.x * icon.texture.get_height() / icon.texture.get_width())
 		preload("res://scripts/ui/focus_tooltip.gd").bind_text(chip)
+	COMBAT_STATUS_ICONS.set_chip_activity(chip, indicator["color"], indicator.get("active", true))
 	if indicator["id"] == "elemental_dodge":
 		icon.material = _pumacorn_dodge_material()
 
@@ -1211,6 +1205,8 @@ func _set_finale_defense_chips(defenses: Dictionary) -> void:
 		var label: Label = chip.get_node("Text")
 		label.text = "%.0f" % value
 		chip.tooltip_text = _defense_tooltip(id.capitalize(), "physical" if id == "block" else "elemental", value)
+		var color := UIColors.TEXT_WARNING if id == "block" else UIColors.TEXT_MAGIC
+		COMBAT_STATUS_ICONS.set_chip_activity(chip, color, not is_zero_approx(value))
 		pending.erase(id)
 	if not is_zero_approx(float(pending.get("block", 0.0))):
 		_add_finale_defense_chip("block", float(pending.block), MECHANIC_BLOCK_ICON, UIColors.TEXT_WARNING, "physical")
@@ -1227,16 +1223,16 @@ func _enemy_effect_indicators(monster: Monster, reductions: Vector2 = Vector2.ZE
 	if monster == null:
 		return []
 	var indicators := []
-	var dodge_id := "elemental_dodge" if monster.id == PUMACORN and BuildState.is_mountain_ascent() else "dodge_chance"
-	_add_enemy_effect_indicator(indicators, dodge_id, monster.dodge_chance > 0.0, MECHANIC_DODGE_ICON, "%.0f%%" % (monster.dodge_chance * 100.0), UIColors.TEXT_WARNING, _enemy_mechanic_tooltip(dodge_id, monster))
-	_add_enemy_effect_indicator(indicators, "crit_negation", monster.crit_negation > 0.0, MECHANIC_CRIT_NEGATION_ICON, "%.0f%%" % (monster.crit_negation * 100.0), UIColors.TEXT_WARNING, _enemy_mechanic_tooltip("crit_negation", monster))
+	var dodge_id := "elemental_dodge" if monster.id == PUMACORN and monster.dodge_chance > 0.0 and BuildState.is_mountain_ascent() else "dodge_chance"
 	var block := monster.block - reductions.x
 	var absorb := monster.absorb - reductions.y
-	_add_enemy_effect_indicator(indicators, "block", block != 0.0 or reductions.x != 0.0, MECHANIC_BLOCK_ICON, "%.0f" % block, UIColors.TEXT_WARNING, _defense_tooltip("Block", "physical", block))
-	_add_enemy_effect_indicator(indicators, "absorb", absorb != 0.0 or reductions.y != 0.0, MECHANIC_ABSORB_ICON, "%.0f" % absorb, UIColors.TEXT_MAGIC, _defense_tooltip("Absorb", "elemental", absorb))
-	_add_enemy_effect_indicator(indicators, "cleanse_threshold", monster.cleanse_threshold > 0, MECHANIC_CLEANSE_ICON, "0/%d" % monster.cleanse_threshold, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
+	_add_enemy_effect_indicator(indicators, "block", block != 0.0, MECHANIC_BLOCK_ICON, "%.0f" % block, UIColors.TEXT_WARNING, _defense_tooltip("Block", "physical", block))
+	_add_enemy_effect_indicator(indicators, dodge_id, monster.dodge_chance > 0.0, MECHANIC_DODGE_ICON, "%.0f%%" % (monster.dodge_chance * 100.0), UIColors.TEXT_WARNING, _enemy_mechanic_tooltip(dodge_id, monster))
+	_add_enemy_effect_indicator(indicators, "crit_negation", monster.crit_negation > 0.0, MECHANIC_CRIT_NEGATION_ICON, "%.0f%%" % (monster.crit_negation * 100.0), UIColors.TEXT_WARNING, _enemy_mechanic_tooltip("crit_negation", monster))
+	_add_enemy_effect_indicator(indicators, "absorb", absorb != 0.0, MECHANIC_ABSORB_ICON, "%.0f" % absorb, UIColors.TEXT_MAGIC, _defense_tooltip("Absorb", "elemental", absorb))
 	_add_enemy_effect_indicator(indicators, "suppress", monster.suppress > 0.0, MECHANIC_SUPPRESS_ICON, "%.0f%%" % (monster.suppress * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("suppress", monster))
 	_add_enemy_effect_indicator(indicators, "slow", monster.slow > 0.0, MECHANIC_SLOW_ICON, "%.0f%%" % (monster.slow * 100.0), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("slow", monster))
+	_add_enemy_effect_indicator(indicators, "cleanse_threshold", monster.cleanse_threshold > 0, MECHANIC_CLEANSE_ICON, "0/%d" % monster.cleanse_threshold, UIColors.TEXT_POISON, _enemy_mechanic_tooltip("cleanse_threshold", monster))
 	_add_enemy_effect_indicator(indicators, "stun_duration_ms", monster.stun_duration_ms > 0, MECHANIC_STUN_ICON, _format_stun_duration(monster.stun_duration_ms), UIColors.TEXT_MAGIC, _enemy_mechanic_tooltip("stun_duration_ms", monster))
 	if monster.id == HERMIT and BuildState.is_mountain_ascent():
 		var entry: Dictionary = BuildState.phase7.mountain.checkpoints.get(HERMIT, {})
@@ -1259,19 +1255,19 @@ func _enemy_effect_indicators(monster: Monster, reductions: Vector2 = Vector2.ZE
 
 
 func _finale_offering_tooltip(id: String, entry: Dictionary, signature: Dictionary, max_hp: int = 0) -> String:
-	var tooltip := "%s\n%s" % [FINALE_OFFERINGS.CHOICE_LABELS[id], FINALE_OFFERINGS.HOVER_EFFECTS[id]]
+	var tooltip := "%s\n%s" % [FINALE_OFFERINGS.hover_title(id), FINALE_OFFERINGS.HOVER_EFFECTS[id]]
 	match id:
 		BuildState.MOUNTAIN.CROWN:
-			var added := int(signature.get("crown", 0))
+			var added := CombatResolver.crown_defense_gain(int(signature.get("crown", 0)))
 			tooltip += "\n+%d Block\n+%d Absorb" % [added, added]
 		BuildState.MOUNTAIN.VIAL:
 			tooltip += "\n%.1f%% physical damage reduction\n%.1f%% elemental damage reduction" % [
-				float(signature.get("vial_physical", 0)) / 10.0, float(signature.get("vial_elemental", 0)) / 10.0]
+				CombatResolver.vial_reduction_percent(int(signature.get("vial_physical", 0))), CombatResolver.vial_reduction_percent(int(signature.get("vial_elemental", 0)))]
 		FINALE_OFFERINGS.MIRROR:
 			var item_name := _finale_mirror_name(entry)
 			if not item_name.is_empty(): tooltip += "\n" + item_name
 		FINALE_OFFERINGS.KISS:
-			if max_hp > 0: tooltip += "\n%.0f HP/s while regenerating" % (max_hp * 0.03)
+			if max_hp > 0: tooltip += "\n%.0f HP/s while regenerating" % (max_hp * CombatResolver.KISS_HEAL_PER_SECOND)
 	return tooltip
 
 
@@ -1288,10 +1284,9 @@ func _harpee_icon(corrupted: bool) -> Texture2D:
 	return icon
 
 
-func _add_enemy_effect_indicator(indicators: Array, id: String, enabled: bool, icon: Texture2D, text: String, color: Color, tooltip: String) -> void:
-	if not enabled:
-		return
+func _add_enemy_effect_indicator(indicators: Array, id: String, active: bool, icon: Texture2D, text: String, color: Color, tooltip: String) -> void:
 	indicators.append({
+		"active": active,
 		"id": id,
 		"icon": icon,
 		"text": text,
@@ -1336,6 +1331,10 @@ func _format_fight_timer_ms(time_ms: int, show_decimal: bool) -> String:
 func _clear_hud_status_chips() -> void:
 	if _reuse_playback_status_chips:
 		return
+	var interrupt: Control = _hud_status_chips.get(MECHANIC_INTERRUPT_ICON.get_instance_id())
+	if is_instance_valid(interrupt):
+		_hud_control_row.remove_child(interrupt)
+		interrupt.queue_free()
 	_hud_status_chips.clear()
 	# remove_child() before queue_free() so the chip row's child list is
 	# accurate immediately -- several HUD refreshes happen in the same frame
@@ -1354,15 +1353,9 @@ func _add_hud_status_chip(text: String, color: Color, icon: Texture2D = null, to
 		var key := icon.get_instance_id()
 		if _reuse_playback_status_chips and _hud_status_chips.has(key):
 			var existing: HBoxContainer = _hud_status_chips[key]
-			var label: Label = existing.get_node("Text")
-			label.text = text
-			var foreground: Color = COMBAT_STATUS_ICONS.WARNING_TEXT if color == UIColors.TEXT_WARNING else color
-			if label.get_theme_color("font_color") != foreground:
-				label.add_theme_color_override("font_color", foreground)
+			COMBAT_STATUS_ICONS.update_status_chip(existing, text, color)
 			existing.tooltip_text = tooltip
 			var art: TextureRect = existing.get_node("Icon")
-			var timed := icon == GameIcons.icon_for("status.penetration") or icon == GameIcons.icon_for("status.potency")
-			if timed: art.material = COMBAT_STATUS_ICONS.INACTIVE_MATERIAL if text == "x0" else null
 			var clock = art.get_node_or_null("Countdown")
 			if countdown >= 0.0 and clock == null:
 				art.clip_contents = true
@@ -1374,7 +1367,8 @@ func _add_hud_status_chip(text: String, color: Color, icon: Texture2D = null, to
 				clock.visible = countdown >= 0.0
 				if countdown >= 0.0: clock.progress = countdown
 			return
-		var icon_chip: HBoxContainer = COMBAT_STATUS_ICONS.add_status_icon_label(_hud_status_row, icon, text, color, countdown)
+		var row := _hud_control_row if icon == MECHANIC_INTERRUPT_ICON else _hud_status_row
+		var icon_chip: HBoxContainer = COMBAT_STATUS_ICONS.add_status_icon_label(row, icon, text, color, countdown)
 		_hud_status_chips[key] = icon_chip
 		if tooltip != "":
 			icon_chip.tooltip_text = tooltip
@@ -1434,12 +1428,12 @@ func _current_player_stats() -> PlayerStats:
 
 func _interrupt_status_tooltip(monster: Monster) -> String:
 	var prevented := monster.interrupt_skip_count if monster != null else 0
-	return "Interrupt: Casting %d times prevents next %d casts" % [CombatResolver.INTERRUPT_REPEAT_THRESHOLD, prevented]
+	return COMBAT_STATUS_ICONS.interrupt_tooltip(prevented)
 
 
 func _set_cleanse_progress(counter: int, threshold: int) -> void:
-	if _hud_effect_row == null: return
-	for chip in _hud_effect_row.get_children():
+	if _hud_control_row == null: return
+	for chip in _hud_control_row.get_children():
 		if chip.get_meta("effect_id", "") != "cleanse_threshold": continue
 		var label := chip.get_node_or_null("Text") as Label
 		if label != null: label.text = "%d/%d" % [counter,threshold]
@@ -1504,9 +1498,9 @@ func _flash_status_chip_row(row: Container) -> void:
 
 
 func _add_interrupt_status_chip(monster: Monster, repeat_count: int) -> void:
-	if monster == null or monster.interrupt_skip_count <= 0:
-		return
-	_add_hud_status_chip("%d/%d" % [repeat_count, CombatResolver.INTERRUPT_REPEAT_THRESHOLD], UIColors.TEXT_MAGIC, MECHANIC_INTERRUPT_ICON)
+	var strength := monster.interrupt_skip_count if monster != null else 0
+	_add_hud_status_chip(COMBAT_STATUS_ICONS.interrupt_counter(repeat_count, strength),
+		UIColors.TEXT_MAGIC, MECHANIC_INTERRUPT_ICON, COMBAT_STATUS_ICONS.interrupt_tooltip(strength))
 
 
 func _format_stun_duration(duration_ms: int) -> String:
@@ -1740,7 +1734,8 @@ func _hud_poison_resistance_reduction_cast_count(cast_events: Array) -> int:
 func _hud_interrupt_repeat_count(cast_events: Array) -> int:
 	var repeat_count := 0
 	for event in cast_events:
-		repeat_count = event.interrupt_repeat_count_after
+		if not event.cooldown_blocked and not event.resource_unavailable:
+			repeat_count = event.interrupt_repeat_count_after
 	return repeat_count
 
 
@@ -1924,7 +1919,6 @@ func _show_victory_banner(result: CombatResolver.CombatResult, monster: Monster)
 	_status_label.visible = false
 	_outcome_title_label.visible = false
 	_recap_label.visible = false
-	_view_log_button.visible = true
 	_retry_button.visible = false
 	_restart_adventure_button.visible = false
 	_victory_title_label.text = "Contract XXX Complete" if BuildState.has_c30_completion() else "VICTORY!"
@@ -1962,7 +1956,6 @@ func _show_defeat_banner(result: CombatResolver.CombatResult, monster: Monster) 
 	_status_label.visible = false
 	_outcome_title_label.visible = false
 	_recap_label.visible = false
-	_view_log_button.visible = true
 	_retry_button.visible = false
 	_restart_adventure_button.visible = false
 	var title_color: Color = presentation["color"]
@@ -2245,9 +2238,21 @@ func _populate_reward_row() -> void:
 				gear_names.append(gear.display_name)
 		if not gear_names.is_empty():
 			text_parts.append("choose %s" % " or ".join(gear_names))
-	var generated_choice_text := _generated_reward_choice_text(reward)
-	if generated_choice_text != "":
-		text_parts.append(generated_choice_text)
+	if BuildState.active_contract != null and reward.generated_gear_choice_count > 0:
+		var badge := CONTRACT_OFFER_CARD.gear_reward_badge(reward)
+		_add_reward_piece_separator(added_reward_piece)
+		var icon := CardStyle.make_pixel_icon(badge["icon"], VICTORY_REWARD_ICON_SIZE)
+		icon.name = "ContractGearRewardIcon"
+		icon.accessibility_name = "%s gear choices" % GearGenerator.tier_name(reward.generated_gear_tier)
+		_victory_reward_row.add_child(icon)
+		var count := _make_reward_label(badge["text"], badge["color"])
+		count.name = "ContractGearRewardCount"
+		_victory_reward_row.add_child(count)
+		added_reward_piece = true
+	else:
+		var generated_choice_text := _generated_reward_choice_text(reward)
+		if generated_choice_text != "":
+			text_parts.append(generated_choice_text)
 
 	var text_absorbs_next_separator := false
 	if not text_parts.is_empty():
@@ -2357,7 +2362,7 @@ func _show_talent_overlay() -> void:
 	if _talent_overlay == null or _talent_overlay.visible:
 		return
 	_talent_suspended_overlays.clear()
-	for overlay in [_map_overlay, _mountain_overlay, _finale_overlay, _monster_manual_overlay, _log_overlay]:
+	for overlay in [_map_overlay, _mountain_overlay, _finale_overlay]:
 		if overlay != null and overlay.visible:
 			if UI_MOTION.target_open(overlay): _talent_suspended_overlays.append(overlay)
 			UI_MOTION.settle_visibility(overlay, false)
@@ -2495,16 +2500,6 @@ func _on_map_button_pressed() -> void:
 		_map_overlay.z_index = TOP_MODAL_OVERLAY_Z_INDEX + 1
 		# Reopening a pending route restores its selection controls.
 		_show_map_overlay(not _map_overlay._map_requires_choice())
-
-
-func _on_monster_manual_pressed() -> void:
-	if _monster_manual_overlay != null:
-		if UI_MOTION.target_open(_monster_manual_overlay):
-			_monster_manual_overlay.close()
-		else:
-			_monster_manual_overlay.z_index = TOP_MODAL_OVERLAY_Z_INDEX + 1
-			if BuildState.is_mountain_ascent(): _monster_manual_overlay.move_to_front()
-			_monster_manual_overlay.show_manual()
 
 
 func _show_map_overlay(manual_open: bool = false) -> void:
@@ -2837,8 +2832,10 @@ func _show_c30_summary() -> void:
 	var conquest: Dictionary = BuildState.phase7.first_conquest
 	var dragon := "The White Dragon remains undefeated."
 	if not conquest.is_empty(): dragon = "White Dragon conquered at Contract %d." % conquest.contract_level
-	_victory_recap_label.text = "Adventure Complete\n\nThe last contract is fulfilled. Ponesville can rest.\n\n%s\n%d contracts completed   ·   %d lives remaining\n%s" % [
-		roles, BuildState.completed_contract_count, BuildState.phase7.lives, dragon]
+	var lives: int = BuildState.phase7.lives
+	var lives_remaining := "%d %s remaining" % [lives, "life" if lives == 1 else "lives"]
+	_victory_recap_label.text = "Adventure Complete\n\nThe last contract is fulfilled. Ponesville can rest.\n\n%s\n%d contracts completed   ·   %s\n%s" % [
+		roles, BuildState.completed_contract_count, lives_remaining, dragon]
 	_outcome_title_button.text = "Return to title"
 	_outcome_title_button.disabled = false
 	_outcome_title_button.show()
@@ -2940,8 +2937,6 @@ func _show_mountain_result(won: bool, recap: String) -> void:
 	_continue_button.disabled = false
 	_outcome_retry_button.visible = not won
 	_outcome_retry_button.disabled = false
-	_view_log_button.visible = BuildState.last_combat_result != null
-	_view_log_button.disabled = not _view_log_button.visible
 	_position_victory_center_over_combat_window()
 	_prepare_victory_reveal_animation()
 	UI_MOTION.show(_victory_overlay)
@@ -3002,7 +2997,7 @@ func _on_contract_route_node_pressed(node: ContractRouteNode) -> void:
 				if run_in_sec > 0.0: AudioManager.play_footsteps_sfx(run_in_sec))
 		_status_label.text = FLOW_TEXT.selected_route_status(node.display_name)
 	else:
-		_map_overlay._map_story_label.text = "Encounter entry was not saved. Select a node and Enter encounter to retry. " + SaveSystem.last_error
+		_map_overlay.report_route_error("Could not enter the encounter. Try Fight again. " + SaveSystem.last_error)
 
 
 
@@ -3053,7 +3048,6 @@ func _show_shop_overlay() -> void:
 		_map_overlay.close()
 	_status_label.visible = false
 	_recap_label.visible = false
-	_view_log_button.visible = false
 	_retry_button.visible = false
 	_outcome_title_label.visible = false
 	_restart_adventure_button.visible = false
@@ -3072,7 +3066,6 @@ func _show_reward_choice_overlay() -> void:
 		_map_overlay.close()
 	_status_label.visible = false
 	_recap_label.visible = false
-	_view_log_button.visible = false
 	_retry_button.visible = false
 	_restart_adventure_button.visible = false
 	var options_container: HBoxContainer = _reward_choice_overlay.options_container()
@@ -3343,10 +3336,7 @@ func _on_fight_requested() -> void:
 	_update_header_status()
 	_set_combat_editing_locked(true)
 	_enemy_panel.fight_button().disabled = true
-	# Keep labels/minimum sizes stable: changing Fight to Preparing expanded
-	# the centered row and moved all three buttons twice on every click.
-	var log_was_disabled := _view_log_button.disabled
-	_view_log_button.disabled = true
+	# Keep the centered action row stationary while Fight is disabled.
 	var shield := UI_MOTION.InputShield.new()
 	shield.name = "FightStartInputShield"
 	shield.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -3361,7 +3351,6 @@ func _on_fight_requested() -> void:
 	if not _playback_active:
 		_set_combat_editing_locked(false)
 		_enemy_panel._update_fight_button()
-		_view_log_button.disabled = log_was_disabled and _view_log_button.disabled
 	_update_header_status()
 	_gear_panel.refresh_potion_belt.call_deferred()
 
@@ -3396,9 +3385,8 @@ func _on_fight_pressed() -> void:
 			result = CombatResolver.resolve_with_potions(rotation, stats, monster, duration_ms, seed_value, false, potions)
 	if not result.is_valid:
 		if BuildState.is_test_mode: BuildState.cancel_invalid_fight(result)
-		_log_overlay.set_result(result, monster, CombatResultFormatter.format(result, monster))
 		_status_label.text = CombatResultFormatter.invalid_simulation_message(result)
-		_view_log_button.disabled = false
+		combat_log_ready.emit(result, monster)
 		return
 	_current_playback_slow = float(result.presentation_initial.get("slow", 0.0))
 	_cathedral_playback_blessings = BuildState.cathedral_blessings.duplicate(true)
@@ -3411,11 +3399,10 @@ func _on_fight_pressed() -> void:
 		var committed := BuildState.commit_mountain_round_result(result, result.mountain_signature, context.revision, context.action_id) if mountain else BuildState.commit_fight_result(result, monster, potions)
 		if not committed:
 			_playback_active = false
+			_cathedral_playback_blessings = null
 			_status_label.visible = true
 			_status_label.text = "Could not record fight result. Try again. " + SaveSystem.last_error
 			return
-	_log_overlay.set_result(result, monster, CombatResultFormatter.format(result, monster))
-	_log_overlay.set_run_history(BuildState.run_encounter_history)
 	if _playback_active:
 		_playback_contract_traversal_active = _should_use_contract_traversal_animation()
 		_contract_route_player_entered = false
@@ -3468,14 +3455,13 @@ func _equipped_gear_has_id(gear_id: String) -> bool:
 ## inline recap). Instant mode calls this synchronously from
 ## _on_fight_pressed(); playback calls it once from _on_playback_finished().
 func _reveal_fight_outcome(result: CombatResolver.CombatResult, monster: Monster) -> void:
+	combat_log_ready.emit(result, monster)
 	var phase_reveal := _pending_phase_reveal()
 	if not instant_playback and not phase_reveal.is_empty():
 		_start_phase_reveal(phase_reveal)
 		return
 	_status_label.text = "Fight complete: %s" % ("WIN" if result.is_win else "LOSS")
 	_status_label.visible = false
-	_view_log_button.visible = true
-	_view_log_button.disabled = false
 	if result.is_win:
 		_outcome_title_label.visible = false
 		_retry_button.visible = false
@@ -3512,7 +3498,6 @@ func _begin_playback(result: CombatResolver.CombatResult, monster: Monster) -> v
 	# result at this point (set synchronously before playback starts), so
 	# leaving it clickable here would let the log spoil the outcome before
 	# the animation finishes.
-	_view_log_button.disabled = true
 	_retry_button.visible = false
 	_restart_adventure_button.visible = false
 	_outcome_title_label.visible = false
@@ -3532,7 +3517,7 @@ func _begin_playback(result: CombatResolver.CombatResult, monster: Monster) -> v
 		_playback_finale_signature = initial.get("finale_signature", entry.entry_signature)
 		_mountain_round_panel.present_finale(monster, entry, initial.get("finale_signature", entry.entry_signature),
 			MOUNTAIN_ROUND_PANEL.Phase.PLAYING, _finale_song_sequence(entry), _finale_mirror_name(entry),
-			0.0, [], 1, false)
+			0.0, 1, false)
 	_potion_defense_restore.clear()
 	var reductions := Vector2(result.potion_block, result.potion_absorb)
 	if reductions == Vector2.ZERO:
@@ -3644,7 +3629,8 @@ func _update_playback_time_label() -> void:
 ## once per fight.
 func _on_playback_finished(result: CombatResolver.CombatResult, monster: Monster, was_skipped: bool) -> void:
 	_set_applied_potion_icons([])
-	preload("res://scripts/ui/cathedral_blessing_icons.gd").populate(_cathedral_buff_row, BuildState.cathedral_blessings)
+	_cathedral_playback_blessings = null
+	if shared_drawers != null: shared_drawers.refresh_blessings()
 	_potion_defense_restore.clear()
 	set_process(not instant_playback and not _preparation_warmup_finished)
 	_reuse_playback_status_chips = false
@@ -3931,7 +3917,6 @@ func _on_shop_continue_pressed() -> void:
 	UI_MOTION.hide(_shop_overlay)
 	_set_result_button_layer_active(false)
 	_status_label.visible = false
-	_view_log_button.visible = true
 	_advance_after_reward_or_shop()
 
 
@@ -4000,7 +3985,6 @@ func _on_reward_choice_pressed(gear: GearItem, source: Control = null) -> void:
 			_show_shop_overlay()
 			return
 		_status_label.visible = false
-		_view_log_button.visible = true
 		if should_return_to_tavern_audio:
 			AudioManager.transition_to_tavern_ambience()
 		_advance_after_reward_or_shop()
@@ -4039,7 +4023,6 @@ func _on_reward_choice_skip_pressed() -> void:
 		_show_shop_overlay()
 		return
 	_status_label.visible = false
-	_view_log_button.visible = true
 	if should_return_to_tavern_audio:
 		AudioManager.transition_to_tavern_ambience()
 	_advance_after_reward_or_shop()
@@ -4081,6 +4064,8 @@ func _pulse_inventory_blocked_control(control: Control) -> void:
 func _on_retry_pressed() -> void:
 	var retry := BuildState.retry_mountain_round(BuildState.phase7.revision, BuildState.next_adventure_action_id()) if BuildState.is_mountain_ascent() else BuildState.retry_current_encounter()
 	if retry:
+		# The Rogue has already entered this room. Retry skips the route entrance.
+		_contract_route_player_entered = _should_use_contract_traversal_animation()
 		UI_MOTION.hide(_victory_overlay)
 		_update_header_status()
 		_set_result_button_layer_active(false)
@@ -4088,10 +4073,9 @@ func _on_retry_pressed() -> void:
 		_retry_button.visible = false
 		_restart_adventure_button.visible = false
 		_recap_label.visible = false
-		_view_log_button.visible = true
 		if BuildState.is_mountain_ascent(): _prepare_mountain_combat()
 		else: _reset_enemy_hud()
-		_status_label.text = FLOW_TEXT.STATUS_RETRY_READY
+		_status_label.hide()
 
 	elif not BuildState.is_test_mode and (BuildState.is_mountain_ascent() or BuildState.can_retry_current_encounter()):
 		var message := "Could not save retry preparation. Select Retry encounter to retry. " + SaveSystem.last_error
@@ -4234,18 +4218,7 @@ func _road_background_texture(encounter: String) -> Texture2D:
 
 func _road_texture(path: String) -> Texture2D:
 	if _biome_background_texture_cache.has(path): return _biome_background_texture_cache[path]
-	# Support newly supplied art before the editor generates its import cache,
-	# while using imported resources in exported builds.
-	var imported := true
-	var config := ConfigFile.new()
-	if FileAccess.file_exists(path + ".import") and config.load(path + ".import") == OK:
-		var remap := String(config.get_value("remap", "path", ""))
-		imported = remap.is_empty() or FileAccess.file_exists(remap)
-	var texture: Texture2D
-	if imported and ResourceLoader.exists(path): texture = load(path) as Texture2D
-	if texture == null and FileAccess.file_exists(path):
-		var source := Image.load_from_file(ProjectSettings.globalize_path(path))
-		if source != null and not source.is_empty(): texture = ImageTexture.create_from_image(source)
+	var texture := GameIcons.load_texture(path)
 	if texture != null: _biome_background_texture_cache[path] = texture
 	return texture
 
@@ -4416,7 +4389,6 @@ func _show_run_summary() -> void:
 	_outcome_restart_button.show()
 	_outcome_title_button.hide()
 	_enemy_panel.fight_button().hide()
-	_view_log_button.visible = BuildState.last_combat_result != null
 	_position_victory_center_over_combat_window()
 	UI_MOTION.show(_victory_overlay)
 	_outcome_restart_button.grab_focus()
@@ -4626,16 +4598,25 @@ func _sync_combat_header_layout() -> void:
 	_wallet_label.tooltip_text = "%s | %s | %s" % [_seed_label_text(), _run_phase_text(), _build_lock_text()]
 
 
+func navigation_pressed(action: String) -> bool:
+	if action != "map": return false
+	var map: Control = _mountain_overlay if BuildState.is_mountain_ascent() else _map_overlay
+	return is_instance_valid(map) and UI_MOTION.target_open(map)
+
+
+func allows_adventure_log() -> bool:
+	return not _fight_start_pending and not _playback_active
+
+
 func navigation_capabilities() -> Dictionary:
 	if _road_intro != null or _mountain_entry_transitioning or _mountain_victory_handoff or _dragon_victory_sequence != null: return {}
 	if BuildState.has_c30_completion():
-		return {"talents": false, "map": false, "manual": false, "save": false, "abandon": false}
+		return {"talents": false, "map": false, "save": false, "abandon": false}
 	if BuildState.peak_victory_pending() and not _playback_active:
-		return {"talents": false, "map": false, "manual": false, "save": true, "abandon": false}
+		return {"talents": false, "map": false, "save": true, "abandon": false}
 	return {
 		"talents": not _fight_start_pending and not _reward_continue_busy and not _playback_active and BuildState.run_phase != BuildState.RunPhase.RUN_ENDED,
 		"map": not _fight_start_pending and _map_available and BuildState.run_phase != BuildState.RunPhase.RUN_ENDED and (BuildState.is_test_mode or BuildState.phase7.expedition.get("kind", "") != "tutorial"),
-		"manual": not _fight_start_pending,
 		"save": not _fight_start_pending and not _playback_active and BuildState.run_phase != BuildState.RunPhase.RUN_ENDED,
 		"abandon": not _fight_start_pending and not _playback_active and not _is_failed_adventure(),
 	}
@@ -4648,8 +4629,6 @@ func activate_navigation(action: String, opener: Control) -> void:
 			else: _show_talent_overlay()
 		"map":
 			_on_map_button_pressed()
-		"manual":
-			_on_monster_manual_pressed()
 		"save": _on_save_and_quit_pressed()
 		"abandon": _confirm_dialog.popup_compact()
 
@@ -4798,6 +4777,11 @@ func _fight_map_is_visible() -> bool:
 func uses_adventure_drawers() -> bool:
 	return BuildState.selected_class != null and not BuildState.selected_trees.is_empty()
 
+func cathedral_blessings_for_display() -> Array:
+	if _playback_active and _cathedral_playback_blessings != null:
+		return _cathedral_playback_blessings
+	return BuildState.cathedral_blessings
+
 func fixed_inventory_required() -> bool:
 	return false
 
@@ -4822,7 +4806,7 @@ func _on_contract_abandon_requested() -> void:
 				_apply_outcome_presentation(BuildState.run_outcome)
 			else: town_pressed.emit()
 		else:
-			_map_overlay._map_story_label.text = "Could not abandon this contract. Select Abandon to retry. " + SaveSystem.last_error
+			_map_overlay.report_route_error("Could not abandon this contract. Select Abandon to retry. " + SaveSystem.last_error)
 		dialog.queue_free())
 	dialog.canceled.connect(dialog.queue_free)
 	add_child(dialog)

@@ -49,7 +49,9 @@ func run() -> void:
 		var old_fee: int = state.shop_reroll_cost
 		check(state.append_town_stock_capacity(), "append capacity level " + str(level))
 		check(state.town_shop_slots.size() == 3 + 3 * level and state.town_potion_offers.size() == 3, "expanded counts")
-		check(state.town_shop_slots.slice(0, old_gear.size()) == old_gear and state.town_potion_offers.slice(0, old_potions.size()) == old_potions and state.shop_reroll_cost == old_fee, "append preserves old slots and fee")
+		state.shop_reroll_cost = UPGRADES.reroll_price(state.town_services, state.shop_reroll_count)
+		check(state.town_shop_slots.slice(0, old_gear.size()) == old_gear and state.town_potion_offers.slice(0, old_potions.size()) == old_potions, "append preserves old slots")
+		check(state.shop_reroll_cost > old_fee, "expanded stock reprices the next reroll")
 		var expanded := stock(state)
 		check(state.append_town_stock_capacity() and stock(state) == expanded, "repeated append cannot grant twice")
 		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded" and stock(state) == expanded, "expanded stock exact round trip")
@@ -105,6 +107,7 @@ func run() -> void:
 	services.levels.gear_offers = 1
 	last = UPGRADES.generate(1, 0, state.phase7.run_id, services)
 	check(last.size() == 2 and UPGRADES.stock_error(last, state.phase7.run_id, 0, services) == "", "fewer eligible types and next ordered level")
-	check(UPGRADES.reroll_price(services, 0) == 4 and UPGRADES.reroll_price(services, 2) == 12, "reroll discount applies after escalation")
+	check(UPGRADES.reroll_price(services, 0) == 4 and UPGRADES.reroll_price(services, 2) == 19, "gear reroll discount applies after escalation and capacity")
+	check(UPGRADES.potion_reroll_price(services, 0) == 20 and UPGRADES.potion_reroll_price(services, 2) == 54, "potion discount applies to its own reroll curve")
 	print("M4 T2 stock: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)

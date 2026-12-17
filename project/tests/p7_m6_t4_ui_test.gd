@@ -121,7 +121,7 @@ func check_hermit(game, combat, state, width: int) -> void:
 		and HERMIT not in state.phase7.mountain.cleared_nodes, "first win goes straight into the reveal with the result preserved")
 	await play_road_story(game, combat, "hermit_reveal", ["drops to his knees", "strange glint"], width)
 	if failed: return
-	check_round_two(combat, state, HERMIT, "600000/600000")
+	check_round_two(combat, state, HERMIT, "199750/199750")
 	if failed: return
 	check(state.phase7.mountain.checkpoints[HERMIT].entry_signature == signature, "the reveal advances exactly once, carrying frozen learning")
 	var adaptation := hermit_chip(combat)
@@ -153,7 +153,7 @@ func check_hermit(game, combat, state, width: int) -> void:
 	combat = await suspend_and_resume(game, combat)
 	check(combat._outcome_retry_button.is_visible_in_tree(), "Resume exposes upper round-two retry")
 	await pointer(combat._outcome_retry_button)
-	check_round_two(combat, state, HERMIT, "600000/600000")
+	check_round_two(combat, state, HERMIT, "199750/199750")
 	check(hermit_chip(combat).tooltip_text == rows, "retry displays the same frozen learning")
 	await pointer(combat._flee_button)
 	await confirmation(combat, "FleeConfirmation", true)
@@ -161,7 +161,7 @@ func check_hermit(game, combat, state, width: int) -> void:
 	check(state.phase7.lives == 1 and map._statuses[HERMIT].contains("Re-enter") and map._statuses[PUMACORN].contains("Available"), "flee preserves round two and keeps the alternative open")
 	await pointer(map.node_buttons[HERMIT])
 	await pointer(map.entry_button)
-	check_round_two(combat, state, HERMIT, "600000/600000")
+	check_round_two(combat, state, HERMIT, "199750/199750")
 	check(hermit_chip(combat).tooltip_text == rows, "re-entry restores the exact learning and round")
 	await resolve_attempt(combat, state, changed, 50000.0, true)
 	if failed: return
@@ -276,7 +276,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 	check(dodge_chip != null and dodge_chip.get_node("Icon").material == combat._pumacorn_dodge_material()
 		and dodge_chip.tooltip_text == "Elemental Dodge: 30% chance to dodge both physical and elemental attacks.", "red dodge icon shows the requested tooltip")
 	check_road_icon_size(combat, dodge_chip)
-	var damage := winning_damage(state, sequence, [180.0, 120.0, 80.0, 50.0, 30.0, 15.0], func(signature: Dictionary) -> bool:
+	var damage := winning_damage(state, sequence, [180.0, 120.0, 80.0, 50.0, 30.0, 20.0, 15.0, 12.0, 10.0, 8.0, 6.0, 4.0, 2.0], func(signature: Dictionary) -> bool:
 		return int(signature.get("pumacorn_dodges", 0)) > 0)
 	if failed: return
 	await resolve_attempt(combat, state, sequence, damage, true, true)
@@ -289,11 +289,16 @@ func check_long_route(game, combat, state, width: int) -> void:
 	check(combat._road_intro != null and not combat._victory_overlay.visible, "Pumacorn’s first win leads directly into the revival")
 	await play_road_story(game, combat, "pumacorn_reveal", ["The majestic animal lays fallen", "horn begins to shimmer"], width)
 	if failed: return
-	check_round_two(combat, state, PUMACORN, "140000/140000")
-	check(combat._hud_info_label.text == str(20 * dodges) and combat._hud_resist_label.text == "%d%%" % mini(90, dodges)
-		and combat._hud_effect_row.get_child_count() == 0, "the defense counters end on the authored values and the dodge icon is gone")
-	check(combat._hud_armor_icon.tooltip_text.contains("%d dodges granted +%d armor" % [dodges, 20 * dodges])
-		and combat._hud_resist_icon.tooltip_text.contains("+%d%% resistance" % mini(90, dodges)), "Pumacorn’s defenses explain adaptation on hover")
+	check_round_two(combat, state, PUMACORN, "120442/120442")
+	var inactive_dodge: Control
+	for chip: Control in combat._hud_effect_row.get_children():
+		if chip.get_meta("effect_id", "") == "dodge_chance": inactive_dodge = chip
+	check(combat._hud_info_label.text == str(150 * dodges) and combat._hud_resist_label.text == "%d%%" % mini(90, 2 * dodges)
+		and inactive_dodge != null and inactive_dodge.get_node("Text").text == "0%"
+		and inactive_dodge.get_node("Icon").material == CombatStatusIcons.INACTIVE_MATERIAL,
+		"the defense counters end on the authored values and the absent dodge is gray")
+	check(combat._hud_armor_icon.tooltip_text.contains("%d dodges granted +%d armor" % [dodges, 150 * dodges])
+		and combat._hud_resist_icon.tooltip_text.contains("+%d%% resistance" % mini(90, 2 * dodges)), "Pumacorn’s defenses explain adaptation on hover")
 	for defense: Control in [combat._hud_armor_icon, combat._hud_resist_icon]:
 		defense.grab_focus()
 		await process_frame
@@ -322,7 +327,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 	var harpee_skill: Skill = resolved.front()
 	await settle()
 	var first := harpee_chip(combat)
-	var curse_copy := "Harpee's Curse\nUsing a skill adds +5 sec to the cooldown"
+	var curse_copy := "Harpee's Curse\nCooldown skills gain +5 sec per cast.\nEach stack adds 20,000 HP in round 2."
 	check(first != null and first.get_node("Icon").texture == combat._harpee_icon(false)
 		and first.tooltip_text == curse_copy and not combat._mountain_round_panel.visible,
 		"Harpee's Curse shows the supplied icon and short tooltip without a round panel")
@@ -351,10 +356,12 @@ func check_long_route(game, combat, state, width: int) -> void:
 	check(combat._road_intro != null and not combat._victory_overlay.visible, "Harpee’s first win goes directly into the singing interlude")
 	await play_road_story(game, combat, "harpee_reveal", ["flurry of feathers", "start ... singing", "song is intoxicating", "find the song irresistible"], width)
 	if failed: return
-	check_round_two(combat, state, HARPEE, "540000/540000")
 	var count: int = carried.harpee_curses[EXSANGUINATE.id]
+	var round_two_hp := 240000 + 20000 * count
+	var expected_hp := "%d/%d" % [round_two_hp, round_two_hp]
+	check_round_two(combat, state, HARPEE, expected_hp)
 	var next_ms: int = CombatResolver.harpee_cooldown_ms(harpee_skill, count, 2, state.current_player_stats().cooldown_factor)
-	var heading := "Corrupted Time\nThe call of the harpee's song slows your mind"
+	var heading := "Corrupted Time\nEach stack carried from round 1 adds 20,000 HP."
 	var expected := "%s\nExsanguinate | %s sec." % [heading, str(float(next_ms) / 1000.0)]
 	var second := harpee_chip(combat)
 	check(second != null and second.get_node("Icon").texture == combat._harpee_icon(true)
@@ -379,7 +386,7 @@ func check_long_route(game, combat, state, width: int) -> void:
 	check_restored_result_layout(combat, width)
 	await shot("harpee_resumed_defeat_%d" % width)
 	await pointer(combat._outcome_retry_button)
-	check_round_two(combat, state, HARPEE, "540000/540000")
+	check_round_two(combat, state, HARPEE, expected_hp)
 	check(harpee_chip(combat).tooltip_text.contains(expected) and PUMACORN in state.phase7.mountain.cleared_nodes, "Harpee retry restores carried stacks without replaying Pumacorn")
 	await shot("harpee_retry_%d" % width)
 	await resolve_attempt(combat, state, sequence, 50000.0, true)

@@ -59,6 +59,7 @@ var _slot_fills: Array[ColorRect] = []
 var _slot_interrupt_overlays: Array[Control] = []
 var _slot_stun_overlays: Array[StunCooldownOverlay] = []
 var _interrupt_locked_skill_ids := {}
+var _cooldown_skills_interrupted := false
 var _active_index := -1
 var _pulse_tween: Tween
 var _stun_tween: Tween
@@ -277,7 +278,7 @@ func _refresh() -> void:
 		fill.z_index = 3
 		slot.add_child(fill)
 		var interrupt_overlay := _make_interrupt_lock_overlay()
-		interrupt_overlay.visible = _interrupt_locked_skill_ids.has(_skill_lock_key(skill))
+		interrupt_overlay.visible = _shows_interrupt_lock(skill)
 		slot.add_child(interrupt_overlay)
 		var stun_overlay := _make_stun_cooldown_overlay()
 		slot.add_child(stun_overlay)
@@ -393,6 +394,18 @@ func set_interrupt_locked_skill(skill: Skill, locked: bool) -> void:
 	_apply_interrupt_locks()
 
 
+func set_cooldown_skills_interrupted(active: bool) -> void:
+	if _cooldown_skills_interrupted == active:
+		return
+	_cooldown_skills_interrupted = active
+	_apply_interrupt_locks()
+
+
+func _shows_interrupt_lock(skill: Skill) -> bool:
+	return skill != null and ((_cooldown_skills_interrupted and skill.cooldown_ms > 0)
+		or _interrupt_locked_skill_ids.has(_skill_lock_key(skill)))
+
+
 func clear_interrupt_locks() -> void:
 	_interrupt_locked_skill_ids.clear()
 	_apply_interrupt_locks()
@@ -479,7 +492,7 @@ func _apply_interrupt_locks() -> void:
 		if overlay == null:
 			continue
 		var skill: Skill = state.rotation[i] if i < state.rotation.size() else null
-		overlay.visible = _interrupt_locked_skill_ids.has(_skill_lock_key(skill))
+		overlay.visible = _shows_interrupt_lock(skill)
 
 
 func _apply_stun_visuals() -> void:

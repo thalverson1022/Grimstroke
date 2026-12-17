@@ -39,16 +39,6 @@ const LOCATIONS := {
 	"yeti_chieftain": "Frostbound Gate", "mysterious_hermit": "Hermit's Ledge",
 	"pumacorn": "Windscar Ridge", "banshee_harpee": "Wailing Cliffs", "finale": "Frozen Summit",
 }
-const CLUES := {
-	"boarceratops": "A wall of horn and hide blocks the trail. The smallest cuts barely trouble it.",
-	"gormac": "Repeat yourself and he will finish the argument. His hide has outlasted many sharp opinions.",
-	"ezmerelda": "Her court has little patience for lingering nuisances. Even the most persistent gifts are swept away.",
-	"yeti_chieftain": "The air grows heavy around the gatekeeper. Every hurried step becomes a struggle.",
-	"mysterious_hermit": "The shack looks empty, but a faint light burns inside.",
-	"pumacorn": "Every narrow escape seems to thicken its hide. What misses today may trouble you tomorrow.",
-	"banshee_harpee": "She insists you pause between verses. Longer, this time.",
-	"finale": "A queen waits beneath the ice. Something far older stirs above her throne.",
-}
 
 static func source_point(point: Vector2, viewport: Vector2) -> Vector2:
 	var cover := maxf(viewport.x / ART_SIZE.x, viewport.y / ART_SIZE.y)
@@ -122,7 +112,7 @@ func _ready() -> void:
 	_position_nodes()
 
 func _node_tooltip(id: String) -> Control:
-	return CardStyle.build_text_tooltip(node_buttons[id], CLUES[id], NODES[id][0])
+	return CardStyle.build_text_tooltip(node_buttons[id], NODES[id][1], NODES[id][0])
 
 func show_route(snapshot: Dictionary, enterable: Array, preview: bool = false, departure_legal: bool = true) -> void:
 	_departure_legal = departure_legal
@@ -196,7 +186,7 @@ func _position_nodes() -> void:
 func _update_selection() -> void:
 	_update_trail_choice()
 	for id: String in node_buttons:
-		node_buttons[id].tooltip_text = "%s\n\n%s" % [NODES[id][0], CLUES[id]]
+		node_buttons[id].tooltip_text = "%s\n\n%s" % [NODES[id][0], NODES[id][1]]
 		_update_label_tint(id)
 	entry_button.disabled = not eligible(selected_id) or reveal < 0.99
 	graph.queue_redraw()

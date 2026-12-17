@@ -159,7 +159,7 @@ func _check_roles_and_first_points() -> void:
 			elif id == "tree.bladedancer":
 				check(is_equal_approx(stats.retrigger_chance, 0.05 if secondary else 0.052), "Bladedancer primary-only +0.2 percent per point")
 			else:
-				check(is_equal_approx(stats.gold_reward_multiplier, 1.1 if secondary else 1.12), "Thief primary-only +2 percent gold per point")
+				check(is_equal_approx(stats.gold_reward_multiplier, 1.1 if secondary else 1.11), "Thief primary-only +1 percent gold per point")
 			# Steal explicitly steals on critical hits. Other controlled casts
 			# disable criticals to isolate their audited source from Shadow.
 			stats.crit_chance = 1.0 if id == "tree.thief" else 0.0

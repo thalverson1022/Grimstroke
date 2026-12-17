@@ -2,7 +2,7 @@ extends RefCounted
 ## T10 source math. Resolution is read-only; playback owns stash crediting.
 static func crit_values(player: PlayerStats, stash: int, stolen: int) -> Dictionary:
 	var counted := mini(maxi(0, stash), 500) if player.gilded_blade_enabled else 0
-	var gilded := counted * 0.01
+	var gilded := counted * 0.005
 	var silvered := minf(maxi(0, stolen) * 0.01, 0.25 * player.silvered_edge_rank)
 	return {"stash": stash, "fight_stolen": stolen, "gilded_counted_gold": counted,
 		"gilded_crit_bonus": gilded,

@@ -8,6 +8,8 @@ const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 
 const TOWN_SCREEN := preload("res://scenes/town/town_screen.gd")
 const TITLE_SCENE := preload("res://scenes/title/title.tscn")
+const PLAYTEST_MENU := preload("res://scenes/title/playtest_menu.gd")
+const PLAYTEST_BUILDS := preload("res://scripts/systems/playtest_build_catalog.gd")
 const CLASS_SELECT_SCENE := preload("res://scenes/class_select/class_select.tscn")
 const SUBCLASS_SELECT_SCENE := preload("res://scenes/subclass_select/subclass_select.tscn")
 const COMBAT_SCREEN_SCENE := preload("res://scenes/combat/combat_screen.tscn")
@@ -79,6 +81,8 @@ func _clear_current() -> void:
 
 
 func _show_title(animate: bool = true) -> void:
+	if _settings_menu_layer != null: _settings_menu_layer.reset_adventure_log()
+	if SaveSystem.session_only: BuildState.reset()
 	AudioManager.play_menu_intro_audio()
 	var screen = TITLE_SCENE.instantiate()
 	screen.adventure_pressed.connect(func():
@@ -87,9 +91,26 @@ func _show_title(animate: bool = true) -> void:
 		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _on_continue_pressed())
 	screen.training_room_pressed.connect(func():
 		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _show_training_room())
+	screen.playtest_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _show_playtest_menu(screen.selected_seed()))
 	screen.contract_test_pressed.connect(func():
 		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _on_contract_test_pressed(screen.selected_seed(), screen.selected_test_points(), screen.selected_test_main_tree(), screen.selected_test_secondary_tree()))
 	_present_screen(screen, animate)
+
+
+func _show_playtest_menu(seed: int) -> void:
+	if is_instance_valid(_save_failure_notice) or SaveSystem.town_save_status().pending: return
+	var screen := PLAYTEST_MENU.new()
+	screen.back_pressed.connect(func():
+		if screen == _current_screen: _show_title())
+	screen.start_pressed.connect(func(bracket: String, primary: String):
+		if screen != _current_screen or screen.process_mode == Node.PROCESS_MODE_DISABLED: return
+		var error := PLAYTEST_BUILDS.start(BuildState, bracket, primary, seed)
+		if not error.is_empty():
+			screen.show_error(error)
+			return
+		_show_town())
+	_present_screen(screen)
 
 
 ## Practice Room is a separate practice mode (P2:R10) -- it deliberately
@@ -99,7 +120,8 @@ func _show_training_room() -> void:
 	if is_instance_valid(_save_failure_notice): return
 	AudioManager.fade_out_all_menu_audio()
 	var screen = TRAINING_ROOM_SCENE.instantiate()
-	screen.back_pressed.connect(_show_title)
+	screen.back_pressed.connect(func():
+		if screen == _current_screen and screen.process_mode != Node.PROCESS_MODE_DISABLED: _show_title())
 	_present_screen(screen)
 
 
@@ -287,6 +309,12 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 		previous_screen.process_mode = Node.PROCESS_MODE_DISABLED
 		AudioManager.cancel_combat_sfx()
 	_current_screen = screen
+	if _settings_menu_layer != null: _settings_menu_layer.close_reference_overlays()
+	if screen.has_signal("combat_log_ready"):
+		screen.combat_log_ready.connect(func(result, monster):
+			if screen == _current_screen: _settings_menu_layer.record_adventure_combat(result, monster))
+		screen.combat_log_preview_changed.connect(func(enabled: bool):
+			if screen == _current_screen: _settings_menu_layer.set_adventure_log_preview(enabled))
 	_add_screen_below_chrome(screen)
 	_drawer_layer.bind_screen(screen)
 	_set_encounter_interface_visible(not screen.has_signal("encounter_interface_revealing") or screen.get("road_departure_intro") == "")
@@ -319,7 +347,10 @@ func _present_screen(screen: Control, animate: bool = true) -> void:
 	if screen.has_signal("encounter_interface_revealing") and screen.get("road_departure_intro") != "" \
 			and previous_screen.has_method("mountain_departure_anchor") and not CombatEffectIcons.reduced_motion:
 		road_anchor = previous_screen.mountain_departure_anchor()
-	if road_anchor is Vector2:
+	var town := previous_screen as TOWN_SCREEN
+	if town != null and not CombatEffectIcons.reduced_motion and town.animate_tavern_departure(tween):
+		tween.tween_property(screen, "modulate:a", 1.0, UI_MOTION.BACKGROUND).set_delay(TOWN_SCREEN.LOCATION_ZOOM_SEC)
+	elif road_anchor is Vector2:
 		tween.tween_method(MOUNTAIN_ROAD_MAP.zoom_into_departure.bind(previous_screen, road_anchor), 0.0, 1.0, MOUNTAIN_ROAD_MAP.ENTRY_TRANSITION_SEC)
 		# Fade the full encounter scene over the map during the push, avoiding a dip to black.
 		tween.tween_property(screen, "modulate:a", 1.0,
@@ -462,22 +493,49 @@ func navigation_capabilities() -> Dictionary:
 	if _transition_input_blocker != null and _transition_input_blocker.visible: return {}
 	for window in find_children("*", "Window", true, false):
 		if window.visible and (window is AcceptDialog or window is PopupMenu or window.exclusive): return {}
-	if _current_screen != null and _current_screen.has_method("navigation_capabilities"):
-		return _current_screen.navigation_capabilities()
-	return {}
+	if _current_screen == null or not _current_screen.has_method("navigation_capabilities"): return {}
+	var capabilities: Dictionary = _current_screen.navigation_capabilities()
+	if _current_screen.has_method("uses_adventure_drawers"):
+		capabilities["manual"] = BuildState.phase7.tutorial_completed and not BuildState.ghit_introduction_pending \
+			and (not BuildState.pending_contract_offers.is_empty() or BuildState.completed_contract_count > 0)
+		if not capabilities.has("log"):
+			capabilities["log"] = (not _current_screen.has_method("allows_adventure_log") or _current_screen.allows_adventure_log()) and _settings_menu_layer.has_adventure_log()
+	return capabilities
 
 func request_talent_exit(after: Callable) -> bool:
 	if not is_instance_valid(_current_screen): return false
 	var overlay = _current_screen.get("_talents")
 	if overlay == null: overlay = _current_screen.get("_talent_overlay")
-	if overlay != null and overlay.visible:
+	if is_instance_valid(overlay) and overlay.has_method("request_close") and overlay.visible:
 		overlay.request_close(after)
 		return true
 	return false
 
+func navigation_pressed(action: String) -> bool:
+	if _settings_menu_layer.reference_is_open(action): return true
+	if not is_instance_valid(_current_screen): return false
+	if _current_screen.has_method("navigation_pressed"):
+		if _current_screen.navigation_pressed(action): return true
+	if action != "talents": return false
+	var talents = _current_screen.get("_talents")
+	if talents == null: talents = _current_screen.get("_talent_overlay")
+	return is_instance_valid(talents) and talents.has_method("request_close") and UI_MOTION.target_open(talents)
+
+
 func activate_navigation(action: String, opener: Control) -> void:
-	if action != "talents" and request_talent_exit(func(): activate_navigation(action,opener)): return
 	if not navigation_capabilities().get(action, false): return
+	if action == "manual":
+		_settings_menu_layer.toggle_manual()
+		return
+	if action == "log":
+		if _current_screen.has_method("toggle_combat_log") and _current_screen.navigation_capabilities().get("log", false):
+			_settings_menu_layer.close_reference_overlays()
+			_current_screen.toggle_combat_log()
+		else:
+			_settings_menu_layer.toggle_adventure_log()
+		return
+	_settings_menu_layer.close_reference_overlays()
+	if action not in ["talents", "map"] and request_talent_exit(func(): activate_navigation(action, opener)): return
 	_current_screen.activate_navigation(action, opener)
 
 

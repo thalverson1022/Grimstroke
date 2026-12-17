@@ -48,6 +48,10 @@ func advance(time_ms: int) -> void:
 			instances.erase(item)
 			_record(item, time_ms, "expired", item, {})
 
+func prevents_cleanse(time_ms: int) -> bool:
+	return instances.any(func(item: Dictionary) -> bool:
+		return item.kind == "beguiling_presence" and time_ms < int(item.expires_at_ms))
+
 func values() -> Dictionary:
 	var value := {"ignore_resistance": false, "elemental_base": 0.0, "poison_multiplier": 1.0, "crit_chance": 0.0}
 	for item in instances:

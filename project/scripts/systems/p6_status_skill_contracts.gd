@@ -24,9 +24,9 @@ static func skill(kind: String) -> Skill:
 			effect.stacks_applied = 20
 			value.effects.append(effect)
 		"beguiling_presence":
-			value.cooldown_ms = 30000
+			value.cooldown_ms = 20000
 			var effect := Consume.new()
-			effect.elemental_per_consumed = 1.0
+			effect.elemental_per_consumed = 2.0
 			value.effects.append(effect)
 		_:
 			value.cooldown_ms = 10000

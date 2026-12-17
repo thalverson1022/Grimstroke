@@ -80,11 +80,6 @@ func _ready() -> void:
 	_stats_label.scroll_active = true
 	_stats_label.scroll_following = false
 	_stats_label.mouse_filter = Control.MOUSE_FILTER_STOP
-	_stats_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_stats_label.gui_input.connect(func(event):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_show_stat_details()
-	)
 	content.add_child(_stats_label)
 
 	state.build_changed.connect(_refresh)

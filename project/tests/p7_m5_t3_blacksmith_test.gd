@@ -42,7 +42,12 @@ func _forge_checks(item: GearItem, before: GearItem) -> void:
 		var old := _modifier_in_slot(before, modifier.slot_token)
 		check(old != null and modifier.original_roll == old.original_roll and modifier.range_id == old.range_id and modifier.stat_id == old.stat_id, "Forge preserves each original roll and identity")
 		if modifier.slot_token == item.forged_affix_slot:
-			check(Ranges.contains(Ranges.forge_range(item, modifier), modifier.forge_component) and is_equal_approx(modifier.value, old.value + modifier.forge_component), "Forge records one separate in-range bonus")
+			var base := Ranges.forge_range_for(item, modifier)
+			var actual := Ranges.forge_range(item, modifier)
+			var multiplier := 1.0 if base.max < 0.0 else 2.0
+			check(is_equal_approx(actual.min, base.min * multiplier) and is_equal_approx(actual.max, base.max * multiplier)
+				and Ranges.contains(actual, modifier.forge_component) and is_equal_approx(modifier.value, old.value + modifier.forge_component),
+				"Imbue uses doubled beneficial bonus bounds and preserves drawback bounds")
 		else:
 			check(modifier.forge_component == 0.0 and modifier.value == old.value, "Each unselected stat retains its full value")
 
@@ -57,7 +62,7 @@ func run() -> void:
 	state.select_tree(registry.trees["tree.bladedancer"])
 	check(state.initialize_town_shop(), "materialize initial town stock")
 	var candidate = SaveSystem.detached_candidate(state)
-	candidate.gold = 1000
+	candidate.gold = 1500
 	candidate.town_services.levels.purchase_discount = 1
 	candidate.town_services.levels.reroll_discount = 1
 	candidate.relic_purchase_order = ["purchase_discount", "reroll_discount"]
@@ -104,14 +109,14 @@ func run() -> void:
 	var revision: int = state.phase7.revision
 	var receipt: String = state.next_adventure_action_id()
 	var quote: Dictionary = state.blacksmith_quote("reroll", epic_id, rare)
-	check(quote.ok and quote.fee == 40 and quote.targets.size() == 1 and quote.targets[0].probability == 1.0, "Epic RARE selected reroll quote")
-	check(state.current_shop_discount() >= 0.05 and state.shop_reroll_cost == 4 and quote.fee == 40 and state.blacksmith_quote("forge", epic_id, rare).fee == 120, "active Shop and reroll discounts do not change either Blacksmith fee")
-	check(not state.commit_blacksmith("reroll", epic_id, rare, 39, revision, receipt), "reject misquoted price")
-	check(not state.commit_blacksmith("reroll", epic_id, rare, 40, revision - 1, receipt), "reject stale revision")
-	check(not state.commit_blacksmith("reroll", epic_id, rare, 40, revision, receipt + "0"), "reject foreign receipt")
-	check(not state.commit_blacksmith("reroll", epic_id, rare, 40, revision, receipt, "Shop"), "reject wrong destination")
-	check(not state.commit_blacksmith("reroll", epic_id, rare + "9", 40, revision, receipt), "reject unknown slot")
-	check(not state.commit_blacksmith("sell", epic_id, rare, 40, revision, receipt), "reject unknown action")
+	check(quote.ok and quote.fee == 37 and quote.targets.size() == 1 and quote.targets[0].probability == 1.0, "Epic RARE selected reroll quote")
+	check(state.current_shop_discount() >= 0.05 and state.shop_reroll_cost == 4 and quote.fee == 37 and state.blacksmith_quote("forge", epic_id, rare).fee == 170, "active Shop and reroll discounts do not change either Blacksmith fee")
+	check(not state.commit_blacksmith("reroll", epic_id, rare, 36, revision, receipt), "reject misquoted price")
+	check(not state.commit_blacksmith("reroll", epic_id, rare, 37, revision - 1, receipt), "reject stale revision")
+	check(not state.commit_blacksmith("reroll", epic_id, rare, 37, revision, receipt + "0"), "reject foreign receipt")
+	check(not state.commit_blacksmith("reroll", epic_id, rare, 37, revision, receipt, "Shop"), "reject wrong destination")
+	check(not state.commit_blacksmith("reroll", epic_id, rare + "9", 37, revision, receipt), "reject unknown slot")
+	check(not state.commit_blacksmith("sell", epic_id, rare, 37, revision, receipt), "reject unknown action")
 	check(not state.blacksmith_quote("forge", state.shop_offers[0].instance_id, state.shop_offers[0].affixes[0].slot_token).ok, "unsold stock is outside service ownership")
 	state.is_test_mode = true
 	check(not state.blacksmith_quote("reroll", epic_id, rare).ok, "test mode cannot use Adventure services")
@@ -121,29 +126,29 @@ func run() -> void:
 		state.run_phase = unavailable
 		check(not state.blacksmith_quote("reroll", epic_id, rare).ok, "Blacksmith disabled outside town planning phase " + str(unavailable))
 	state.run_phase = phase
-	state.gold = 39
-	check(not state.blacksmith_quote("reroll", epic_id, rare).ok and not state.commit_blacksmith("reroll", epic_id, rare, 40, revision, receipt), "reject unaffordable action")
+	state.gold = 36
+	check(not state.blacksmith_quote("reroll", epic_id, rare).ok and not state.commit_blacksmith("reroll", epic_id, rare, 37, revision, receipt), "reject unaffordable action")
 	state.gold = before_gold
 	var prediction := epic.duplicate(true) as GearItem
 	check(Blacksmith.apply(prediction, "reroll", rare, quote, state.adventure_seed), "predict deterministic committed reroll for comparison")
 	for preview in 8:
 		check(state.blacksmith_quote("reroll", epic_id, basic).ok and state.blacksmith_quote("forge", epic_id, basic).ok, "preview and cancel independently of selected slot")
 	check(state.phase7.revision == revision and state.next_adventure_action_id() == receipt and state.gold == before_gold and snapshot_equal(_item_snapshot(epic), before), "quotes and rejected confirmations preserve wallet, history, revision and actions")
-	_pay(state, "reroll", epic_id, rare, 40)
+	_pay(state, "reroll", epic_id, rare, 37)
 	epic = state.blacksmith_owned_item(epic_id)
 	check(snapshot_equal(_item_snapshot(epic), _item_snapshot(prediction)), "canceled quotes did not advance seeded outcome")
 	check(epic.selected_affix_slot == rare and epic.successful_rerolls == 1 and _modifier_in_slot(epic, rare).category == Ranges.RARE, "first paid reroll preserves RARE category and fixes slot")
-	check(not state.blacksmith_quote("reroll", epic_id, basic).ok and state.blacksmith_quote("reroll", epic_id, rare).fee == 80, "only selected slot is eligible and has doubled fee")
-	check(state.blacksmith_quote("forge", epic_id, rare).fee == 120, "Forge price is independent of reroll history")
-	check(state.blacksmith_quote("reroll", state.inventory[2].instance_id, state.inventory[2].affixes[0].slot_token).fee == 30, "another item retains its own base fee")
-	check(state.equip_from_inventory(epic) and state.equipped_helm.instance_id == epic_id and state.blacksmith_quote("reroll", epic_id, rare).fee == 80, "equipping preserves reroll slot and fee")
-	_pay(state, "reroll", epic_id, rare, 80)
-	check(state.equipped_helm.successful_rerolls == 2 and state.blacksmith_quote("reroll", epic_id, rare).fee == 160, "equipped reroll publishes immediately and doubles again")
+	check(not state.blacksmith_quote("reroll", epic_id, basic).ok and state.blacksmith_quote("reroll", epic_id, rare).fee == 75, "only selected slot is eligible and charges half the original next fee")
+	check(state.blacksmith_quote("forge", epic_id, rare).fee == 170, "Forge price is independent of reroll history")
+	check(state.blacksmith_quote("reroll", state.inventory[2].instance_id, state.inventory[2].affixes[0].slot_token).fee == 27, "another item retains its own base fee")
+	check(state.equip_from_inventory(epic) and state.equipped_helm.instance_id == epic_id and state.blacksmith_quote("reroll", epic_id, rare).fee == 75, "equipping preserves reroll slot and fee")
+	_pay(state, "reroll", epic_id, rare, 75)
+	check(state.equipped_helm.successful_rerolls == 2 and state.blacksmith_quote("reroll", epic_id, rare).fee == 150, "equipped reroll publishes immediately at the next discounted fee")
 	var stat_ids := {}
 	for modifier in state.equipped_helm.affixes:
 		stat_ids[StatCatalog.canonical_id_for_modifier(modifier)] = true
 	check(stat_ids.size() == state.equipped_helm.affixes.size(), "reroll never duplicates a different slot's canonical stat")
-	check(Blacksmith.reroll_fee(GearItem.Tier.BASIC, 58) == 5764607523034234880 and Blacksmith.reroll_fee(GearItem.Tier.BASIC, 59) == 0 and Blacksmith.reroll_fee(GearItem.Tier.BASIC, 2147483647) == 0, "checked escalation rejects the first overflow and large shifts")
+	check(Blacksmith.reroll_fee(GearItem.Tier.BASIC, 58) == 5044031582654955520 and Blacksmith.reroll_fee(GearItem.Tier.BASIC, 59) == 0 and Blacksmith.reroll_fee(GearItem.Tier.BASIC, 2147483647) == 0, "checked escalation rejects the first overflow and large shifts")
 	var too_costly := state.equipped_helm.duplicate(true) as GearItem
 	too_costly.successful_rerolls = 59
 	quote = Blacksmith.quote(too_costly, "reroll", rare, Blacksmith.MAX_FEE)
@@ -151,12 +156,12 @@ func run() -> void:
 	var fixed_coin: GearItem = state.equipped_trinket
 	var coin_token := fixed_coin.affixes[0].slot_token
 	check(fixed_coin.affixes[0].range_id.begins_with("authored:"), "Lucky Coin begins with authored singleton range")
-	_pay(state, "reroll", fixed_coin.instance_id, coin_token, 20)
+	_pay(state, "reroll", fixed_coin.instance_id, coin_token, 17)
 	check(state.equipped_trinket.affixes[0].range_id.begins_with("roll:") and state.equipped_trinket.selected_affix_slot == coin_token and coin.instance_id == "" and coin.affixes[0].value == 0.05, "Lucky Coin reroll gets procedural range without mutating its definition")
 	var fixed_hood: GearItem = state.inventory.back()
 	var hood_token := fixed_hood.affixes[0].slot_token
 	check(fixed_hood.affixes[0].range_id.begins_with("tutorial:"), "tutorial Hood begins with authored singleton range")
-	_pay(state, "reroll", fixed_hood.instance_id, hood_token, 20)
+	_pay(state, "reroll", fixed_hood.instance_id, hood_token, 17)
 	check(state.inventory.back().affixes[0].range_id.begins_with("roll:") and state.inventory.back().selected_affix_slot == hood_token, "tutorial reroll installs the procedural range")
 	var cursed: GearItem = state.inventory[0]
 	var cursed_id := cursed.instance_id
@@ -164,8 +169,8 @@ func run() -> void:
 	var cursed_basic := _find_slot(cursed, Ranges.BASIC)
 	check(not state.blacksmith_quote("forge", cursed_id, curse).ok, "Cursed negative cannot be a forge preference")
 	quote = state.blacksmith_quote("forge", cursed_id, cursed_basic)
-	check(quote.ok and quote.fee == 120 and quote.targets.size() == 3 and quote.targets.all(func(target): return not target.harmful), "Cursed only allows positive forge targets")
-	_pay(state, "reroll", cursed_id, curse, 40)
+	check(quote.ok and quote.fee == 170 and quote.targets.size() == 3 and quote.targets.all(func(target): return not target.harmful), "Cursed only allows positive forge targets")
+	_pay(state, "reroll", cursed_id, curse, 37)
 	cursed = state.blacksmith_owned_item(cursed_id)
 	var curse_roll := _modifier_in_slot(cursed, curse)
 	check(curse_roll.category == Ranges.DRAWBACK and curse_roll.is_drawback and curse_roll.value < 0.0 and StatCatalog.is_drawback_allowed(curse_roll.stat_id), "curse stays a curse with a legal negative roll")
@@ -175,7 +180,7 @@ func run() -> void:
 	var special := _find_slot(unique, Ranges.SPECIAL)
 	check(not state.blacksmith_quote("reroll", unique.instance_id, special).ok and not state.blacksmith_quote("forge", unique.instance_id, special).ok, "Unique special is excluded from both services")
 	quote = state.blacksmith_quote("forge", unique.instance_id, _find_slot(unique, Ranges.BASIC))
-	check(quote.ok and quote.fee == 180 and quote.targets.size() == 4 and quote.targets.all(func(target): return target.slot_token != special), "Unique special cannot receive an accidental forge")
+	check(quote.ok and quote.fee == 265 and quote.targets.size() == 4 and quote.targets.all(func(target): return target.slot_token != special), "Unique special cannot receive an accidental forge")
 	check(not state.blacksmith_quote("forge", "", "").ok and Blacksmith.reroll_fee(GearItem.Tier.CRUDE, 0) == 0, "no unowned or Crude reroll target")
 	var legendary: GearItem = state.equipped_weapon
 	var legendary_id := legendary.instance_id
@@ -184,7 +189,7 @@ func run() -> void:
 	var normal := _find_slot(legendary, Ranges.BASIC)
 	quote = state.blacksmith_quote("forge", legendary_id, normal)
 	check(quote.ok and quote.targets.all(func(target): return target.slot_token != compatibility) and not state.blacksmith_quote("reroll", legendary_id, normal).ok, "Legendary compatibility affix cannot be hit and item cannot reroll")
-	_pay(state, "forge", legendary_id, normal, 240)
+	_pay(state, "forge", legendary_id, normal, 350)
 	_forge_checks(state.equipped_weapon, legendary)
 	check(state.equipped_weapon.legendary_effect_id == wyvern.legendary_effect_id and not wyvern.forge_locked, "Legendary signature and authored definition stay intact")
 	var equipped_gloves: GearItem = state.equipped_hands
@@ -196,7 +201,7 @@ func run() -> void:
 	var signal_results: Array[float] = []
 	var observe := func(): signal_results.append(state.current_player_stats().bonus_physical_damage)
 	state.build_changed.connect(observe)
-	_pay(state, "forge", gloves_id, glove_token, 60)
+	_pay(state, "forge", gloves_id, glove_token, 90)
 	state.build_changed.disconnect(observe)
 	_forge_checks(state.equipped_hands, equipped_gloves)
 	check(signal_results.size() == 1 and signal_results[0] > damage_before and state.equipped_hands.instance_id == gloves_id and state.inventory_space_available() == 0, "full backpack does not block immediate equipped stat update")
@@ -230,7 +235,7 @@ func run() -> void:
 			break
 	check(miss_seed >= 0, "deterministic fixture finds a Chaos miss that worsens a negative roll")
 	state.adventure_seed = miss_seed
-	_pay(state, "forge", chaos_id, positive, 150)
+	_pay(state, "forge", chaos_id, positive, 220)
 	_forge_checks(state.equipped_legs, chaos)
 	var worsened := _modifier_in_slot(state.equipped_legs, state.equipped_legs.forged_affix_slot)
 	check(worsened.slot_token != positive and worsened.forge_component < 0.0 and worsened.value < worsened.original_roll, "Chaos miss applies a negative component and worsens the original stat")
@@ -245,6 +250,6 @@ func run() -> void:
 	check(SaveSystem.resume_run_result(state).status == "loaded" and no_generations(), "Blacksmith consuming Resume: " + SaveSystem.last_error)
 	check(state.gold == expected_gold and snapshot_equal(expected_gear, canonical_snapshot(SaveSystem._serialize(state).inventory)), "carried reroll history and wallet round-trip exactly")
 	check(snapshot_equal(expected_epic, _item_snapshot(state.equipped_helm)) and snapshot_equal(expected_chaos, _item_snapshot(state.equipped_legs)) and snapshot_equal(expected_legendary, _item_snapshot(state.equipped_weapon)), "equipped originals, bonus, lock, and history round-trip exactly")
-	check(state.blacksmith_quote("reroll", epic_id, rare).fee == 160 and not state.blacksmith_quote("forge", chaos_id, positive).ok, "Resume cannot reset price or unlock forged item")
+	check(state.blacksmith_quote("reroll", epic_id, rare).fee == 150 and not state.blacksmith_quote("forge", chaos_id, positive).ok, "Resume cannot reset price or unlock forged item")
 	print("M5 T3 Blacksmith: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)

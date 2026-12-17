@@ -1,0 +1,6156 @@
+{
+  "anchor_sha256": "a3f19a634d13bc66d4bea2d0c1f99ba5225bd4dcd2d9c93291ea46697a31b35b",
+  "builds": [
+    {
+      "bracket": "early",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.34
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.58
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Dagger of Lethality",
+            "Master Weapon / Dagger",
+            "Weapon Damage: 17-21",
+            "Stats:",
+            "+34% physical damage",
+            "+58% elemental damage"
+          ],
+          "id": "gear.generated.reference_assassin_early_0_23",
+          "instance_id": "reference_assassin_early_0_23",
+          "magic_find_upgrade": false,
+          "name": "Brutal Dagger of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.1
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Swift Hood",
+            "Basic Helm / Hood",
+            "Stats:",
+            "+10% Increased Attack Speed"
+          ],
+          "id": "gear.generated.reference_assassin_early_1_18",
+          "instance_id": "reference_assassin_early_1_18",
+          "magic_find_upgrade": false,
+          "name": "Swift Hood",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.37
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+37% elemental damage"
+          ],
+          "id": "gear.generated.reference_assassin_early_2_01",
+          "instance_id": "reference_assassin_early_2_01",
+          "magic_find_upgrade": false,
+          "name": "Lethal Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.56
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.34
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Ring of Avarice",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+56% elemental damage",
+            "+34% Increased Gold"
+          ],
+          "id": "gear.generated.reference_assassin_early_3_29",
+          "instance_id": "reference_assassin_early_3_29",
+          "magic_find_upgrade": false,
+          "name": "Lethal Ring of Avarice",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.16
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Swift Necklace",
+            "Basic Charm / Necklace",
+            "Stats:",
+            "+16% Increased Attack Speed"
+          ],
+          "id": "gear.generated.reference_assassin_early_4_30",
+          "instance_id": "reference_assassin_early_4_30",
+          "magic_find_upgrade": false,
+          "name": "Swift Necklace",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.35
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+35% elemental damage"
+          ],
+          "id": "gear.generated.reference_assassin_early_5_17",
+          "instance_id": "reference_assassin_early_5_17",
+          "magic_find_upgrade": false,
+          "name": "Lethal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 5.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Gloves",
+            "Basic Hands / Gloves",
+            "Stats:",
+            "+5 base physical damage"
+          ],
+          "id": "gear.generated.reference_assassin_early_6_14",
+          "instance_id": "reference_assassin_early_6_14",
+          "magic_find_upgrade": false,
+          "name": "Brutal Gloves",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        }
+      ],
+      "id": "early_assassin",
+      "macro": [
+        "Venom Jab",
+        "Poison Strike",
+        "Stab"
+      ],
+      "points": 15,
+      "primary": "assassin",
+      "primary_points": 12,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.toxic_tradeoff": 1,
+        "talent.shadow.blind_spot": 2,
+        "talent.shadow.coated_weapons": 1
+      },
+      "secondary": "shadow",
+      "secondary_points": 3,
+      "stats": {
+        "attack_speed": 0.26,
+        "bonus_base_elemental_damage": 11.0,
+        "bonus_poison_stacks": 0,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.14,
+        "crit_multiplier": 2.0,
+        "elemental_multiplier": 2.86,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.34,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.206,
+        "poison_tick_damage": 54.34,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.0,
+        "weapon_max": 21,
+        "weapon_min": 17
+      },
+      "tier_counts": {
+        "MASTER": 2,
+        "BASIC": 5
+      }
+    },
+    {
+      "bracket": "middle",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 1.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 9.0,
+              "range": "roll:1:0:0:base_elemental_damage",
+              "stat_id": "base_elemental_damage",
+              "value": 10.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.67,
+              "range": "roll:1:0:0:percent_elemental_damage",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.67
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Lethal Dagger of Lethality",
+            "Master Weapon / Dagger",
+            "Weapon Damage: 17-21",
+            "Stats:",
+            "+10 base elemental damage",
+            "+67% elemental damage"
+          ],
+          "id": "gear.generated.shop_3443305293",
+          "instance_id": "run-000000000000000000000000000003ee/instance/103",
+          "magic_find_upgrade": false,
+          "name": "Lethal Dagger of Lethality",
+          "reward_base_tier": 1,
+          "reward_tier_steps": [
+            1
+          ],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 13.0,
+              "range": "roll:1:3:0:base_elemental_damage",
+              "stat_id": "base_elemental_damage",
+              "value": 13.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 3.0,
+              "range": "roll:1:3:0:increased_all_stacks",
+              "stat_id": "increased_all_stacks",
+              "value": 3.0
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Lethal Hood of Rending",
+            "Master Helm / Hood",
+            "Stats:",
+            "+13 base elemental damage",
+            "+3 increased stacks"
+          ],
+          "id": "gear.generated.shop_194870705",
+          "instance_id": "run-000000000000000000000000000003ee/instance/112",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood of Rending",
+          "reward_base_tier": 1,
+          "reward_tier_steps": [
+            1
+          ],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.52,
+              "range": "roll:1:4:0:increased_gold",
+              "stat_id": "increased_gold",
+              "value": 0.52
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 2.0,
+              "range": "roll:1:4:0:increased_all_stacks",
+              "stat_id": "increased_all_stacks",
+              "value": 2.0
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Greedy Doublet of Rending",
+            "Master Armor / Doublet",
+            "Stats:",
+            "+2 increased stacks",
+            "+52% Increased Gold"
+          ],
+          "id": "gear.generated.shop_3037579058",
+          "instance_id": "run-000000000000000000000000000003ee/instance/31",
+          "magic_find_upgrade": false,
+          "name": "Greedy Doublet of Rending",
+          "reward_base_tier": 0,
+          "reward_tier_steps": [
+            0,
+            1
+          ],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.33,
+              "range": "roll:1:1:0:percent_physical_damage",
+              "stat_id": "percent_physical_damage",
+              "value": 0.33
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 15.0,
+              "range": "roll:1:1:0:base_elemental_damage",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            }
+          ],
+          "context": "reward_choice:route:route.generated_3669010890.merge_b",
+          "display": [
+            "Brutal Ring of Lethality",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+33% physical damage",
+            "+15 base elemental damage"
+          ],
+          "id": "gear.generated.reward_2515216521",
+          "instance_id": "run-000000000000000000000000000003ee/instance/82",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Lethality",
+          "reward_base_tier": 1,
+          "reward_tier_steps": [
+            1
+          ],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 3.0,
+              "range": "roll:7:2:0:increased_all_stacks",
+              "stat_id": "increased_all_stacks",
+              "value": 3.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.25,
+              "range": "roll:7:2:0:increased_attack_speed",
+              "stat_id": "increased_attack_speed",
+              "value": 0.25
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 1.26,
+              "range": "roll:7:2:0:crit_damage",
+              "stat_id": "crit_damage",
+              "value": 1.26
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.32,
+              "range": "roll:7:2:1:crit_applies_potency",
+              "stat_id": "crit_applies_potency",
+              "value": 0.32
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 1.0,
+              "range": "roll:7:2:2:ignore_armor_no_shred",
+              "stat_id": "ignore_armor_no_shred",
+              "value": 1.0
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Bloody Necklace of Speed",
+            "Unique Charm / Necklace",
+            "Stats:",
+            "+25% Increased Attack Speed",
+            "+126% Crit Damage",
+            "+3 increased stacks",
+            "+32% Crits Apply Potency",
+            "Special:",
+            "You ignore armor, but can no longer apply shred"
+          ],
+          "id": "gear.generated.shop_582311200",
+          "instance_id": "run-000000000000000000000000000003ee/instance/72",
+          "magic_find_upgrade": false,
+          "name": "Bloody Necklace of Speed",
+          "reward_base_tier": 7,
+          "reward_tier_steps": [
+            7
+          ],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "UNIQUE"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.37,
+              "range": "roll:5:5:0:percent_physical_damage",
+              "stat_id": "percent_physical_damage",
+              "value": 0.37
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 13.0,
+              "range": "roll:5:5:0:base_elemental_damage",
+              "stat_id": "base_elemental_damage",
+              "value": 13.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.12,
+              "range": "roll:5:5:1:chance_for_retrigger",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.12
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Brutal Pants of Lethality",
+            "Epic Legs / Pants",
+            "Stats:",
+            "+37% physical damage",
+            "+13 base elemental damage",
+            "+12% Chance for Retrigger"
+          ],
+          "id": "gear.generated.shop_1653515023",
+          "instance_id": "run-000000000000000000000000000003ee/instance/114",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants of Lethality",
+          "reward_base_tier": 5,
+          "reward_tier_steps": [
+            5
+          ],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.81,
+              "range": "roll:5:6:0:percent_elemental_damage",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.81
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.15,
+              "range": "roll:5:6:0:crit_chance",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.22,
+              "range": "roll:5:6:1:chance_to_shred",
+              "stat_id": "chance_to_shred",
+              "value": 0.22
+            }
+          ],
+          "context": "shop_offer:encounter:3",
+          "display": [
+            "Lethal Gloves of Sharpness",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+15% Crit Chance",
+            "+81% elemental damage",
+            "+22% Chance to Shred"
+          ],
+          "id": "gear.generated.shop_1436676431",
+          "instance_id": "run-000000000000000000000000000003ee/instance/62",
+          "magic_find_upgrade": false,
+          "name": "Lethal Gloves of Sharpness",
+          "reward_base_tier": 5,
+          "reward_tier_steps": [
+            5
+          ],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "middle_assassin",
+      "macro": [
+        "Venom Jab",
+        "Poison Strike",
+        "Stab"
+      ],
+      "points": 36,
+      "primary": "assassin",
+      "primary_points": 25,
+      "provenance": "earned C10 Assassin with reproduced preparation",
+      "ranks": {
+        "talent.assassin.accelerant": 5,
+        "talent.assassin.bypass": 1,
+        "talent.assassin.critical_poison": 1,
+        "talent.assassin.echoing_toxin": 1,
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.resonance": 1,
+        "talent.assassin.toxic_tradeoff": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_from_the_shadows": 3,
+        "talent.shadow.death_pact": 1,
+        "talent.shadow.snake_oil": 1
+      },
+      "secondary": "shadow",
+      "secondary_points": 11,
+      "stats": {
+        "attack_speed": 0.25,
+        "bonus_base_elemental_damage": 70.5,
+        "bonus_poison_stacks": 8,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.35,
+        "crit_multiplier": 3.86,
+        "elemental_multiplier": 2.48,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.52,
+        "magic_find": 0.0,
+        "physical_multiplier": 0.85,
+        "poison_tick_damage": 194.68,
+        "retrigger_chance": 0.12,
+        "shop_discount": 0.0,
+        "weapon_max": 21,
+        "weapon_min": 17
+      },
+      "tier_counts": {
+        "MASTER": 4,
+        "UNIQUE": 1,
+        "EPIC": 2
+      }
+    },
+    {
+      "bracket": "late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 8.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.4
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 8,
+              "operation": 1,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "legacy_poison_tick_interval",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Wyvern Kriss",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+8 Base Elemental Damage",
+            "+40% Increased Elemental Damage",
+            "+12% Chance to Decay",
+            "Legendary Effect:",
+            "Poison ticks twice as fast"
+          ],
+          "id": "gear.legendary.wyvern_kriss",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Wyvern Kriss",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 1.32
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 26.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.27
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Hood of Lethality",
+            "Epic Helm / Hood",
+            "Stats:",
+            "+26 base elemental damage",
+            "+132% Increased Gold",
+            "+27% Chance to Shred"
+          ],
+          "id": "gear.generated.reference_assassin_late_1_16",
+          "instance_id": "reference_assassin_late_1_16",
+          "magic_find_upgrade": false,
+          "name": "Greedy Hood of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.45
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 5.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.31
+            },
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": -0.12
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Doublet of Rending",
+            "Cursed Armor / Doublet",
+            "Stats:",
+            "+45% physical damage",
+            "+5 increased stacks",
+            "+31% Chance to Decay",
+            "Drawbacks:",
+            "-12% Crit Chance"
+          ],
+          "id": "gear.generated.reference_assassin_late_2_09",
+          "instance_id": "reference_assassin_late_2_09",
+          "magic_find_upgrade": false,
+          "name": "Brutal Doublet of Rending",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "CURSED"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 14.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 20.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.29
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Lethality",
+            "Epic Trinket / Ring",
+            "Stats:",
+            "+14 base physical damage",
+            "+20 base elemental damage",
+            "+29% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_assassin_late_3_23",
+          "instance_id": "reference_assassin_late_3_23",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.37
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.64
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.28
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Swift Necklace of Brutality",
+            "Epic Charm / Necklace",
+            "Stats:",
+            "+64% physical damage",
+            "+37% Increased Attack Speed",
+            "+28% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_assassin_late_4_22",
+          "instance_id": "reference_assassin_late_4_22",
+          "magic_find_upgrade": false,
+          "name": "Swift Necklace of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": -2.53
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 1.53
+            },
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": -14.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 1.12
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Pants of Lethality",
+            "Chaos Legs / Pants",
+            "Stats:",
+            "-253% Crit Damage",
+            "+153% elemental damage",
+            "-14 base elemental damage",
+            "+112% Increased Gold"
+          ],
+          "id": "gear.generated.reference_assassin_late_5_22",
+          "instance_id": "reference_assassin_late_5_22",
+          "magic_find_upgrade": false,
+          "name": "Savage Pants of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "CHAOS"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.85
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.21
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.23
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Gloves of Sharpness",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+21% Crit Chance",
+            "+85% elemental damage",
+            "+23% Chance to Shred"
+          ],
+          "id": "gear.generated.reference_assassin_late_6_24",
+          "instance_id": "reference_assassin_late_6_24",
+          "magic_find_upgrade": false,
+          "name": "Lethal Gloves of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "late_assassin",
+      "macro": [
+        "Venom Jab",
+        "Poison Strike",
+        "Stab"
+      ],
+      "points": 45,
+      "primary": "assassin",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.accelerant": 5,
+        "talent.assassin.bypass": 1,
+        "talent.assassin.critical_poison": 1,
+        "talent.assassin.echoing_toxin": 3,
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.resonance": 4,
+        "talent.assassin.toxic_tradeoff": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_from_the_shadows": 3,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.snake_oil": 3
+      },
+      "secondary": "shadow",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.37,
+        "bonus_base_elemental_damage": 66.0,
+        "bonus_poison_stacks": 5,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.29,
+        "crit_multiplier": 1.0,
+        "elemental_multiplier": 3.78,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 3.44,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.045,
+        "poison_tick_damage": 279.72,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.0,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 1,
+        "EPIC": 4,
+        "CURSED": 1,
+        "CHAOS": 1
+      }
+    },
+    {
+      "bracket": "ultra_late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 8.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.4
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 8,
+              "operation": 1,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "legacy_poison_tick_interval",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Wyvern Kriss",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+8 Base Elemental Damage",
+            "+40% Increased Elemental Damage",
+            "+12% Chance to Decay",
+            "Legendary Effect:",
+            "Poison ticks twice as fast"
+          ],
+          "id": "gear.legendary.wyvern_kriss",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Wyvern Kriss",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_buff_duration",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Crown of Concentration",
+            "Legendary Helm / Helm",
+            "Stats:",
+            "+20% Increased Attack Speed",
+            "+15% Cooldown Reduction",
+            "+20% Buff Duration",
+            "Legendary Effect:",
+            "Doubles the effects of self buffs"
+          ],
+          "id": "gear.legendary.crown_of_concertation",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Crown of Concentration",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 4.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.43
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Doublet of Brutality",
+            "Epic Armor / Doublet",
+            "Stats:",
+            "+43% physical damage",
+            "+4 increased stacks",
+            "+25% Chance to Decay"
+          ],
+          "id": "gear.generated.reference_assassin_ultra_late_2_03",
+          "instance_id": "reference_assassin_ultra_late_2_03",
+          "magic_find_upgrade": false,
+          "name": "Bloody Doublet of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.1
+            }
+          ],
+          "context": "",
+          "display": [
+            "Serpent's Coil",
+            "Legendary Trinket / Ring",
+            "Stats:",
+            "+15% Increased Attack Speed",
+            "+15% Crit Chance",
+            "+10% Retrigger Chance",
+            "Legendary Effect:",
+            "Poison can now Retrigger"
+          ],
+          "id": "gear.legendary.serpents_coil",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Serpent's Coil",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Lolzorz's Locket",
+            "Legendary Charm / Necklace",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+15% Cooldown Reduction",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to reduce all cooldowns by 1 sec."
+          ],
+          "id": "gear.legendary.lolzorzs_locket",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Lolzorz's Locket",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 12.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.7
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.3
+            }
+          ],
+          "context": "",
+          "display": [
+            "Serpent’s Scales",
+            "Legendary Legs / Pants",
+            "Stats:",
+            "+12 Base Elemental Damage",
+            "+70% Increased Elemental Damage",
+            "+30% Crits Apply Potency",
+            "Legendary Effect:",
+            "Poison ticks have a 20% chance to not consume Poison stacks"
+          ],
+          "id": "gear.legendary.serpents_scales",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Serpent’s Scales",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.3
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_buff_duration",
+              "value": 0.25
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.2
+            }
+          ],
+          "context": "",
+          "display": [
+            "Arctic Mittens",
+            "Legendary Hands / Gloves",
+            "Stats:",
+            "+30% Increased Attack Speed",
+            "+20% Cooldown Reduction",
+            "+25% Buff Duration",
+            "Legendary Effect:",
+            "Encounter countdown runs 25% slower"
+          ],
+          "id": "gear.legendary.arctic_mittens",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Arctic Mittens",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        }
+      ],
+      "id": "ultra_late_assassin",
+      "macro": [
+        "Venom Jab",
+        "Poison Strike",
+        "Stab"
+      ],
+      "points": 45,
+      "primary": "assassin",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.accelerant": 5,
+        "talent.assassin.bypass": 1,
+        "talent.assassin.critical_poison": 1,
+        "talent.assassin.echoing_toxin": 3,
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.resonance": 4,
+        "talent.assassin.toxic_tradeoff": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_from_the_shadows": 3,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.snake_oil": 3
+      },
+      "secondary": "shadow",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.65,
+        "bonus_base_elemental_damage": 61.0,
+        "bonus_poison_stacks": 4,
+        "cooldown_reduction": 0.422,
+        "crit_chance": 0.35,
+        "crit_multiplier": 2.6,
+        "elemental_multiplier": 2.1,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.0,
+        "magic_find": 0.0,
+        "physical_multiplier": 0.715,
+        "poison_tick_damage": 144.9,
+        "retrigger_chance": 0.1,
+        "shop_discount": 0.0,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 6,
+        "EPIC": 1
+      }
+    },
+    {
+      "bracket": "early",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.49
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 7.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Dagger of Brutality",
+            "Master Weapon / Dagger",
+            "Weapon Damage: 17-21",
+            "Stats:",
+            "+7 base physical damage",
+            "+49% Increased Gold"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_0_21",
+          "instance_id": "reference_bladedancer_early_0_21",
+          "magic_find_upgrade": false,
+          "name": "Greedy Dagger of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 10.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Hood",
+            "Basic Helm / Hood",
+            "Stats:",
+            "+10 base elemental damage"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_1_28",
+          "instance_id": "reference_bladedancer_early_1_28",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 2.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+2 increased stacks"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_2_15",
+          "instance_id": "reference_bladedancer_early_2_15",
+          "magic_find_upgrade": false,
+          "name": "Bloody Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.25
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.42
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Ring of Brutality",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+42% physical damage",
+            "+25% Increased Gold"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_3_15",
+          "instance_id": "reference_bladedancer_early_3_15",
+          "magic_find_upgrade": false,
+          "name": "Greedy Ring of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.08
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Sharp Necklace",
+            "Basic Charm / Necklace",
+            "Stats:",
+            "+8% Crit Chance"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_4_25",
+          "instance_id": "reference_bladedancer_early_4_25",
+          "magic_find_upgrade": false,
+          "name": "Sharp Necklace",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.13
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+13% physical damage"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_5_14",
+          "instance_id": "reference_bladedancer_early_5_14",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 3.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Gloves",
+            "Basic Hands / Gloves",
+            "Stats:",
+            "+3 base physical damage"
+          ],
+          "id": "gear.generated.reference_bladedancer_early_6_10",
+          "instance_id": "reference_bladedancer_early_6_10",
+          "magic_find_upgrade": false,
+          "name": "Brutal Gloves",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        }
+      ],
+      "id": "early_bladedancer",
+      "macro": [
+        "Rending Slash",
+        "Quick Cut"
+      ],
+      "points": 15,
+      "primary": "bladedancer",
+      "primary_points": 12,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 2,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.wet_stone": 4,
+        "talent.shadow.blind_spot": 2,
+        "talent.shadow.coated_weapons": 1
+      },
+      "secondary": "shadow",
+      "secondary_points": 3,
+      "stats": {
+        "attack_speed": 0.0,
+        "bonus_base_elemental_damage": 10.0,
+        "bonus_poison_stacks": 2,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.17,
+        "crit_multiplier": 2.0,
+        "elemental_multiplier": 1.0,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.74,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.55,
+        "poison_tick_damage": 18.0,
+        "retrigger_chance": 0.074,
+        "shop_discount": 0.0,
+        "weapon_max": 21,
+        "weapon_min": 17
+      },
+      "tier_counts": {
+        "MASTER": 2,
+        "BASIC": 5
+      }
+    },
+    {
+      "bracket": "middle",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 6.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.43
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.22
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Dagger of Savagery",
+            "Epic Weapon / Dagger",
+            "Weapon Damage: 18-20",
+            "Stats:",
+            "+6 base physical damage",
+            "+143% Crit Damage",
+            "+22% Chance to Decay"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_0_09",
+          "instance_id": "reference_bladedancer_middle_0_09",
+          "magic_find_upgrade": false,
+          "name": "Brutal Dagger of Savagery",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.64
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.45
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Hood of Brutality",
+            "Master Helm / Hood",
+            "Stats:",
+            "+45% physical damage",
+            "+64% elemental damage"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_1_10",
+          "instance_id": "reference_bladedancer_middle_1_10",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.05
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Sharp Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+5% Crit Chance"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_2_15",
+          "instance_id": "reference_bladedancer_middle_2_15",
+          "magic_find_upgrade": false,
+          "name": "Sharp Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.19
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.35
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Swift Ring of Brutality",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+35% physical damage",
+            "+19% Increased Attack Speed"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_3_06",
+          "instance_id": "reference_bladedancer_middle_3_06",
+          "magic_find_upgrade": false,
+          "name": "Swift Ring of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 3.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.17
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Necklace of Sharpness",
+            "Master Charm / Necklace",
+            "Stats:",
+            "+17% Crit Chance",
+            "+3 increased stacks"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_4_08",
+          "instance_id": "reference_bladedancer_middle_4_08",
+          "magic_find_upgrade": false,
+          "name": "Bloody Necklace of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.21
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+21% physical damage"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_5_26",
+          "instance_id": "reference_bladedancer_middle_5_26",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.54
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.18
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.15
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Gloves of Sharpness",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+18% Crit Chance",
+            "+54% Increased Gold",
+            "+15% Chance for Retrigger"
+          ],
+          "id": "gear.generated.reference_bladedancer_middle_6_14",
+          "instance_id": "reference_bladedancer_middle_6_14",
+          "magic_find_upgrade": false,
+          "name": "Greedy Gloves of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "middle_bladedancer",
+      "macro": [
+        "Rending Slash",
+        "Quick Cut"
+      ],
+      "points": 36,
+      "primary": "bladedancer",
+      "primary_points": 25,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.double_dip": 2,
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 3,
+        "talent.bladedancer.precision_attacks": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.sharpened_edge": 5,
+        "talent.bladedancer.virulent_corruption": 1,
+        "talent.bladedancer.weapon_master": 2,
+        "talent.bladedancer.wet_stone": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_pact": 1,
+        "talent.shadow.snake_oil": 4
+      },
+      "secondary": "shadow",
+      "secondary_points": 11,
+      "stats": {
+        "attack_speed": 0.19,
+        "bonus_base_elemental_damage": 8.0,
+        "bonus_poison_stacks": 3,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.8,
+        "crit_multiplier": 3.43,
+        "elemental_multiplier": 1.64,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.54,
+        "magic_find": 0.0,
+        "physical_multiplier": 4.02,
+        "poison_tick_damage": 26.24,
+        "retrigger_chance": 0.25,
+        "shop_discount": 0.0,
+        "weapon_max": 20,
+        "weapon_min": 18
+      },
+      "tier_counts": {
+        "EPIC": 2,
+        "MASTER": 3,
+        "BASIC": 2
+      }
+    },
+    {
+      "bracket": "late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.2
+            }
+          ],
+          "context": "",
+          "display": [
+            "Mithril Karambit",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+15% Increased Attack Speed",
+            "+15% Crit Chance",
+            "+20% Chance to Shred",
+            "Legendary Effect:",
+            "Stab and Heavy Slash gain 50% Retrigger Chance"
+          ],
+          "id": "gear.legendary.mithril_karambit",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Mithril Karambit",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.61
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.89
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.19
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Hood of Lethality",
+            "Epic Helm / Hood",
+            "Stats:",
+            "+61% physical damage",
+            "+89% elemental damage",
+            "+19% Cooldown Reduction"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_1_07",
+          "instance_id": "reference_bladedancer_late_1_07",
+          "magic_find_upgrade": false,
+          "name": "Brutal Hood of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 5.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 1.33
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.39
+            },
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": -0.79
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Doublet of Lethality",
+            "Cursed Armor / Doublet",
+            "Stats:",
+            "+133% elemental damage",
+            "+5 increased stacks",
+            "+39% Crits Apply Penetration",
+            "Drawbacks:",
+            "-79% Increased Gold"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_2_18",
+          "instance_id": "reference_bladedancer_late_2_18",
+          "magic_find_upgrade": false,
+          "name": "Bloody Doublet of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "CURSED"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.63
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.23
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Speed",
+            "Epic Trinket / Ring",
+            "Stats:",
+            "+63% physical damage",
+            "+23% Increased Attack Speed",
+            "+25% Chance to Decay"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_3_27",
+          "instance_id": "reference_bladedancer_late_3_27",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Speed",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.17
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.55
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.26
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Necklace of Brutality",
+            "Epic Charm / Necklace",
+            "Stats:",
+            "+55% physical damage",
+            "+117% Crit Damage",
+            "+26% Chance to Shred"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_4_29",
+          "instance_id": "reference_bladedancer_late_4_29",
+          "magic_find_upgrade": false,
+          "name": "Savage Necklace of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 3.03
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.69
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 1.62
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.96
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Pants of Venom",
+            "Chaos Legs / Pants",
+            "Stats:",
+            "+303% Crit Damage",
+            "+69% Chance for Crits to Apply Poison",
+            "+162% elemental damage",
+            "+96% Increased Magic Find"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_5_14",
+          "instance_id": "reference_bladedancer_late_5_14",
+          "magic_find_upgrade": false,
+          "name": "Savage Pants of Venom",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "CHAOS"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.18
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.5
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Sharp Gloves of Brutality",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+50% physical damage",
+            "+18% Crit Chance",
+            "+25% Chance to Shred"
+          ],
+          "id": "gear.generated.reference_bladedancer_late_6_18",
+          "instance_id": "reference_bladedancer_late_6_18",
+          "magic_find_upgrade": false,
+          "name": "Sharp Gloves of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "late_bladedancer",
+      "macro": [
+        "Rending Slash",
+        "Quick Cut"
+      ],
+      "points": 45,
+      "primary": "bladedancer",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.cloak_and_dagger": 2,
+        "talent.bladedancer.double_dip": 2,
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 3,
+        "talent.bladedancer.precision_attacks": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.riposte": 2,
+        "talent.bladedancer.sharpened_edge": 5,
+        "talent.bladedancer.side_step": 1,
+        "talent.bladedancer.virulent_corruption": 1,
+        "talent.bladedancer.weapon_master": 2,
+        "talent.bladedancer.wet_stone": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_from_the_shadows": 2,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.snake_oil": 4
+      },
+      "secondary": "shadow",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.38,
+        "bonus_base_elemental_damage": 8.0,
+        "bonus_poison_stacks": 5,
+        "cooldown_reduction": 0.19,
+        "crit_chance": 0.59,
+        "crit_multiplier": 7.6,
+        "elemental_multiplier": 4.84,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.0,
+        "magic_find": 0.96,
+        "physical_multiplier": 6.58,
+        "poison_tick_damage": 77.44,
+        "retrigger_chance": 0.11,
+        "shop_discount": 0.0,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 1,
+        "EPIC": 4,
+        "CURSED": 1,
+        "CHAOS": 1
+      }
+    },
+    {
+      "bracket": "ultra_late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_shred",
+              "value": 0.2
+            }
+          ],
+          "context": "",
+          "display": [
+            "Mithril Karambit",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+15% Increased Attack Speed",
+            "+15% Crit Chance",
+            "+20% Chance to Shred",
+            "Legendary Effect:",
+            "Stab and Heavy Slash gain 50% Retrigger Chance"
+          ],
+          "id": "gear.legendary.mithril_karambit",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Mithril Karambit",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.08
+            }
+          ],
+          "context": "",
+          "display": [
+            "Helm of the Samurai",
+            "Legendary Helm / Helm",
+            "Stats:",
+            "+20% Increased Attack Speed",
+            "+12% Crit Chance",
+            "+8% Retrigger Chance",
+            "Legendary Effect:",
+            "Retriggers grant Meditation\nMeditation stacks up to 5 times and lasts for 3 sec. Each stack of Meditation grants x20% Increase to all Damage"
+          ],
+          "id": "gear.legendary.helm_of_the_samurai",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Helm of the Samurai",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.7
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.25
+            }
+          ],
+          "context": "",
+          "display": [
+            "Cloak of Speed",
+            "Legendary Armor / Armor",
+            "Stats:",
+            "+70% Increased Physical Damage",
+            "+25% Crits Apply Penetration",
+            "Legendary Effect:",
+            "Grants: Quick Cut\nRetriggers have a 30% chance to trigger Quick Cut"
+          ],
+          "id": "gear.legendary.cloak_of_speed",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Cloak of Speed",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.5
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.3
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.3
+            }
+          ],
+          "context": "",
+          "display": [
+            "Wingjammer",
+            "Legendary Trinket / Ring",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+50% Increased Gold",
+            "+30% Crits Apply Penetration",
+            "+30% Crits Apply Potency",
+            "Legendary Effect:",
+            "Critical hits have a 30% chance to grant Dash\nDash stacks up to 20 times and lasts for 3 sec. Each stack of Dash grants +5% Increased Attack Speed"
+          ],
+          "id": "gear.legendary.wingjammer",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Wingjammer",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Lolzorz's Locket",
+            "Legendary Charm / Necklace",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+15% Cooldown Reduction",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to reduce all cooldowns by 1 sec."
+          ],
+          "id": "gear.legendary.lolzorzs_locket",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Lolzorz's Locket",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.96
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.42
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.32
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Pants of Brutality",
+            "Epic Legs / Pants",
+            "Stats:",
+            "+42% physical damage",
+            "+96% elemental damage",
+            "+32% Chance for Crits to Apply Poison"
+          ],
+          "id": "gear.generated.reference_bladedancer_ultra_late_5_04",
+          "instance_id": "reference_bladedancer_ultra_late_5_04",
+          "magic_find_upgrade": false,
+          "name": "Lethal Pants of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 12.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.2
+            }
+          ],
+          "context": "",
+          "display": [
+            "Hands of the Lightning Lord",
+            "Legendary Hands / Gloves",
+            "Stats:",
+            "+12 Base Physical Damage",
+            "+15% Crit Chance",
+            "+120% Crit Damage",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to Retrigger"
+          ],
+          "id": "gear.legendary.hands_of_the_lightning_lord",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Hands of the Lightning Lord",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        }
+      ],
+      "id": "ultra_late_bladedancer",
+      "macro": [
+        "Rending Slash",
+        "Quick Cut"
+      ],
+      "points": 45,
+      "primary": "bladedancer",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.cloak_and_dagger": 2,
+        "talent.bladedancer.double_dip": 2,
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 3,
+        "talent.bladedancer.precision_attacks": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.riposte": 2,
+        "talent.bladedancer.sharpened_edge": 5,
+        "talent.bladedancer.side_step": 1,
+        "talent.bladedancer.virulent_corruption": 1,
+        "talent.bladedancer.weapon_master": 2,
+        "talent.bladedancer.wet_stone": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_from_the_shadows": 2,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.snake_oil": 4
+      },
+      "secondary": "shadow",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.35,
+        "bonus_base_elemental_damage": 38.0,
+        "bonus_poison_stacks": 0,
+        "cooldown_reduction": 0.15,
+        "crit_chance": 0.76,
+        "crit_multiplier": 4.6,
+        "elemental_multiplier": 1.96,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.5,
+        "magic_find": 0.0,
+        "physical_multiplier": 4.24,
+        "poison_tick_damage": 90.16,
+        "retrigger_chance": 0.19,
+        "shop_discount": 0.0,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 6,
+        "EPIC": 1
+      }
+    },
+    {
+      "bracket": "early",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.11
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.59
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Dagger of Lethality",
+            "Master Weapon / Dagger",
+            "Weapon Damage: 17-21",
+            "Stats:",
+            "+111% Crit Damage",
+            "+59% elemental damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_0_22",
+          "instance_id": "reference_shadow_early_0_22",
+          "magic_find_upgrade": false,
+          "name": "Savage Dagger of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Hood",
+            "Basic Helm / Hood",
+            "Stats:",
+            "+25% physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_1_28",
+          "instance_id": "reference_shadow_early_1_28",
+          "magic_find_upgrade": false,
+          "name": "Brutal Hood",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.32
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+32% elemental damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_2_12",
+          "instance_id": "reference_shadow_early_2_12",
+          "magic_find_upgrade": false,
+          "name": "Lethal Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.42
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 9.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Brutality",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+9 base physical damage",
+            "+42% physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_3_11",
+          "instance_id": "reference_shadow_early_3_11",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.43
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Necklace",
+            "Basic Charm / Necklace",
+            "Stats:",
+            "+43% elemental damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_4_12",
+          "instance_id": "reference_shadow_early_4_12",
+          "magic_find_upgrade": false,
+          "name": "Lethal Necklace",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.13
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+13% physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_5_21",
+          "instance_id": "reference_shadow_early_5_21",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 4.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Gloves",
+            "Basic Hands / Gloves",
+            "Stats:",
+            "+4 base physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_early_6_15",
+          "instance_id": "reference_shadow_early_6_15",
+          "magic_find_upgrade": false,
+          "name": "Brutal Gloves",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        }
+      ],
+      "id": "early_shadow",
+      "macro": [
+        "Beguiling Strike",
+        "Stab",
+        "Death Strike"
+      ],
+      "points": 15,
+      "primary": "shadow",
+      "primary_points": 12,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.precision": 3,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_pact": 2,
+        "talent.shadow.snake_oil": 4
+      },
+      "secondary": "assassin",
+      "secondary_points": 3,
+      "stats": {
+        "attack_speed": 0.0,
+        "bonus_base_elemental_damage": 13.0,
+        "bonus_poison_stacks": 0,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.18,
+        "crit_multiplier": 3.11,
+        "elemental_multiplier": 2.34,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.0,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.8,
+        "poison_tick_damage": 49.14,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.0,
+        "weapon_max": 21,
+        "weapon_min": 17
+      },
+      "tier_counts": {
+        "MASTER": 2,
+        "BASIC": 5
+      }
+    },
+    {
+      "bracket": "middle",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 14.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.48
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_buff_duration",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Dagger of Brutality",
+            "Epic Weapon / Dagger",
+            "Weapon Damage: 18-20",
+            "Stats:",
+            "+48% physical damage",
+            "+14 base elemental damage",
+            "+25% Increased Buff Duration"
+          ],
+          "id": "gear.generated.reference_shadow_middle_0_00",
+          "instance_id": "reference_shadow_middle_0_00",
+          "magic_find_upgrade": false,
+          "name": "Lethal Dagger of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 20.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 3.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Hood of Rending",
+            "Master Helm / Hood",
+            "Stats:",
+            "+20 base elemental damage",
+            "+3 increased stacks"
+          ],
+          "id": "gear.generated.reference_shadow_middle_1_26",
+          "instance_id": "reference_shadow_middle_1_26",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood of Rending",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.22
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+22% physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_middle_2_30",
+          "instance_id": "reference_shadow_middle_2_30",
+          "magic_find_upgrade": false,
+          "name": "Brutal Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 11.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.2
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Ring of Speed",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+20% Increased Attack Speed",
+            "+11 base elemental damage"
+          ],
+          "id": "gear.generated.reference_shadow_middle_3_11",
+          "instance_id": "reference_shadow_middle_3_11",
+          "magic_find_upgrade": false,
+          "name": "Lethal Ring of Speed",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 22.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 3.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Necklace of Rending",
+            "Master Charm / Necklace",
+            "Stats:",
+            "+22 base elemental damage",
+            "+3 increased stacks"
+          ],
+          "id": "gear.generated.reference_shadow_middle_4_07",
+          "instance_id": "reference_shadow_middle_4_07",
+          "magic_find_upgrade": false,
+          "name": "Lethal Necklace of Rending",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.21
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+21% physical damage"
+          ],
+          "id": "gear.generated.reference_shadow_middle_5_06",
+          "instance_id": "reference_shadow_middle_5_06",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.62
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.23
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Gloves of Sharpness",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+20% Crit Chance",
+            "+162% Crit Damage",
+            "+23% Chance to Decay"
+          ],
+          "id": "gear.generated.reference_shadow_middle_6_12",
+          "instance_id": "reference_shadow_middle_6_12",
+          "magic_find_upgrade": false,
+          "name": "Savage Gloves of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "middle_shadow",
+      "macro": [
+        "Beguiling Strike",
+        "Stab",
+        "Death Strike"
+      ],
+      "points": 36,
+      "primary": "shadow",
+      "primary_points": 25,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_blade": 2,
+        "talent.shadow.death_from_the_shadows": 5,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.death_touch": 3,
+        "talent.shadow.dusk_strike": 1,
+        "talent.shadow.snake_oil": 4,
+        "talent.umbral_pressure": 1
+      },
+      "secondary": "assassin",
+      "secondary_points": 11,
+      "stats": {
+        "attack_speed": 0.2,
+        "bonus_base_elemental_damage": 80.0,
+        "bonus_poison_stacks": 15,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.4,
+        "crit_multiplier": 4.62,
+        "elemental_multiplier": 1.0,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.0,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.91,
+        "poison_tick_damage": 88.0,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.0,
+        "weapon_max": 20,
+        "weapon_min": 18
+      },
+      "tier_counts": {
+        "EPIC": 2,
+        "MASTER": 3,
+        "BASIC": 2
+      }
+    },
+    {
+      "bracket": "late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.1
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Umbral Stiletto",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+10% Crit Chance",
+            "+100% Crit Damage",
+            "+50% Crits Apply Poison",
+            "Legendary Effect:",
+            "Grants: Death Strike\nDeath Strike gains +1 Base Damage per stack of Decay"
+          ],
+          "id": "gear.legendary.umbral_stiletto",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Umbral Stiletto",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 23.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.18
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.27
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Hood of Sharpness",
+            "Epic Helm / Hood",
+            "Stats:",
+            "+18% Crit Chance",
+            "+23 base elemental damage",
+            "+27% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_shadow_late_1_08",
+          "instance_id": "reference_shadow_late_1_08",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 1.32
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.1
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.39
+            },
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": -0.87
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Doublet of Sharpness",
+            "Cursed Armor / Doublet",
+            "Stats:",
+            "+10% Crit Chance",
+            "+132% elemental damage",
+            "+39% Crits Apply Penetration",
+            "Drawbacks:",
+            "-87% Increased Gold"
+          ],
+          "id": "gear.generated.reference_shadow_late_2_27",
+          "instance_id": "reference_shadow_late_2_27",
+          "magic_find_upgrade": false,
+          "name": "Lethal Doublet of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "CURSED"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.66
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.31
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Brutality",
+            "Epic Trinket / Ring",
+            "Stats:",
+            "+15 base physical damage",
+            "+66% physical damage",
+            "+31% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_shadow_late_3_13",
+          "instance_id": "reference_shadow_late_3_13",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.36
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.25
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.33
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Swift Necklace of Savagery",
+            "Epic Charm / Necklace",
+            "Stats:",
+            "+36% Increased Attack Speed",
+            "+125% Crit Damage",
+            "+33% Crits Apply Penetration"
+          ],
+          "id": "gear.generated.reference_shadow_late_4_19",
+          "instance_id": "reference_shadow_late_4_19",
+          "magic_find_upgrade": false,
+          "name": "Swift Necklace of Savagery",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 2.95
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.6
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.51
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "shop_discount",
+              "value": 0.45
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Pants of Penetration",
+            "Chaos Legs / Pants",
+            "Stats:",
+            "+295% Crit Damage",
+            "+60% Crits Apply Penetration",
+            "+51% physical damage",
+            "+45% Shop Discount"
+          ],
+          "id": "gear.generated.reference_shadow_late_5_21",
+          "instance_id": "reference_shadow_late_5_21",
+          "magic_find_upgrade": false,
+          "name": "Savage Pants of Penetration",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "CHAOS"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.84
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.17
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.44
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Gloves of Sharpness",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+17% Crit Chance",
+            "+84% elemental damage",
+            "+44% Chance for Crits to Apply Poison"
+          ],
+          "id": "gear.generated.reference_shadow_late_6_04",
+          "instance_id": "reference_shadow_late_6_04",
+          "magic_find_upgrade": false,
+          "name": "Lethal Gloves of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "late_shadow",
+      "macro": [
+        "Beguiling Strike",
+        "Stab",
+        "Death Strike"
+      ],
+      "points": 45,
+      "primary": "shadow",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.toxic_tradeoff": 4,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_blade": 2,
+        "talent.shadow.death_from_the_shadows": 5,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.death_touch": 3,
+        "talent.shadow.deception": 1,
+        "talent.shadow.dusk_strike": 1,
+        "talent.shadow.shadow_mastery": 4,
+        "talent.shadow.snake_oil": 4,
+        "talent.umbral_pressure": 1
+      },
+      "secondary": "assassin",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.36,
+        "bonus_base_elemental_damage": 36.0,
+        "bonus_poison_stacks": 9,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.75,
+        "crit_multiplier": 8.2,
+        "elemental_multiplier": 3.476,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 1.0,
+        "magic_find": 0.0,
+        "physical_multiplier": 2.5915008,
+        "poison_tick_damage": 152.944,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.45,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 1,
+        "EPIC": 4,
+        "CURSED": 1,
+        "CHAOS": 1
+      }
+    },
+    {
+      "bracket": "ultra_late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.1
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Umbral Stiletto",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+10% Crit Chance",
+            "+100% Crit Damage",
+            "+50% Crits Apply Poison",
+            "Legendary Effect:",
+            "Grants: Death Strike\nDeath Strike gains +1 Base Damage per stack of Decay"
+          ],
+          "id": "gear.legendary.umbral_stiletto",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Umbral Stiletto",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_buff_duration",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Crown of Concentration",
+            "Legendary Helm / Helm",
+            "Stats:",
+            "+20% Increased Attack Speed",
+            "+15% Cooldown Reduction",
+            "+20% Buff Duration",
+            "Legendary Effect:",
+            "Doubles the effects of self buffs"
+          ],
+          "id": "gear.legendary.crown_of_concertation",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Crown of Concentration",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.84
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.58
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.34
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Doublet of Avarice",
+            "Epic Armor / Doublet",
+            "Stats:",
+            "+84% elemental damage",
+            "+58% Increased Gold",
+            "+34% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_shadow_ultra_late_2_09",
+          "instance_id": "reference_shadow_ultra_late_2_09",
+          "magic_find_upgrade": false,
+          "name": "Lethal Doublet of Avarice",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.5
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.3
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.3
+            }
+          ],
+          "context": "",
+          "display": [
+            "Wingjammer",
+            "Legendary Trinket / Ring",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+50% Increased Gold",
+            "+30% Crits Apply Penetration",
+            "+30% Crits Apply Potency",
+            "Legendary Effect:",
+            "Critical hits have a 30% chance to grant Dash\nDash stacks up to 20 times and lasts for 3 sec. Each stack of Dash grants +5% Increased Attack Speed"
+          ],
+          "id": "gear.legendary.wingjammer",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Wingjammer",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Lolzorz's Locket",
+            "Legendary Charm / Necklace",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+15% Cooldown Reduction",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to reduce all cooldowns by 1 sec."
+          ],
+          "id": "gear.legendary.lolzorzs_locket",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Lolzorz's Locket",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 12.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.7
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.3
+            }
+          ],
+          "context": "",
+          "display": [
+            "Serpent’s Scales",
+            "Legendary Legs / Pants",
+            "Stats:",
+            "+12 Base Elemental Damage",
+            "+70% Increased Elemental Damage",
+            "+30% Crits Apply Potency",
+            "Legendary Effect:",
+            "Poison ticks have a 20% chance to not consume Poison stacks"
+          ],
+          "id": "gear.legendary.serpents_scales",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Serpent’s Scales",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 12.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.2
+            }
+          ],
+          "context": "",
+          "display": [
+            "Hands of the Lightning Lord",
+            "Legendary Hands / Gloves",
+            "Stats:",
+            "+12 Base Physical Damage",
+            "+15% Crit Chance",
+            "+120% Crit Damage",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to Retrigger"
+          ],
+          "id": "gear.legendary.hands_of_the_lightning_lord",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Hands of the Lightning Lord",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        }
+      ],
+      "id": "ultra_late_shadow",
+      "macro": [
+        "Beguiling Strike",
+        "Stab",
+        "Death Strike"
+      ],
+      "points": 45,
+      "primary": "shadow",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.assassin.hastened_poison": 5,
+        "talent.assassin.poison_strike": 1,
+        "talent.assassin.precision": 5,
+        "talent.assassin.toxic_tradeoff": 4,
+        "talent.shadow.blind_spot": 5,
+        "talent.shadow.coated_weapons": 1,
+        "talent.shadow.death_blade": 2,
+        "talent.shadow.death_from_the_shadows": 5,
+        "talent.shadow.death_pact": 3,
+        "talent.shadow.death_touch": 3,
+        "talent.shadow.deception": 1,
+        "talent.shadow.dusk_strike": 1,
+        "talent.shadow.shadow_mastery": 4,
+        "talent.shadow.snake_oil": 4,
+        "talent.umbral_pressure": 1
+      },
+      "secondary": "assassin",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 0.2,
+        "bonus_base_elemental_damage": 55.0,
+        "bonus_poison_stacks": 9,
+        "cooldown_reduction": 0.2775,
+        "crit_chance": 0.45,
+        "crit_multiplier": 5.2,
+        "elemental_multiplier": 2.794,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 2.08,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.03056,
+        "poison_tick_damage": 176.022,
+        "retrigger_chance": 0.0,
+        "shop_discount": 0.0,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 6,
+        "EPIC": 1
+      }
+    },
+    {
+      "bracket": "early",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.42
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 0.66
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Dagger of Lethality",
+            "Master Weapon / Dagger",
+            "Weapon Damage: 17-21",
+            "Stats:",
+            "+66% elemental damage",
+            "+42% Increased Gold"
+          ],
+          "id": "gear.generated.reference_thief_early_0_14",
+          "instance_id": "reference_thief_early_0_14",
+          "magic_find_upgrade": false,
+          "name": "Greedy Dagger of Lethality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 2.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Hood",
+            "Basic Helm / Hood",
+            "Stats:",
+            "+2 increased stacks"
+          ],
+          "id": "gear.generated.reference_thief_early_1_15",
+          "instance_id": "reference_thief_early_1_15",
+          "magic_find_upgrade": false,
+          "name": "Bloody Hood",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.14
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+14% physical damage"
+          ],
+          "id": "gear.generated.reference_thief_early_2_13",
+          "instance_id": "reference_thief_early_2_13",
+          "magic_find_upgrade": false,
+          "name": "Brutal Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.29
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.1
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Ring of Sharpness",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+10% Crit Chance",
+            "+29% Increased Gold"
+          ],
+          "id": "gear.generated.reference_thief_early_3_02",
+          "instance_id": "reference_thief_early_3_02",
+          "magic_find_upgrade": false,
+          "name": "Greedy Ring of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 2.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Necklace",
+            "Basic Charm / Necklace",
+            "Stats:",
+            "+2 increased stacks"
+          ],
+          "id": "gear.generated.reference_thief_early_4_20",
+          "instance_id": "reference_thief_early_4_20",
+          "magic_find_upgrade": false,
+          "name": "Bloody Necklace",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.15
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+15% physical damage"
+          ],
+          "id": "gear.generated.reference_thief_early_5_18",
+          "instance_id": "reference_thief_early_5_18",
+          "magic_find_upgrade": false,
+          "name": "Brutal Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 0.74
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Savage Gloves",
+            "Basic Hands / Gloves",
+            "Stats:",
+            "+74% Crit Damage"
+          ],
+          "id": "gear.generated.reference_thief_early_6_09",
+          "instance_id": "reference_thief_early_6_09",
+          "magic_find_upgrade": false,
+          "name": "Savage Gloves",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        }
+      ],
+      "id": "early_thief",
+      "macro": [
+        "Pick Pocket",
+        "Steal",
+        "Quick Cut",
+        "Big Score"
+      ],
+      "points": 15,
+      "primary": "thief",
+      "primary_points": 12,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.wet_stone": 2,
+        "talent.sticky_fingers": 5,
+        "talent.thief.fast_hands": 5,
+        "talent.thief.silvered_edge": 2
+      },
+      "secondary": "bladedancer",
+      "secondary_points": 3,
+      "stats": {
+        "attack_speed": 1.21855,
+        "bonus_base_elemental_damage": 0.0,
+        "bonus_poison_stacks": 4,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.15,
+        "crit_multiplier": 2.74,
+        "elemental_multiplier": 1.66,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 3.4371,
+        "magic_find": 0.0,
+        "physical_multiplier": 1.29,
+        "poison_tick_damage": 13.28,
+        "retrigger_chance": 0.05,
+        "shop_discount": 0.0,
+        "weapon_max": 21,
+        "weapon_min": 17
+      },
+      "tier_counts": {
+        "MASTER": 2,
+        "BASIC": 5
+      }
+    },
+    {
+      "bracket": "middle",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.69
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 1.42
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.15
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Dagger of Savagery",
+            "Epic Weapon / Dagger",
+            "Weapon Damage: 18-20",
+            "Stats:",
+            "+142% Crit Damage",
+            "+69% Increased Gold",
+            "+15% Chance for Retrigger"
+          ],
+          "id": "gear.generated.reference_thief_middle_0_15",
+          "instance_id": "reference_thief_middle_0_15",
+          "magic_find_upgrade": false,
+          "name": "Greedy Dagger of Savagery",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 4.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.16
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Hood of Sharpness",
+            "Master Helm / Hood",
+            "Stats:",
+            "+16% Crit Chance",
+            "+4 increased stacks"
+          ],
+          "id": "gear.generated.reference_thief_middle_1_28",
+          "instance_id": "reference_thief_middle_1_28",
+          "magic_find_upgrade": false,
+          "name": "Bloody Hood of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": 2.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Bloody Doublet",
+            "Basic Armor / Doublet",
+            "Stats:",
+            "+2 increased stacks"
+          ],
+          "id": "gear.generated.reference_thief_middle_2_24",
+          "instance_id": "reference_thief_middle_2_24",
+          "magic_find_upgrade": false,
+          "name": "Bloody Doublet",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.51
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.11
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Sharpness",
+            "Master Trinket / Ring",
+            "Stats:",
+            "+51% physical damage",
+            "+11% Crit Chance"
+          ],
+          "id": "gear.generated.reference_thief_middle_3_23",
+          "instance_id": "reference_thief_middle_3_23",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.56
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Necklace of Sharpness",
+            "Master Charm / Necklace",
+            "Stats:",
+            "+56% physical damage",
+            "+15% Crit Chance"
+          ],
+          "id": "gear.generated.reference_thief_middle_4_28",
+          "instance_id": "reference_thief_middle_4_28",
+          "magic_find_upgrade": false,
+          "name": "Brutal Necklace of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "MASTER"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.37
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Pants",
+            "Basic Legs / Pants",
+            "Stats:",
+            "+37% Increased Magic Find"
+          ],
+          "id": "gear.generated.reference_thief_middle_5_23",
+          "instance_id": "reference_thief_middle_5_23",
+          "magic_find_upgrade": false,
+          "name": "Greedy Pants",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "BASIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.4
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 10.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.18
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Gloves of Brutality",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+10 base physical damage",
+            "+40% Increased Magic Find",
+            "+18% Cooldown Reduction"
+          ],
+          "id": "gear.generated.reference_thief_middle_6_09",
+          "instance_id": "reference_thief_middle_6_09",
+          "magic_find_upgrade": false,
+          "name": "Greedy Gloves of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "middle_thief",
+      "macro": [
+        "Pick Pocket",
+        "Steal",
+        "Quick Cut",
+        "Big Score"
+      ],
+      "points": 36,
+      "primary": "thief",
+      "primary_points": 25,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.wet_stone": 4,
+        "talent.gilded_blade": 1,
+        "talent.sticky_fingers": 5,
+        "talent.thief.bribery": 3,
+        "talent.thief.charisma": 1,
+        "talent.thief.fast_hands": 5,
+        "talent.thief.fill_your_pockets": 5,
+        "talent.thief.finders_keepers": 2,
+        "talent.thief.silvered_edge": 3
+      },
+      "secondary": "bladedancer",
+      "secondary_points": 11,
+      "stats": {
+        "attack_speed": 1.528,
+        "bonus_base_elemental_damage": 0.0,
+        "bonus_poison_stacks": 6,
+        "cooldown_reduction": 0.18,
+        "crit_chance": 0.47,
+        "crit_multiplier": 3.42,
+        "elemental_multiplier": 1.77,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 4.056,
+        "magic_find": 0.77,
+        "physical_multiplier": 2.07,
+        "poison_tick_damage": 14.16,
+        "retrigger_chance": 0.2,
+        "shop_discount": 0.1,
+        "weapon_max": 20,
+        "weapon_min": 18
+      },
+      "tier_counts": {
+        "EPIC": 2,
+        "MASTER": 3,
+        "BASIC": 2
+      }
+    },
+    {
+      "bracket": "late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Bandit Blade",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+20% Increased Physical Damage",
+            "+12% Crit Chance",
+            "+50% Increased Gold",
+            "Legendary Effect:",
+            "+1 Base Physical Damage (max +100) per 10g in stash"
+          ],
+          "id": "gear.legendary.bandit_blade",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Bandit Blade",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 24.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.61
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.4
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Hood of Brutality",
+            "Epic Helm / Hood",
+            "Stats:",
+            "+61% physical damage",
+            "+24 base elemental damage",
+            "+40% Crits Apply Potency"
+          ],
+          "id": "gear.generated.reference_thief_late_1_18",
+          "instance_id": "reference_thief_late_1_18",
+          "magic_find_upgrade": false,
+          "name": "Lethal Hood of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_elemental_damage",
+              "value": 1.26
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.74
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.39
+            },
+            {
+              "drawback": true,
+              "forge": 0.0,
+              "legacy_stat": 6,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_all_stacks",
+              "value": -4.0
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Lethal Doublet of Avarice",
+            "Cursed Armor / Doublet",
+            "Stats:",
+            "+126% elemental damage",
+            "+74% Increased Gold",
+            "+39% Crits Apply Potency",
+            "Drawbacks:",
+            "-4 increased stacks"
+          ],
+          "id": "gear.generated.reference_thief_late_2_02",
+          "instance_id": "reference_thief_late_2_02",
+          "magic_find_upgrade": false,
+          "name": "Lethal Doublet of Avarice",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "GENERATED",
+          "tier": "CURSED"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.52
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.15
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.16
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Ring of Sharpness",
+            "Epic Trinket / Ring",
+            "Stats:",
+            "+52% physical damage",
+            "+15% Crit Chance",
+            "+16% Chance for Retrigger"
+          ],
+          "id": "gear.generated.reference_thief_late_3_15",
+          "instance_id": "reference_thief_late_3_15",
+          "magic_find_upgrade": false,
+          "name": "Brutal Ring of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.43
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.19
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_to_decay",
+              "value": 0.25
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Necklace of Sharpness",
+            "Epic Charm / Necklace",
+            "Stats:",
+            "+19% Crit Chance",
+            "+43% Increased Gold",
+            "+25% Chance to Decay"
+          ],
+          "id": "gear.generated.reference_thief_late_4_13",
+          "instance_id": "reference_thief_late_4_13",
+          "magic_find_upgrade": false,
+          "name": "Greedy Necklace of Sharpness",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 1.08
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 2,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_damage",
+              "value": 2.89
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.56
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.65
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Greedy Pants of Savagery",
+            "Chaos Legs / Pants",
+            "Stats:",
+            "+108% Increased Gold",
+            "+289% Crit Damage",
+            "+56% Increased Magic Find",
+            "+65% Increased Magic Find"
+          ],
+          "id": "gear.generated.reference_thief_late_5_12",
+          "instance_id": "reference_thief_late_5_12",
+          "magic_find_upgrade": false,
+          "name": "Greedy Pants of Savagery",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "GENERATED",
+          "tier": "CHAOS"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.21
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.64
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.09
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Sharp Gloves of Brutality",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+64% physical damage",
+            "+21% Crit Chance",
+            "+9% Chance for Retrigger"
+          ],
+          "id": "gear.generated.reference_thief_late_6_03",
+          "instance_id": "reference_thief_late_6_03",
+          "magic_find_upgrade": false,
+          "name": "Sharp Gloves of Brutality",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "late_thief",
+      "macro": [
+        "Pick Pocket",
+        "Steal",
+        "Quick Cut",
+        "Big Score"
+      ],
+      "points": 45,
+      "primary": "thief",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 3,
+        "talent.bladedancer.precision_attacks": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.wet_stone": 5,
+        "talent.gilded_blade": 1,
+        "talent.sticky_fingers": 5,
+        "talent.thief.bribery": 3,
+        "talent.thief.charisma": 3,
+        "talent.thief.fast_hands": 5,
+        "talent.thief.fill_your_pockets": 5,
+        "talent.thief.finders_keepers": 2,
+        "talent.thief.load_dice": 3,
+        "talent.thief.silvered_edge": 3
+      },
+      "secondary": "bladedancer",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 4.28125,
+        "bonus_base_elemental_damage": 24.0,
+        "bonus_poison_stacks": 0,
+        "cooldown_reduction": 0.0,
+        "crit_chance": 0.72,
+        "crit_multiplier": 4.89,
+        "elemental_multiplier": 11.7746,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 9.5625,
+        "magic_find": 4.21,
+        "physical_multiplier": 2.97,
+        "poison_tick_damage": 376.7872,
+        "retrigger_chance": 0.3,
+        "shop_discount": 0.3,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 1,
+        "EPIC": 4,
+        "CURSED": 1,
+        "CHAOS": 1
+      }
+    },
+    {
+      "bracket": "ultra_late",
+      "gear": [
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.5
+            }
+          ],
+          "context": "",
+          "display": [
+            "Bandit Blade",
+            "Legendary Weapon / Dagger",
+            "Weapon Damage: 21-27",
+            "Stats:",
+            "+20% Increased Physical Damage",
+            "+12% Crit Chance",
+            "+50% Increased Gold",
+            "Legendary Effect:",
+            "+1 Base Physical Damage (max +100) per 10g in stash"
+          ],
+          "id": "gear.legendary.bandit_blade",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Bandit Blade",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "WEAPON",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 1,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_chance",
+              "value": 0.12
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_attack_speed",
+              "value": 0.2
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "chance_for_retrigger",
+              "value": 0.08
+            }
+          ],
+          "context": "",
+          "display": [
+            "Helm of the Samurai",
+            "Legendary Helm / Helm",
+            "Stats:",
+            "+20% Increased Attack Speed",
+            "+12% Crit Chance",
+            "+8% Retrigger Chance",
+            "Legendary Effect:",
+            "Retriggers grant Meditation\nMeditation stacks up to 5 times and lasts for 3 sec. Each stack of Meditation grants x20% Increase to all Damage"
+          ],
+          "id": "gear.legendary.helm_of_the_samurai",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Helm of the Samurai",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HELM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.7
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.25
+            }
+          ],
+          "context": "",
+          "display": [
+            "Cloak of Speed",
+            "Legendary Armor / Armor",
+            "Stats:",
+            "+70% Increased Physical Damage",
+            "+25% Crits Apply Penetration",
+            "Legendary Effect:",
+            "Grants: Quick Cut\nRetriggers have a 30% chance to trigger Quick Cut"
+          ],
+          "id": "gear.legendary.cloak_of_speed",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Cloak of Speed",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "ARMOR",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 0.5
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_penetration",
+              "value": 0.3
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_potency",
+              "value": 0.3
+            }
+          ],
+          "context": "",
+          "display": [
+            "Wingjammer",
+            "Legendary Trinket / Ring",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+50% Increased Gold",
+            "+30% Crits Apply Penetration",
+            "+30% Crits Apply Potency",
+            "Legendary Effect:",
+            "Critical hits have a 30% chance to grant Dash\nDash stacks up to 20 times and lasts for 3 sec. Each stack of Dash grants +5% Increased Attack Speed"
+          ],
+          "id": "gear.legendary.wingjammer",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Wingjammer",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "TRINKET",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 3,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "base_elemental_damage",
+              "value": 15.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "cooldown_reduction",
+              "value": 0.15
+            }
+          ],
+          "context": "",
+          "display": [
+            "Lolzorz's Locket",
+            "Legendary Charm / Necklace",
+            "Stats:",
+            "+15 Base Physical Damage",
+            "+15 Base Elemental Damage",
+            "+15% Cooldown Reduction",
+            "Legendary Effect:",
+            "Critical hits have a 20% chance to reduce all cooldowns by 1 sec."
+          ],
+          "id": "gear.legendary.lolzorzs_locket",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Lolzorz's Locket",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "CHARM",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_gold",
+              "value": 1.0
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.5
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "shop_discount",
+              "value": 0.4
+            }
+          ],
+          "context": "",
+          "display": [
+            "Golden Greeves",
+            "Legendary Legs / Pants",
+            "Stats:",
+            "+100% Increased Gold",
+            "+40% Shop Discount",
+            "+50% Increased Magic Find",
+            "Legendary Effect:",
+            "Overkill gold is doubled"
+          ],
+          "id": "gear.legendary.golden_greeves",
+          "instance_id": "",
+          "magic_find_upgrade": false,
+          "name": "Golden Greeves",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "LEGS",
+          "source": "LEGENDARY",
+          "tier": "LEGENDARY"
+        },
+        {
+          "affixes": [
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 4,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "percent_physical_damage",
+              "value": 0.58
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 7,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "increased_magic_find",
+              "value": 0.4
+            },
+            {
+              "drawback": false,
+              "forge": 0.0,
+              "legacy_stat": 0,
+              "operation": 0,
+              "original_roll": 0.0,
+              "range": "baseline",
+              "stat_id": "crit_applies_element",
+              "value": 0.45
+            }
+          ],
+          "context": "procedural",
+          "display": [
+            "Brutal Gloves of Avarice",
+            "Epic Hands / Gloves",
+            "Stats:",
+            "+58% physical damage",
+            "+40% Increased Magic Find",
+            "+45% Chance for Crits to Apply Poison"
+          ],
+          "id": "gear.generated.reference_thief_ultra_late_6_01",
+          "instance_id": "reference_thief_ultra_late_6_01",
+          "magic_find_upgrade": false,
+          "name": "Brutal Gloves of Avarice",
+          "reward_base_tier": -1,
+          "reward_tier_steps": [],
+          "slot": "HANDS",
+          "source": "GENERATED",
+          "tier": "EPIC"
+        }
+      ],
+      "id": "ultra_late_thief",
+      "macro": [
+        "Pick Pocket",
+        "Steal",
+        "Quick Cut",
+        "Big Score"
+      ],
+      "points": 45,
+      "primary": "thief",
+      "primary_points": 30,
+      "provenance": "assembled legal reference",
+      "ranks": {
+        "talent.bladedancer.fancy_footwork": 5,
+        "talent.bladedancer.opportunity": 3,
+        "talent.bladedancer.precision_attacks": 1,
+        "talent.bladedancer.rending_slash": 1,
+        "talent.bladedancer.wet_stone": 5,
+        "talent.gilded_blade": 1,
+        "talent.sticky_fingers": 5,
+        "talent.thief.bribery": 3,
+        "talent.thief.charisma": 3,
+        "talent.thief.fast_hands": 5,
+        "talent.thief.fill_your_pockets": 5,
+        "talent.thief.finders_keepers": 2,
+        "talent.thief.load_dice": 3,
+        "talent.thief.silvered_edge": 3
+      },
+      "secondary": "bladedancer",
+      "secondary_points": 15,
+      "stats": {
+        "attack_speed": 3.525,
+        "bonus_base_elemental_damage": 30.0,
+        "bonus_poison_stacks": 0,
+        "cooldown_reduction": 0.15,
+        "crit_chance": 0.29,
+        "crit_multiplier": 2.0,
+        "elemental_multiplier": 4.9,
+        "gold_crit_growth": 0.0,
+        "gold_reward_multiplier": 7.65,
+        "magic_find": 3.9,
+        "physical_multiplier": 2.48,
+        "poison_tick_damage": 186.2,
+        "retrigger_chance": 0.13,
+        "shop_discount": 0.7,
+        "weapon_max": 27,
+        "weapon_min": 21
+      },
+      "tier_counts": {
+        "LEGENDARY": 6,
+        "EPIC": 1
+      }
+    }
+  ],
+  "fight_attempts": 0,
+  "gear_pool_size": 32,
+  "reference_wallet": 1637
+}

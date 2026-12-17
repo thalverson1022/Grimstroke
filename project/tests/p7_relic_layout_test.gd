@@ -66,7 +66,7 @@ func run() -> void:
 		await shot("relic_icons_without_imports_%d" % dimensions.x)
 		await click(grid.get_child(0))
 		var recovered_bar = town.shared_drawers.relic_bar
-		check(recovered_bar.get_child(0).get_node("Icon").texture is ImageTexture, "owned icon uses source artwork too")
+		check(recovered_bar.get_node("OtherRelics/OwnedRelic_gear_offers/Icon").texture is ImageTexture, "owned icon uses source artwork too")
 		# Start another run for the existing purchase-order fixture.
 		town = await fresh_town(game)
 		state.alchemist_intro_beat = 3
@@ -78,7 +78,10 @@ func run() -> void:
 		await click(grid.get_child(0))
 		check(state.potion_capacity() == 2 and state.relic_purchase_order == ["potion_belt"], "pointer buys sash")
 		grid = town.find_child("UpgradeStock", true, false)
+		var before_bag: int = state.gold
+		check(grid.get_child(1).tooltip_text.contains("Buy: 150 gold"), "Bag of Holding displays 150 gold")
 		await click(grid.get_child(1))
+		check(state.gold == before_bag - 150, "Bag of Holding charges 150 gold")
 		check(state.backpack_capacity() == 6 and state.relic_purchase_order == ["potion_belt", "backpack"], "pointer buys bag and keeps purchase order")
 		check(town.shared_drawers.gear_panel._inventory_grid.get_child_count() == 6 and town.shared_drawers.gear_panel._inventory_grid.get_children().all(func(c): return not c.get_meta("capacity_locked", false)), "all six backpack slots unlocked")
 		grid = town.find_child("UpgradeStock", true, false)
@@ -97,16 +100,47 @@ func run() -> void:
 		grid = town.find_child("UpgradeStock", true, false)
 		await click(grid.get_child(2))
 		var bar = town.shared_drawers.relic_bar
-		check(bar.get_child_count() == 4 and bar.get_child(1).get_node("Count").text == "× 2" and bar.get_child(3).get_node("Count").text == "× 1", "repeat relic counters")
-		check(bar.get_child(2).get_node("Icon").texture.resource_path.ends_with("belt_of_the_giants.png"), "owned display uses upgraded icon")
+		var life_row := bar.get_node("LifeRelics") as HBoxContainer
+		var other_row := bar.get_node("OtherRelics") as HBoxContainer
+		check(life_row.get_child(0).name == &"OwnedRelic_restore_life" and life_row.get_child(0).get_node("Count").text == "× 1"
+			and life_row.get_child(1).name == &"OwnedRelic_maximum_lives" and life_row.get_child(1).get_node("Count").text == "× 2", "Blood Ruby and Eagle Feather lead the upper row with their counters")
+		check(other_row.get_node("OwnedRelic_potion_belt/Icon").texture.resource_path.ends_with("belt_of_the_giants.png"), "owned display uses upgraded icon")
+		stock_types(state, ["gear_offers", "reroll_discount", "purchase_discount"])
+		await settle()
+		for index in 3:
+			await click(town.find_child("UpgradeStock", true, false).get_child(index))
+		check(other_row.get_children().map(func(entry): return entry.name) == [&"OwnedRelic_backpack", &"OwnedRelic_potion_belt",
+			&"OwnedRelic_gear_offers", &"OwnedRelic_reroll_discount", &"OwnedRelic_purchase_discount"], "all five other relics fill the lower row in purchase order")
+		for rank in [1, 2]:
+			stock_types(state, ["tithe_discount", "gear_offers", "reroll_discount"])
+			await settle()
+			var book = town.find_child("UpgradeStock", true, false).get_child(0)
+			var caption := "The Seraphimiun\nTithing cost is halved" if rank == 1 else "The Necronomicon\nTithing cost is quartered"
+			var artwork := "the_seraphimiun.png" if rank == 1 else "the_necronomicon.png"
+			check(book.tooltip_text.begins_with(caption) and book.get_node("RelicIcon").texture.resource_path.ends_with(artwork), "tithe relic shows its book and tooltip")
+			await shot("tithe_book_%d_%d" % [rank, dimensions.x])
+			await click(book)
+			check(state.town_services.levels.tithe_discount == rank and other_row.get_child_count() == 6
+				and other_row.get_node("OwnedRelic_tithe_discount/Icon").texture.resource_path.ends_with(artwork), "the current book occupies one spot in the relic bar")
+		check(life_row.get_global_rect().end.y < other_row.get_global_rect().position.y, "life relics sit above other relics")
 		fits(bar, "owned relic display")
 		await shot("relic_owned_%d" % dimensions.x)
 		await click(town._back)
-		check(bar.is_visible_in_tree() and bar.get_child_count() == 4, "owned relics persist outside store")
+		check(bar.is_visible_in_tree() and life_row.get_child_count() == 2 and other_row.get_child_count() == 6, "both rows persist outside the store")
 		await shot("relic_town_%d" % dimensions.x)
 		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded", "owned relic snapshot restored")
 		await settle()
-		check(bar.get_child_count() == 4 and bar.get_child(1).get_node("Count").text == "× 2", "owned display survives Resume")
+		check(life_row.get_child_count() == 2 and other_row.get_child_count() == 6 and life_row.get_node("OwnedRelic_maximum_lives/Count").text == "× 2",
+			"both rows and life counts survive Resume")
+		await click(town.find_child("TavernDestination", true, false))
+		await click(town._tavern_story._proceed_button)
+		await screen_settled(game)
+		var combat = game._current_screen
+		await click(combat._tavern_arrival_story._proceed_button)
+		var relic_rect: Rect2 = bar.get_global_rect()
+		check(bar.is_visible_in_tree() and relic_rect.end.x < combat._skill_cluster.get_global_rect().position.x
+			and not relic_rect.intersects(combat._fight_button_row.get_global_rect()), "the full relic display clears the combat interface")
+		await shot("relic_combat_%d" % dimensions.x)
 	print("Relic layout: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	game.queue_free()
 	await process_frame

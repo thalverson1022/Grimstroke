@@ -7,6 +7,7 @@ const REVISION := 1
 const BASELINE_ID := "baseline"
 const CONVERTED_ORIGINAL := "converted_roll:"
 const CONVERTED_FORGE := "converted_forge:"
+const DOUBLED_FORGE := "doubled_"
 const BASIC := StatModifier.StatCategory.BASIC
 const RARE := StatModifier.StatCategory.RARE
 const SPECIAL := StatModifier.StatCategory.SPECIAL
@@ -141,13 +142,13 @@ static func forge_range(item: GearItem, modifier: StatModifier) -> Dictionary:
 	if modifier.range_revision != REVISION or modifier.forge_range_id.is_empty():
 		return {}
 	var sign_converted := modifier.range_id.begins_with(CONVERTED_ORIGINAL)
-	var range := forge_range_for(item, modifier, sign_converted)
+	var range := forge_range_for(item, modifier, sign_converted, modifier.forge_range_id.begins_with(DOUBLED_FORGE))
 	return range if range.get("id", "") == modifier.forge_range_id else {}
 
 
 ## Provides bonus bounds for eligible stat identities. The Blacksmith must
 ## separately require a beneficial preferred target and enforce the forge lock.
-static func forge_range_for(item: GearItem, modifier: StatModifier, sign_converted: bool = false) -> Dictionary:
+static func forge_range_for(item: GearItem, modifier: StatModifier, sign_converted: bool = false, doubled_bonus: bool = false) -> Dictionary:
 	if item.tier == GearItem.Tier.CRUDE or modifier.operation != StatModifier.OperationType.ADD:
 		return {}
 	sign_converted = sign_converted or modifier.range_id.begins_with(CONVERTED_ORIGINAL)
@@ -178,6 +179,8 @@ static func forge_range_for(item: GearItem, modifier: StatModifier, sign_convert
 	var id := prefix + _key(slot, BASIC if drawback else category, stat_id)
 	if drawback and not sign_converted:
 		return _range("negative_" + id, -float(magnitude[1]), -float(magnitude[0]), _step(stat_id))
+	if doubled_bonus:
+		return _range(DOUBLED_FORGE + id, 2.0 * float(magnitude[0]), 2.0 * float(magnitude[1]), _step(stat_id))
 	return _range(id, float(magnitude[0]), float(magnitude[1]), _step(stat_id))
 
 

@@ -53,9 +53,9 @@ func run() -> void:
 	var state = root.get_node("BuildState")
 	await open_dojo(town)
 	check(town._dojo_respec_button.disabled and town._dojo_respec_button.tooltip_text.contains("tutorial"), "paid service unavailable before tutorial completion")
-	check(not state.commit_dojo_respec("Weapon Master",50,state.phase7.revision,state.next_adventure_action_id()), "state rejects paid tutorial respec")
+	check(not state.commit_dojo_respec("Weapon Master",0,state.phase7.revision,state.next_adventure_action_id()), "state rejects paid tutorial respec")
 	check(state.depart_adventure("tutorial",state.phase7.revision,state.next_adventure_action_id()), "enter tutorial")
-	check(not state.commit_dojo_respec("Weapon Master",50,state.phase7.revision,state.next_adventure_action_id()), "no Dojo service while committed to expedition")
+	check(not state.commit_dojo_respec("Weapon Master",0,state.phase7.revision,state.next_adventure_action_id()), "no Dojo service while committed to expedition")
 	game._show_adventure_destination()
 	await screen_settled(game)
 	for index in RunFlow.tavern_encounter_count():
@@ -89,9 +89,9 @@ func run() -> void:
 	state.gold = 450
 	allocate_test_ranks(state)
 	await open_dojo(town)
-	check(town._dojo_respec_button.text == "Respec" and town._dojo_respec_button.find_child("PriceLabel",true,false).text == "50g" and not town._dojo_respec_button.disabled, "first quote is 50 gold")
-	check(not state.commit_dojo_respec("Shop",50,state.phase7.revision,state.next_adventure_action_id()), "wrong destination cannot charge")
-	check(not state.commit_dojo_respec("Weapon Master",49,state.phase7.revision,state.next_adventure_action_id()), "wrong quoted fee cannot charge")
+	check(town._dojo_respec_button.text == "Respec" and town._dojo_respec_button.find_child("PriceLabel",true,false).text == "Free" and not town._dojo_respec_button.disabled, "first quote is free")
+	check(not state.commit_dojo_respec("Shop",0,state.phase7.revision,state.next_adventure_action_id()), "wrong destination cannot charge")
+	check(not state.commit_dojo_respec("Weapon Master",1,state.phase7.revision,state.next_adventure_action_id()), "wrong quoted fee cannot charge")
 	for dimensions in [Vector2i(1280,720),Vector2i(960,540)]:
 		await size_to(dimensions)
 		fits(town._dojo_respec_button,"Dojo button")
@@ -104,7 +104,7 @@ func run() -> void:
 		await click(town._dojo_respec_button)
 		var dialog: ConfirmationDialog = town._dojo_confirmation
 		check(is_instance_valid(dialog), "pointer opens Dojo confirmation")
-		check(dialog.dialog_text.contains("50 gold") and dialog.dialog_text.contains("all 3 allocated talent points"), "confirmation states fee and refund scope")
+		check(dialog.dialog_text.contains("free Dojo respec") and dialog.dialog_text.contains("all 3 allocated talent points"), "confirmation states fee and refund scope")
 		await shot("dojo_confirmation_" + str(dimensions.x))
 		dialog.canceled.emit()
 		dialog.confirmed.emit()
@@ -118,35 +118,38 @@ func run() -> void:
 	check(state.gold == 450 and state.ranked_build.points_spent() == 3 and state.phase7.paid_respec_count == 0, "revision change invalidates displayed offer")
 	var prior_lives: int = state.phase7.lives
 	state.phase7.lives = -1
-	check(not state.commit_dojo_respec("Weapon Master",50,state.phase7.revision,state.next_adventure_action_id()), "invalid detached candidate is rejected")
+	check(not state.commit_dojo_respec("Weapon Master",0,state.phase7.revision,state.next_adventure_action_id()), "invalid detached candidate is rejected")
 	check(state.gold == 450 and state.ranked_build.points_spent() == 3 and state.phase7.paid_respec_count == 0, "validation failure does not partially refund or charge")
 	state.phase7.lives = prior_lives
 	var previous_queue: Array = state.rotation.map(func(skill): return skill.id)
 	var first_revision: int = state.phase7.revision
 	var first_action: String = state.next_adventure_action_id()
+	state.gold = 0
+	town._refresh_dojo_respec()
 	await click(town._dojo_respec_button)
 	await confirm_by_pointer(town._dojo_confirmation)
-	check_receipt(state,400,1,100)
-	check(not state.commit_dojo_respec("Weapon Master",50,first_revision,first_action), "same receipt cannot charge twice")
+	check_receipt(state,0,0,60)
+	check(state.phase7.free_dojo_respec_used, "free respec allowance consumed")
+	check(not state.commit_dojo_respec("Weapon Master",0,first_revision,first_action), "same receipt cannot charge twice")
 	check(state.secondary_subclass_offer_ids == pair and state.needs_secondary_subclass_choice(), "first respec preserves pending secondary choices")
 	var unlocked: Array = state.unlocked_skills().map(func(skill): return skill.id)
 	check(state.rotation.map(func(skill): return skill.id) == previous_queue.filter(func(id): return id in unlocked) and state.rotation.size() < previous_queue.size(), "prune locked skills while retaining order")
 	check(town._dojo_respec_button.disabled and town._dojo_respec_button.tooltip_text.contains("Allocate"), "zero allocated points disables price action")
-	check(not state.commit_dojo_respec("Weapon Master",100,state.phase7.revision,state.next_adventure_action_id()), "zero points cannot charge")
+	check(not state.commit_dojo_respec("Weapon Master",60,state.phase7.revision,state.next_adventure_action_id()), "zero points cannot charge")
 	var secondary: SubclassTree = state.secondary_subclass_choices()[0]
 	check(state.choose_secondary_tree(secondary), "claim earned secondary")
 	allocate_test_ranks(state)
 	await settle()
 	check(state.ranked_build.tree_points(state.ranked_build.secondary_tree()) == 1, "secondary ranks in paid refund fixture")
-	state.gold = 99
+	state.gold = 59
 	town._refresh_dojo_respec()
 	check(town._dojo_respec_button.disabled and town._dojo_respec_button.tooltip_text.contains("more gold"), "insufficient gold disables action")
-	check(not state.commit_dojo_respec("Weapon Master",100,state.phase7.revision,state.next_adventure_action_id()) and state.gold == 99 and state.ranked_build.points_spent() == 4, "insufficient gold preserves both trees and wallet")
+	check(not state.commit_dojo_respec("Weapon Master",60,state.phase7.revision,state.next_adventure_action_id()) and state.gold == 59 and state.ranked_build.points_spent() == 4, "insufficient gold preserves both trees and wallet")
 	state.gold = 400
 	town._refresh_dojo_respec()
 	await click(town._dojo_respec_button)
 	town._dojo_confirmation.confirmed.emit()
-	check_receipt(state,300,2,200)
+	check_receipt(state,340,1,120)
 	check(state.ranked_build.primary_tree().id == primary and state.ranked_build.secondary_tree().id == secondary.id and state.earned_talent_points == budget, "both subclass identities and earned points retained")
 	check(state.equipped_weapon.instance_id == weapon and state.inventory.map(func(item): return item.instance_id) == bag, "equipped and backpack gear identities retained")
 	check(no_generations(), "respec creates no suspension")
@@ -156,28 +159,32 @@ func run() -> void:
 	# Change the detached-from-Title live values so this check requires a restore.
 	state.gold = 0
 	state.phase7.paid_respec_count = 0
+	state.phase7.free_dojo_respec_used = false
 	game._on_continue_pressed()
 	await screen_settled(game)
-	check(no_generations() and state.phase7.paid_respec_count == 2 and state.dojo_respec_fee() == 200 and state.gold == 300, "Resume consumes snapshot and restores fee and wallet")
+	check(no_generations() and state.phase7.free_dojo_respec_used and state.phase7.paid_respec_count == 1 and state.dojo_respec_fee() == 120 and state.gold == 340, "Resume consumes snapshot and restores fee and wallet")
 	check(state.ranked_build.points_spent() == 0 and state.ranked_build.secondary_tree().id == secondary.id and state.equipped_weapon.instance_id == weapon, "resumed build preserves identities and refunded ranks")
 	town = game._current_screen
 	await open_dojo(town)
-	check(town._dojo_respec_button.find_child("PriceLabel",true,false).text == "200g", "resumed Dojo displays the next fee")
+	check(town._dojo_respec_button.find_child("PriceLabel",true,false).text == "120g", "resumed Dojo displays the next fee")
 	allocate_test_ranks(state)
 	await settle()
 	await click(town._dojo_respec_button)
 	town._dojo_confirmation.confirmed.emit()
-	check_receipt(state,100,3,400)
+	check_receipt(state,220,2,240)
 
-	# Model the former on-disk shape using a valid disposable snapshot.
+	# Preserve paid history from a suspension created before the free allowance.
 	check(SaveSystem.suspend_run(state), "park disposable compatibility fixture")
 	var old: Dictionary = StrictSaveJson.read(FileAccess.get_file_as_string(SaveSystem.save_path)).data
-	old.phase7.schema = 1
-	old.phase7.erase("paid_respec_count")
+	old.phase7.erase("free_dojo_respec_used")
 	put(SaveSystem.save_path, JSON.stringify(old,"",true,true))
-	check(SaveSystem.has_save(), "pre-respec manual suspension remains visible")
-	check(SaveSystem.resume_run_result(state).status == "loaded" and no_generations(), "pre-respec snapshot resumes and is consumed")
-	check(state.phase7.schema == Phase7AdventureState.SCHEMA and state.phase7.paid_respec_count == 0 and state.dojo_respec_fee() == 50, "legacy state upgrades to zero paid respecs")
+	check(SaveSystem.has_save(), "pre-T6 suspension remains visible")
+	check(SaveSystem.resume_run_result(state).status == "loaded" and no_generations(), "pre-T6 snapshot resumes and is consumed")
+	check(not state.phase7.free_dojo_respec_used and state.phase7.paid_respec_count == 2 and state.dojo_respec_fee() == 0,
+		"legacy paid history survives with the new allowance available")
+	allocate_test_ranks(state)
+	check(state.commit_dojo_respec("Weapon Master", 0, state.phase7.revision, state.next_adventure_action_id()), "legacy Adventure uses its allowance")
+	check_receipt(state,220,2,240)
 	var invalid: Dictionary = state.phase7.duplicate(true)
 	invalid.paid_respec_count = -1
 	check(Phase7AdventureState.error(invalid) != "", "negative count rejected")

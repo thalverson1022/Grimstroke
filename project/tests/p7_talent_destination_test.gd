@@ -21,7 +21,7 @@ func run() -> void:
 	for dimensions in [Vector2i(1280,720), Vector2i(960,540)]:
 		await size_to(dimensions)
 		await click(star)
-		check(town._talents.visible, "star opens full-screen Talents")
+		check(town._talents.visible and star.button_pressed, "star stays inset on full-screen Talents")
 		check(town._talents.find_child("BackButton", true, false) == null, "no Back button")
 		check(town._talents._art[0].texture != null and town._talents._art[1].texture == null, "primary image and black unchosen half")
 		var panel = town._talents.find_child("PrimaryTreePanel", true, false)
@@ -36,7 +36,7 @@ func run() -> void:
 		await physical(KEY_ESCAPE)
 		check(town._talents.visible and not game._drawer_layer.character.is_open, "Escape closes latest drawer")
 		await click(star)
-		check(not town._talents.visible and game._current_screen == town, "star returns to same origin")
+		check(not town._talents.visible and not star.button_pressed and game._current_screen == town, "star returns to same origin")
 	await click(star)
 	var ranked = town._talents._talent_panel._ranked_view
 	var spent: int = state.ranked_build.points_spent()
@@ -47,7 +47,7 @@ func run() -> void:
 				await click(ranked.actions[action])
 				break
 	check(state.ranked_build.points_spent() == spent + 1, "actual talent allocation updates model")
-	check(town._talents._points_label.text == ": 4/5", "available points badge refreshes after allocation")
+	check(town._talents._points_label.text == ": 4", "available points badge refreshes after allocation")
 	await click(star)
 	town.navigate_destination("Shop")
 	await settle()
@@ -94,11 +94,8 @@ func run() -> void:
 	check(combat._talent_overlay.visible, "combat star opens Talents")
 	var manual = game._settings_menu_layer.find_child("MonsterManualButton", true, false)
 	await click(manual)
-	check(combat._monster_manual_overlay.visible, "normal Manual action opens over Talents")
-	await physical(KEY_TAB)
-	check(not combat._talent_overlay.is_ancestor_of(root.gui_get_focus_owner()), "Tab yields to inspection above Talents")
-	await physical(KEY_ESCAPE)
-	check(combat._talent_overlay.visible and not combat._monster_manual_overlay.visible, "Manual dismiss returns to Talents")
+	check(manual.disabled and combat._talent_overlay.visible and not game._settings_menu_layer._manual.visible,
+		"the locked Tavern Manual leaves Talents open")
 	await pointer_without_settle(star)
 	await create_timer(UI_MOTION.CONTENT * 1.5).timeout
 	await shot("talent_return_fade")

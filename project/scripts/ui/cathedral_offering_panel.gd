@@ -32,9 +32,10 @@ var selected_item_id := ""
 var slot: GearCompareButton
 var _icon: TextureRect
 var _tithe_level := 0
+var _tithes: HBoxContainer
 var _tithe_buttons: Array[Button] = []
 var _ritual: Button
-var _buff_row: HFlowContainer
+var blessing_target: Callable
 var _attempts: Label
 var _revealing := false
 var _dud := false
@@ -83,9 +84,9 @@ func _ready() -> void:
 	var footer := VBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
 	footer_margin.add_child(footer)
-	var tithes := HBoxContainer.new()
-	tithes.add_theme_constant_override("separation", 8)
-	footer.add_child(tithes)
+	_tithes = HBoxContainer.new()
+	_tithes.add_theme_constant_override("separation", 8)
+	footer.add_child(_tithes)
 	var tithe_group := ButtonGroup.new()
 	var bold_font := FontVariation.new()
 	bold_font.base_font = DETAIL_FONT
@@ -97,7 +98,7 @@ func _ready() -> void:
 		tithe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tithe.toggle_mode = true
 		tithe.button_group = tithe_group
-		tithes.add_child(tithe)
+		_tithes.add_child(tithe)
 		var raised := tithe.get_theme_stylebox("normal")
 		var raised_hover := tithe.get_theme_stylebox("hover")
 		var recessed := tithe.get_theme_stylebox("pressed")
@@ -119,22 +120,10 @@ func _ready() -> void:
 	_ritual = _button("Perform ritual", _confirm_ritual)
 	_ritual.name = "CathedralRitualButton"
 	footer.add_child(_ritual)
-	_buff_row = HFlowContainer.new()
-	_buff_row.name = "CathedralPlayerBlessings"
-	_buff_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud_host.add_child(_buff_row)
-	_buff_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_buff_row.anchor_left = 0.06
-	_buff_row.anchor_right = 0.06
-	_buff_row.offset_top = 188
-	_buff_row.offset_right = 180
 	BuildState.build_changed.connect(_refresh)
 	BuildState.run_state_changed.connect(_refresh)
 	_refresh()
 
-
-func _exit_tree() -> void:
-	if is_instance_valid(_buff_row): _buff_row.queue_free()
 
 func _add_tithe_label_and_pips(button: Button, level: int, bold_font: FontVariation) -> void:
 	var title := Label.new()
@@ -222,7 +211,6 @@ func _refresh(show_committed_reward: bool = false) -> void:
 	else:
 		slot.tooltip_text = BuildState.cathedral_result if _dud else "Drag gear here, or use its inventory action menu."
 	_refresh_tithes(item)
-	BLESSING_ICONS.populate(_buff_row, BuildState.cathedral_blessings)
 
 
 func _button(label: String, action: Callable) -> Button:
@@ -242,7 +230,7 @@ func _choose_tithe(level: int) -> void:
 func _refresh_tithes(item: GearItem) -> void:
 	var pending: bool = BuildState.has_pending_cathedral_rewards()
 	for level in SERVICE.TITHE_MULTIPLIERS.size():
-		var cost := SERVICE.price(item.tier, level) if item != null else 0
+		var cost := BuildState.cathedral_tithe_price(item.tier, level) if item != null else 0
 		var button := _tithe_buttons[level]
 		var price := button.find_child("PriceLabel", true, false) as Label
 		price.text = str(cost) if cost > 0 else "—"
@@ -257,15 +245,16 @@ func _refresh_tithes(item: GearItem) -> void:
 func _confirm_ritual() -> void:
 	if not _can_commit() or is_instance_valid(_confirmation): return
 	var item_id := selected_item_id
+	var item: GearItem = BuildState.blacksmith_owned_item(item_id)
 	var level := _tithe_level
 	var quote: Dictionary = BuildState.cathedral_quote(item_id, level)
 	if not quote.ok:
 		_refresh()
 		return
-	var item: GearItem = BuildState.blacksmith_owned_item(item_id)
 	var revision: int = BuildState.phase7.revision
 	var action_id: String = BuildState.next_adventure_action_id()
-	var dialog := _make_confirmation("%s · %dg" % [item.display_name, quote.fee], RITUAL_WARNING, "Offer")
+	var title := "%s · %dg" % [item.display_name, quote.fee]
+	var dialog := _make_confirmation(title, RITUAL_WARNING, "Offer")
 	dialog.dialog_hide_on_ok = false
 	dialog.confirmed.connect(func():
 		if _confirmation != dialog: return
@@ -362,8 +351,10 @@ func _altar_reward() -> Dictionary:
 	if not BuildState.cathedral_pending_gear.is_empty():
 		var gear: GearItem = BuildState.cathedral_pending_gear[0]
 		var reason: String = BuildState.cathedral_claim_error(gear)
+		var collect_only := gear.id == LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_ID
 		return {"id": gear.instance_id, "name": gear.display_name, "gear": gear, "tier": gear.tier, "texture": GearIcons.icon_for(gear),
-			"detail": "\n".join(CardStyle.gear_tooltip_lines(gear)) + "\n" + _collect_hint(reason)}
+			"collect_only": collect_only,
+			"detail": "\n".join(CardStyle.gear_tooltip_lines(gear)) + "\n" + _collect_hint(reason, not collect_only)}
 	if not BuildState.cathedral_pending_potions.is_empty():
 		var potion: Dictionary = BuildState.cathedral_pending_potions[0]
 		var title: String = potion.rarity + " " + POTIONS.ENTRIES[potion.id].name
@@ -377,8 +368,9 @@ func _altar_reward() -> Dictionary:
 	return {}
 
 
-func _collect_hint(reason: String) -> String:
-	return ("Click to collect." if reason.is_empty() else reason) + " Right-click to destroy."
+func _collect_hint(reason: String, can_destroy: bool = true) -> String:
+	var hint := "Click to collect." if reason.is_empty() else reason
+	return hint + " Right-click to destroy." if can_destroy else hint
 
 
 func _on_slot_pressed() -> void:
@@ -397,7 +389,7 @@ func _on_slot_input(event: InputEvent) -> void:
 	if _revealing or not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 		return
 	var reward := _altar_reward()
-	if reward.has("gear") or reward.has("potion"):
+	if (reward.has("gear") or reward.has("potion")) and not reward.get("collect_only", false):
 		slot.accept_event()
 		_confirm_destroy(reward.id, reward.name)
 
@@ -421,20 +413,20 @@ func _resolve_reward(id: String, claim: bool, revision: int, action_id: String) 
 		dialog.popup_compact()
 	_refresh()
 	if claim and id == "blessing" and BuildState.cathedral_pending_blessing.is_empty() and not CombatEffectIcons.reduced_motion:
-		_fly_blessing(reward.texture, start)
+		if reward.blessing.id != "life" and blessing_target.is_valid():
+			_fly_blessing(reward.texture, start, blessing_target.call(reward.blessing))
 
 
-func _fly_blessing(texture: Texture2D, start: Rect2) -> void:
+func _fly_blessing(texture: Texture2D, start: Rect2, target: Vector2) -> void:
 	var flight := CardStyle.make_pixel_icon(texture, Vector2.ZERO)
 	flight.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	hud_host.add_child(flight)
 	flight.z_index = 20
 	flight.global_position = start.position
 	flight.size = start.size
-	var target := _buff_row.global_position
 	var motion := flight.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_property(flight, "global_position", target, 0.44)
-	motion.parallel().tween_property(flight, "size", Vector2(28, 28), 0.44)
+	motion.parallel().tween_property(flight, "size", BLESSING_ICONS.ICON_SIZE, 0.44)
 	motion.tween_callback(flight.queue_free)
 
 

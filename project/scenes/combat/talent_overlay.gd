@@ -151,7 +151,7 @@ func _refresh_destination() -> void:
 		_art[slot].texture = load(TREE_ART.PATHS[tree.id]) if tree != null and TREE_ART.PATHS.has(tree.id) else null
 	var spent: int = model_state.ranked_build.points_spent() if model_state.ranked_build != null else PassiveAllocator.points_spent(model_state.selected_talents)
 	var remaining: int = model_state.earned_talent_points - spent
-	_points_label.text = ": %d/%d" % [remaining, model_state.earned_talent_points]
+	_points_label.text = ": %d" % remaining
 	_points_label.add_theme_color_override("font_color", UIColors.TEXT_GOLD if remaining > 0 else UIColors.TEXT_NORMAL)
 
 func show_overlay(_origin: String = "Preparation", origin_focus: Control = null) -> void:

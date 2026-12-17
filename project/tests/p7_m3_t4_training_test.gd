@@ -35,9 +35,8 @@ func enter_training(game) -> Control:
 		check(stages == ["buttons","shade","sprites","interface"], "outgoing buttons fade before shade, sprites and interface: " + str(stages))
 	return game._current_screen
 
-func game_state_except_payment(state) -> Dictionary:
+func game_state_except_action(state) -> Dictionary:
 	var snapshot: Dictionary = canonical_snapshot(SaveSystem._serialize(state))
-	snapshot.erase("gold")
 	for field in ["revision", "next_action", "actions"]:
 		snapshot.phase7.erase(field)
 	return snapshot
@@ -55,7 +54,7 @@ func seed_for_theft(screen, state) -> CombatResolver.CombatResult:
 	return null
 
 func cleanse_text(view: TrainingRoomCombatView) -> String:
-	for chip in view._mechanic_row.get_children():
+	for chip in view._control_row.get_children():
 		if chip.get_meta("effect_id", "") == "cleanse_threshold":
 			return chip.get_node("Text").text
 	return ""
@@ -174,6 +173,14 @@ func run() -> void:
 	var earned: int = state.gold
 	for dimensions in [Vector2i(1280,720),Vector2i(960,540)]:
 		await size_to(dimensions)
+		var playback = screen._combat_view._controls_row
+		var buttons: Rect2 = playback._button_group.get_global_rect()
+		check(playback._button_group.get_child_count() == 4
+			and playback._button_group.get_children().all(func(button):
+				return is_equal_approx(button.size.y, 22.0) and button.custom_minimum_size == Vector2(42, 22))
+			and absf(buttons.get_center().x - screen.get_global_rect().get_center().x) < 1.0
+			and playback._playback_label.get_global_rect().end.x < buttons.position.x,
+			"Dojo centers the four Tavern-size playback buttons with the caption to their left")
 		fits(screen._fight_button,"Fight control")
 		check_actor_alignment(screen._combat_view, screen._fight_button)
 		check(screen._fight_button.get_global_rect().end.y < screen._skill_cluster.get_global_rect().position.y, "Fight row is above the skill panels")
@@ -186,16 +193,15 @@ func run() -> void:
 		await shot("dojo_training_" + str(dimensions.x))
 		var expected := seed_for_theft(screen,state)
 		check(expected != null, "deterministic real resolver result contains theft")
-		var protected := game_state_except_payment(state)
+		var protected := game_state_except_action(state)
 		var before_revision: int = state.phase7.revision
 		var before_action: String = state.next_adventure_action_id()
 		await click(screen._fight_button)
 		check(screen._result != null, "pointer starts a resolved training attempt")
-		earned += expected.gold_stolen
 		check(screen._result.gold_stolen == expected.gold_stolen and is_equal_approx(screen._result.total_damage,expected.total_damage), "result matches real build gear, talents, wallet and target")
 		check(screen._attempt_target.hp == 500 and screen._attempt_target.armor == 22 and screen._attempt_target.poison_resistance == 0.25 and screen._result.duration_ms == 70000, "defenses and duration reach resolver")
-		check(state.gold == earned and state.phase7.revision == before_revision + 1, "valid attempt credits exact theft once at resolution")
-		check(snapshot_equal(protected,game_state_except_payment(state)), "other Adventure state unchanged")
+		check(state.gold == earned and state.phase7.revision == before_revision + 1, "valid attempt records the action and leaves the wallet unchanged")
+		check(snapshot_equal(protected,game_state_except_action(state)), "other Adventure state unchanged")
 		if screen._playback_active:
 			check(not screen.navigation_capabilities().talents and screen.drawer_editing_locked(), "playback locks gear and talents")
 			screen._fight()
@@ -205,20 +211,20 @@ func run() -> void:
 			screen._combat_view._on_playback_skip_pressed()
 			await settle()
 		screen._on_playback_finished()
-		check(not screen._playback_active and state.gold == earned and state.phase7.revision == before_revision + 1, "Skip and redundant finish cannot pay again")
+		check(not screen._playback_active and state.gold == earned and state.phase7.revision == before_revision + 1, "Skip and redundant finish preserve wallet and revision")
 		check(is_equal_approx(screen._combat_view._dojo_health_bar.value, maxf(0,500 - expected.total_health_loss())), "health bar settles from actual combat result")
 		var final_cleanse := 0
 		for cast in expected.cast_events:
 			if cast.cleanse_triggered or cast.cleanse_counter > 0: final_cleanse = cast.cleanse_counter
 		check(cleanse_text(screen._combat_view) == "%d/3" % final_cleanse, "Skip settles Cleanse from the final recorded event")
 		check(state.resolve_dojo_training(screen._defenses,70,1,before_revision,before_action).has("error"), "stale attempt action cannot resolve twice")
-		check(not screen._log_button.disabled and screen._log._category_result == screen._result, "local log available")
-		await click(screen._log_button)
-		check(screen._log.visible, "opens training combat log")
+		check(screen.navigation_capabilities().get("log", false) and screen._log._category_result == screen._result, "local log available")
+		var log_button: Button = game._settings_menu_layer._navigation_buttons["log"]
+		await click(log_button)
+		check(screen._log.visible and log_button.button_pressed, "toolbar opens training combat log and stays inset")
 		await shot("dojo_log_" + str(dimensions.x))
-		var close_button := screen._log.find_child("CombatLogClose",true,false) as Button
-		await click(close_button)
-		check(not screen._log.visible, "pointer can close log below the top menu")
+		await click(log_button)
+		check(not screen._log.visible and not log_button.button_pressed, "the top menu toggle closes the training log")
 	check(no_generations(), "training and actual build edits create no Adventure suspension")
 	check(FileAccess.get_sha256(PracticeSaveSystem.save_path) == practice_hash and FileAccess.file_exists(PracticeSaveSystem.core_save_path) == had_core, "independent Practice data unchanged")
 	game.activate_navigation("save",game._settings_menu_layer._navigation_buttons["save"])
@@ -233,11 +239,11 @@ func run() -> void:
 	var offer: ContractDef = state.pending_contract_offers[0]
 	check(state.accept_adventure_offer(state.contract_offer_key(offer),offer.offer_node.next_nodes[0].id,state.phase7.revision,state.next_adventure_action_id()), "accept contract from town")
 	check(not state.can_enter_dojo_training() and state.resolve_dojo_training({},20,1,state.phase7.revision,state.next_adventure_action_id()).has("error"), "committed contract rejects training")
-	var adventure_before_practice := game_state_except_payment(state)
+	var adventure_before_practice := game_state_except_action(state)
 	game._show_training_room()
 	await screen_settled(game)
 	var standalone = game._current_screen
 	check(standalone.find_child("RollGeneratedMonsterButton",true,false) != null, "standalone Practice retains its generated target controls")
-	check(snapshot_equal(adventure_before_practice,game_state_except_payment(state)) and state.gold == earned, "entering Practice leaves Adventure state alone")
+	check(snapshot_equal(adventure_before_practice,game_state_except_action(state)) and state.gold == earned, "entering Practice leaves Adventure state alone")
 	print("M3 T4 training: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)

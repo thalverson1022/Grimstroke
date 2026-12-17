@@ -75,8 +75,8 @@ func _check_magic_find_scales_upgrade_chances() -> void:
 	_require(build_state._scaled_reward_upgrade_chance_bp(1000, 1, 0.50) == 1500, "Expected 50% Magic Find to multiply upgrade chance by 1.5.")
 	_require(build_state._scaled_reward_upgrade_chance_bp(9000, 1, 1.0) == build_state.REWARD_UPGRADE_BP_DENOMINATOR, "Expected high Magic Find to clamp upgrade chance.")
 	_require(build_state._upgraded_shop_tier(GearItem.Tier.LEGENDARY, "p5m11", 0, 1, 99.0) == GearItem.Tier.LEGENDARY, "Expected Magic Find not to upgrade Legendary shop rolls.")
-	var forced_upgrade = build_state._upgraded_shop_tier(GearItem.Tier.BASIC, "p5m11", 1, 1, 99.0)
-	_require(build_state._is_reward_upgrade_high_tier(forced_upgrade), "Expected extreme Magic Find to force the Basic -> high-tier shop upgrade chain.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(100, 1, 0.0) == 100, "Expected a 1% base Legendary upgrade chance.")
+	_require(build_state._scaled_reward_upgrade_chance_bp(100, 12, 0.0) == 150, "Expected the depth bonus to apply to Legendary upgrades.")
 
 
 func _assert_range(slot: GearItem.SlotType, category: String, stat_id: String, expected_min: float, expected_max: float) -> void:

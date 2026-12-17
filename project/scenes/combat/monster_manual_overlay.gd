@@ -8,27 +8,23 @@ const UI_MOTION = preload("res://scripts/ui/ui_motion.gd")
 const CARD_TITLE_FONT_SIZE := 20
 const BIOME_TITLE_FONT_SIZE := 19
 const BOSS_ROW_FONT_SIZE := 18
-const CLOSED_FONT_SIZE := 16
 const MODAL_Z_INDEX := 930
-const MANUAL_CONTENT_SIZE := Vector2(760, 600)
-const MANUAL_SCROLL_SIZE := Vector2(760, 520)
 const MANUAL_ICON := preload("res://assets/ui/icons/monster_manual.png")
 const ContractOfferSourceScript := preload("res://scripts/systems/contract_offer_source.gd")
 
 var _boss_grid: GridContainer
+var _boss_scroll: ScrollContainer
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	var panel := CardStyle.build_modal_panel(self, true, true)
-	var backdrop := get_child(0) as Control
-	backdrop.offset_top = preload("res://scenes/combat/map_overlay.gd").TOP_CHROME_CLICKTHROUGH_CLEARANCE
 	z_index = MODAL_Z_INDEX
 	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox())
 
 	var content := VBoxContainer.new()
-	content.custom_minimum_size = MANUAL_CONTENT_SIZE
+	content.custom_minimum_size.x = 640
 	content.add_theme_constant_override("separation", 12)
 	panel.add_child(content)
 
@@ -46,20 +42,21 @@ func _ready() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
-	var scroll := ScrollContainer.new()
-	scroll.name = "MonsterManualScroll"
-	scroll.custom_minimum_size = MANUAL_SCROLL_SIZE
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(scroll)
+	_boss_scroll = ScrollContainer.new()
+	_boss_scroll.name = "MonsterManualScroll"
+	_boss_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_boss_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_child(_boss_scroll)
 
 	_boss_grid = GridContainer.new()
 	_boss_grid.name = "MonsterManualBossGrid"
 	_boss_grid.columns = 2
 	_boss_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_boss_grid.add_theme_constant_override("h_separation", 14)
-	_boss_grid.add_theme_constant_override("v_separation", 14)
-	scroll.add_child(_boss_grid)
+	_boss_grid.add_theme_constant_override("h_separation", 10)
+	_boss_grid.add_theme_constant_override("v_separation", 10)
+	_boss_scroll.add_child(_boss_grid)
+	resized.connect(_fit_scroll_height)
+	_boss_grid.minimum_size_changed.connect(_fit_scroll_height)
 
 	_populate_boss_grid()
 	if not BuildState.run_state_changed.is_connected(_populate_boss_grid):
@@ -76,15 +73,22 @@ func _populate_boss_grid() -> void:
 	if _boss_grid == null:
 		return
 	for child in _boss_grid.get_children():
+		_boss_grid.remove_child(child)
 		child.queue_free()
 	for biome in _biome_names():
 		_boss_grid.add_child(_build_biome_section(String(biome)))
+	_fit_scroll_height()
+
+
+func _fit_scroll_height() -> void:
+	# Fit the entries and keep vertical scrolling available on shorter screens.
+	var available_height := maxf(0, size.y - 248)
+	_boss_scroll.custom_minimum_size.y = minf(available_height, _boss_grid.get_combined_minimum_size().y)
 
 
 func _build_biome_section(biome: String) -> PanelContainer:
 	var section := PanelContainer.new()
 	section.name = "BiomeSection_%s" % _node_safe_name(biome)
-	section.custom_minimum_size = Vector2(360, 0)
 	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := CardStyle.make_stylebox(6)
 	style.bg_color = UIColors.PANEL_DEEP
@@ -131,18 +135,10 @@ func _build_boss_row(boss_name: String, biome: String) -> HBoxContainer:
 	var label := Label.new()
 	label.name = "BossNameLabel"
 	label.text = boss_name
-	label.clip_text = true
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.add_theme_font_size_override("font_size", BOSS_ROW_FONT_SIZE)
 	label.add_theme_color_override("font_color", UIColors.TEXT_DISABLED if defeated else UIColors.TEXT_NORMAL)
 	row.add_child(label)
-	if defeated:
-		var closed := Label.new()
-		closed.name = "BossClosedLabel"
-		closed.text = "CLOSED"
-		closed.add_theme_font_size_override("font_size", CLOSED_FONT_SIZE)
-		closed.add_theme_color_override("font_color", CardStyle.ACCENT_COLOR)
-		row.add_child(closed)
 	return row
 
 

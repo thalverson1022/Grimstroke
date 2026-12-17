@@ -28,7 +28,6 @@ func run_pair(first: String, second: String, ranks: Dictionary, ids: Array, requ
 			check(result.is_valid,"valid targeted combat")
 			inspect_result(result,content.stats)
 			for event in result.cast_events:
-				if event.gold_stolen > 0 and event.shred_stacks_applied > 0: found["bribery"] = true
 				if event.cleanse_triggered and event.status_snapshot.shred > 0: found["immune_shred"] = true
 				if event.skill.id == "skill.stab" and content.stats.bypass_enabled: found["bypass"] = true
 				for transaction in event.status_transactions:
@@ -43,6 +42,8 @@ func run_pair(first: String, second: String, ranks: Dictionary, ids: Array, requ
 				if tick.origin_kind == "forced_tick": found["forced_tick"] = true
 			for record in result.trace.records:
 				if record.kind == "effect_lifecycle" and record.payload.get("effect_id","") == "master_of_poisons" and record.lifecycle_reason == "granted": found["master"] = true
+				if record.kind == "effect_lifecycle" and record.payload.get("effect_id", "") in ["penetration", "potency"] and record.payload.stacks_after > 0:
+					found[record.payload.effect_id] = true
 			samples.append({"seed":seed_value,"damage":result.total_damage,"gold":result.gold_stolen})
 			if seed_value == 1:
 				check(SaveSystem.write_json(get_script().resource_path.get_base_dir().path_join(context+"_trace.json"),{"records":result.trace.records}),"seed-one trace")
@@ -63,12 +64,13 @@ func defense_and_bypass() -> void:
 			check(ordinary.error == "","ordinary Potency accepts allocated stack modifiers")
 			near(defenses.values().absorb,20-(1+9+2)*2,"add Death Touch and gear before doubling")
 			defenses = Defense.new(stats,30,20)
+			var starting_block := 15.0 if partner == "thief" else 30.0
 			check(defenses.grant("penetration",5,stats,0,{},true).error == "","actual Consume grants defense stacks")
-			near(defenses.values().block,(0 if partner == "thief" else 30)-5,"Pact does not reapply bonus stacks or doubling")
+			near(defenses.values().block,starting_block-5,"Pact does not reapply bonus stacks or doubling")
 			check(defenses.state.advance(4999) == "","before Pact expiry")
-			near(defenses.values().block,(0 if partner == "thief" else 30)-5,"rank-two Pact remains active before expiry")
+			near(defenses.values().block,starting_block-5,"rank-two Pact remains active before expiry")
 			check(defenses.state.advance(5000) == "","at Pact expiry")
-			near(defenses.values().block,0 if partner == "thief" else 30,"Pact expires at exact deadline")
+			near(defenses.values().block,starting_block,"Pact expires at exact deadline")
 			defenses = Defense.new(stats,30,20)
 			check(defenses.grant("potency",100,stats,0,{}).error == "","cap stress grant")
 			near(defenses.values().absorb,-30,"Potency caps at fifty with Death Touch and gear")
@@ -87,7 +89,7 @@ func defense_and_bypass() -> void:
 				var seen := false
 				for event in result.cast_events:
 					if event.skill.id == "skill.distilled_corruption" and event.origin_kind == "macro":
-						near(event.status_snapshot.defenses.block,-5,"live Finders/Pact creates negative block")
+						near(event.status_snapshot.defenses.block,10.0,"live Finders and Pact reduce the original Block")
 						seen = true
 				check(seen,"actual Distilled landed")
 
@@ -99,7 +101,7 @@ func _run() -> void:
 	var thief: Dictionary = DEEP.thief.duplicate(true)
 	thief["talent.thief.fill_your_pockets"] += 2
 	blade.merge(thief)
-	run_pair("bladedancer","thief",blade,["skill.dance_of_death","skill.quick_cut","skill.pick_pocket","skill.steal","skill.leaping_plunge","skill.big_score","skill.stab"],["bribery","immune_shred"])
+	run_pair("bladedancer","thief",blade,["skill.dance_of_death","skill.quick_cut","skill.pick_pocket","skill.steal","skill.leaping_plunge","skill.big_score","skill.stab"],["penetration","potency","immune_shred"])
 	var assassin: Dictionary = DEEP.assassin.duplicate(true)
 	assassin["talent.assassin.toxic_tradeoff"] -= 1
 	var shadow: Dictionary = DEEP.shadow.duplicate(true)

@@ -114,6 +114,7 @@ func run() -> void:
 	await size_to(Vector2i(1280, 720))
 	var state = root.get_node("BuildState")
 	var town = await fresh_town(game)
+	state.gold = 500
 	var potion_stock := POTIONS.generate(state.adventure_seed, state.shop_round_index, state.phase7.run_id)
 	check(state.town_potion_offers == potion_stock, "fresh Alchemist offers three randomly drawn potions")
 	state.shop_intro_beat = 2
@@ -188,7 +189,7 @@ func run() -> void:
 	await shot("smoke_throw_cue")
 	await create_timer(0.28).timeout
 	await shot("smoke_throw_impact")
-	check(absorb_text(screen) == "-25", "Smoke Bomb reveals the missing Absorb icon at -25")
+	check(absorb_text(screen) == "-25", "Smoke Bomb changes the visible Absorb readout to -25")
 	var drawer_layer = screen.shared_drawers
 	for dimensions in [Vector2i(1280, 720), Vector2i(960, 540)]:
 		await size_to(dimensions)

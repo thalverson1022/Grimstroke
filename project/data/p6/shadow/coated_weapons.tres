@@ -5,8 +5,8 @@
 
 [sub_resource type="Resource" id="effect1"]
 script = ExtResource("effect")
-target_skill_ids = PackedStringArray("skill.stab", "skill.heavy_slash")
-poison_stacks_applied = 2
+target_skill_ids = Array[String](["skill.stab", "skill.heavy_slash"])
+poison_stacks_applied = 3
 
 [sub_resource type="Resource" id="rank1"]
 script = ExtResource("rank")

@@ -33,6 +33,7 @@ extends Resource
 @export var bonus_decay_stacks: int = 0
 @export var decay_value: float = 0.2
 @export var poison_stack_cap: int = 20
+@export var poison_cleanse_immune: bool = false
 @export var poison_tick_interval_multiplier: float = 1.0
 ## T9 reviewed Poison descriptors; absent from compatibility content.
 @export_range(0, 5) var hastened_poison_rank: int = 0

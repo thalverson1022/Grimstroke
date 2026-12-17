@@ -1,11 +1,14 @@
 extends RefCounted
 ## Approved M5 ritual tables and detached item transformations.
 const Tier = GearItem.Tier
+const LUCKY_COIN_ID := "gear.lucky_coin"
+const BANDIT_BLADE := preload("res://data/gear/bandit_blade.tres")
+const SIGNET_OF_THE_OLD_KINGS := preload("res://data/gear/signet_of_the_old_kings.tres")
 const Ranges = preload("res://scripts/systems/item_modification_catalog.gd")
 const ItemState = preload("res://scripts/systems/item_modification_state.gd")
 const Potions = preload("res://scripts/systems/potion_catalog.gd")
-const TITHE_BASE := {Tier.BASIC: 10, Tier.MASTER: 20, Tier.EPIC: 30, Tier.UNIQUE: 50,
-	Tier.CURSED: 30, Tier.CHAOS: 40, Tier.LEGENDARY: 60}
+const TITHE_BASE := {Tier.BASIC: 35, Tier.MASTER: 55, Tier.EPIC: 75, Tier.UNIQUE: 95,
+	Tier.CURSED: 75, Tier.CHAOS: 95, Tier.LEGENDARY: 120}
 const TITHE_MULTIPLIERS := [1, 2, 4]
 const BLOCKS := [Tier.BASIC, Tier.MASTER, Tier.EPIC, Tier.UNIQUE, Tier.CURSED, Tier.CHAOS, Tier.LEGENDARY]
 # Basis points keep every approved boundary exact.
@@ -55,9 +58,16 @@ const BLESSING_NAMES := {
 }
 
 
-static func price(tier: int, level: int) -> int:
+static func price(tier: int, level: int, discount_rank: int = 0) -> int:
 	if not TITHE_BASE.has(tier) or level < 0 or level >= TITHE_MULTIPLIERS.size(): return 0
-	return TITHE_BASE[tier] * TITHE_MULTIPLIERS[level]
+	return (int(TITHE_BASE[tier]) * TITHE_MULTIPLIERS[level]) >> discount_rank
+
+
+static func qualifies_for_signet(item: GearItem, level: int) -> bool:
+	if item.tier != Tier.CHAOS or item.slot != GearItem.SlotType.CHARM or level != TITHE_MULTIPLIERS.size() - 1:
+		return false
+	return not item.affixes.is_empty() and item.affixes.all(func(affix: StatModifier) -> bool:
+		return affix.original_roll < 0.0)
 
 
 static func bucket(weights: Array, ticket: int) -> int:
@@ -182,7 +192,8 @@ static func _upgrade(item: GearItem, target: int, rng: RandomNumberGenerator) ->
 		modifier.slot_token = item.affixes[index].slot_token if index < item.affixes.size() else ItemState.allocate_slot(item)
 		_initialize_roll(item, modifier)
 		if modifier.slot_token == item.forged_affix_slot:
-			var bounds := Ranges.forge_range_for(item, modifier)
+			var doubled_bonus := item.affixes[index].forge_range_id.begins_with(Ranges.DOUBLED_FORGE)
+			var bounds := Ranges.forge_range_for(item, modifier, false, doubled_bonus)
 			if bounds.is_empty(): return false
 			var units := 1 if bounds.step == 1.0 else 100
 			modifier.forge_component = float(rng.randi_range(roundi(bounds.min * units), roundi(bounds.max * units))) / units

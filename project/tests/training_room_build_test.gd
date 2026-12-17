@@ -43,18 +43,14 @@ func _initialize() -> void:
 	assert(available_skills_panel != null)
 	assert(skill_build_panel != null)
 	assert(character_stats_panel != null)
-	assert(active_talents_panel != null)
+	assert(active_talents_panel == null)
 	# The parameterized panels must be pointed at Practice Room's own state,
 	# never the real BuildState singleton.
 	assert(talent_panel.state != build_state)
 	assert(available_skills_panel.state != build_state)
 	assert(skill_build_panel.state != build_state)
 	assert(character_stats_panel.state != build_state)
-	assert(active_talents_panel.state != build_state)
-	assert(not active_talents_panel.enable_open_button_attention)
-	assert(active_talents_panel._button_blink_tween == null)
 	assert(training_room._state.earned_talent_points == BuildProgression.POINT_CAP)
-	assert(active_talents_panel._points_label.text == ": 0/45")
 	assert(skill_build_panel._slot_count_label.text == "Slots: 0/10")
 	assert(skill_build_panel._lock_button.disabled)
 	assert(skill_build_panel._lock_button.tooltip_text.contains("Slot at least one skill"))
@@ -138,8 +134,8 @@ func _initialize() -> void:
 	assert(build_state.equipped_weapon == real_weapon_before)
 
 	# -- Back to Title must not touch real state either --
-	var back_button: Button = training_room.find_child("BackButton", true, false)
-	back_button.pressed.emit()
+	var abandon_button: Button = game_root._settings_menu_layer._navigation_buttons["abandon"]
+	abandon_button.pressed.emit()
 	await process_frame
 	assert(game_root._current_screen != training_room)
 	assert(build_state.gold == real_gold_before)

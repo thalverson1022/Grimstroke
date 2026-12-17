@@ -81,8 +81,8 @@ const PRICE_BY_TIER := {
 	GearItem.Tier.EPIC: 46,
 	GearItem.Tier.CURSED: 40,
 	GearItem.Tier.CHAOS: 55,
-	GearItem.Tier.UNIQUE: 70,
-	GearItem.Tier.LEGENDARY: 80,
+	GearItem.Tier.UNIQUE: 85,
+	GearItem.Tier.LEGENDARY: 150,
 }
 
 const TIER_NAMES := {

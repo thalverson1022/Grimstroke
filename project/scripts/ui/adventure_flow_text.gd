@@ -45,7 +45,6 @@ const NEXT_START_NEW_ADVENTURE := "Start a new Adventure."
 const NEXT_TAVERN_OPPONENT_ON_MAP := "Choose your next opponent on the map."
 
 const STATUS_BUILD_AND_FIGHT := "Adjust your build, lock in, then fight."
-const STATUS_RETRY_READY := "Retry ready. Adjust your build, lock in, then fight again."
 const STATUS_SHOP_DECISION := "Spend gold or keep saving, then leave the shop."
 
 const TOOLTIP_ADVENTURE_SEED := "Adventure seed used for combat, rewards, and shop rolls."

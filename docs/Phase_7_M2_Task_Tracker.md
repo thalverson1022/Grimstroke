@@ -33,7 +33,7 @@ Default order: **T2 → T3 → T3A (design acceptance) → T3B → T4 → T5 →
 - **M5:** forge components/operations and Cathedral rituals. Agree the shared instance/affix representation in T2 so later consumers do not discard item identity; implement the service-specific behavior in M5.
 - **M6:** authored mountain route/rounds, conquest, roster reuse through C30 and successful ending. M2 supplies expedition-kind/coverage/round/result extension points and the Road's mountain destination shell. Playable mountain access remains a declared interim limitation until M6, not silently replaced with a different gameplay rule. Validate M2 contract flows within the existing roster; do not claim the full C30 continuation checkpoint.
 - New destination shells must clearly identify functionality pending a later milestone during development; do not expose dummy purchases, fake rewards or unsafe expedition transitions. Town/service final artwork is not a prerequisite for state work, but actual rendered functional UI review is part of delivery. Preserve supplied assets.
-- Implement and test the accepted release reset using disposable synthetic profiles. M2 planning does not delete real saves or launch the game against the player's profile. M7 still owns economic tuning; retain provisional values and do not redesign accepted risks.
+- Implement and test the accepted release reset using disposable synthetic profiles. M2 planning does not delete real saves or launch the game against the player's profile. M8 still owns economic tuning; retain provisional values and do not redesign accepted risks.
 
 ## Next action and verification
 
@@ -329,7 +329,7 @@ Current T5 UI passes **81 checks** in `p7_m2_t6_ui_verified`; current contract c
 
 2026-11-22 - **M2-T6 complete:** global lives, free retry, paid fleeing/abandonment and coverage, route restoration, zero-life endings, and Death's Door adaptation delivered and verified. Eight of nine M2 tasks complete; T7 is next. The modest functional ending feedback is delivered, while T7 owns the broader requested failure-summary revision and integrated M2 acceptance.
 
-2026-11-22 - **M2-T7 started:** user authorized the modest run-end summary revision, connected normal/interrupted M2 journey verification, rendered inspection, and documentation reconciliation. Close M2 only after its checkpoint is verified; M3-M6 functionality and M7 tuning remain out of scope.
+2026-11-22 - **M2-T7 started:** user authorized the modest run-end summary revision, connected normal/interrupted M2 journey verification, rendered inspection, and documentation reconciliation. Close M2 only after its checkpoint is verified; M3-M6 functionality and M8 tuning remain out of scope.
 
 
 ## M2-T7 implementation and integrated verification

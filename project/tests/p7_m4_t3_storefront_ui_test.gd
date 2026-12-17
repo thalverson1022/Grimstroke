@@ -61,8 +61,9 @@ func run() -> void:
 		for card in grid.get_children(): fits(card, "potion card")
 		var potion_die: Button = town._potion_reroll
 		var shop_fee: int = state.shop_reroll_cost
+		var potion_fee: int = state.potion_reroll_price()
 		var fee_text := potion_die.find_child("PriceLabel", true, false) as Label
-		check(fee_text.text == "%dg" % (shop_fee * 5) and potion_die.get_global_rect().end.x < town._shop_potions.get_global_rect().position.x, "potion die sits outside the potion window with the five-times fee")
+		check(fee_text.text == "%dg" % potion_fee and potion_die.get_global_rect().end.x < town._shop_potions.get_global_rect().position.x, "potion die sits outside the potion window with the current independent Alchemist fee")
 		check(gear._inventory_grid.get_child(0).get_node("SlotTypeBackground").texture == GearIcons.SLOT_EMPTY_BACKGROUND and gear._potion_belt.get_child(0).get_node("SlotTypeBackground").texture == GearIcons.SLOT_EMPTY_BACKGROUND, "empty Backpack and Potion Belt use the paper-doll slot artwork")
 		await shot("potions_curios_" + str(dimensions.x))
 		gold = state.gold
@@ -116,7 +117,7 @@ func run() -> void:
 		check(not town._shop_reveal.active and not town._potion_reroll.disabled and not grid.get_child(0).disabled and state.town_potion_offers == committed_stock, "natural reveal or Skip settles the exact committed potions")
 		await shot("potion_reroll_settled_" + str(dimensions.x))
 		REVEAL_PREFS.save_skip_animations(false)
-		check(state.gold == 1000 - shop_fee * 5 and state.potion_reroll_count == 1 and state.shop_reroll_cost == shop_fee, "potion reroll charges once at five times the Shop fee")
+		check(state.gold == 1000 - potion_fee and state.potion_reroll_count == 1 and state.shop_reroll_cost == shop_fee, "potion reroll charges once at the displayed Alchemist fee")
 		check(state.town_potion_offers.size() == 3 and not state.town_potion_offers.any(func(offer): return offer.sold) and state.town_potion_offers[0].offer_id != stock[0].offer_id and state.town_shop_slots == gear_stock and state.town_upgrade_offers == relic_stock, "reroll replaces sold potion offers and leaves gear and relic stock alone")
 		check(not state.town_potion_transaction("reroll", "", reroll_revision) and state.potion_reroll_count == 1, "stale reroll click cannot charge again")
 		grid = town.find_child("PotionStock", true, false)

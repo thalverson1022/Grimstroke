@@ -68,7 +68,7 @@ func _initialize() -> void:
 	if defeated_row == null or defeated_section == null:
 		quit(1)
 	_require(defeated_row.find_child("BossCheckBox", true, false).text == "[x]", "Expected defeated boss row to show checked box.")
-	_require(defeated_row.find_child("BossClosedLabel", true, false) != null, "Expected defeated boss row to show CLOSED label.")
+	_require(defeated_row.find_child("BossClosedLabel", true, false) == null, "Expected the checked box to be the only completion marker.")
 	_require(defeated_section.find_child("BiomeTitle", true, false).text == "Swamp  1/5", "Expected biome title to show defeated progress.")
 
 	var close_button: Button = manual_overlay.find_child("MonsterManualCloseButton", true, false)

@@ -2,6 +2,7 @@ extends Control
 ## One in-memory set of Adventure drawers. Activity swaps never own/free them.
 const DRAWER := preload("res://scripts/ui/combat_drawer.gd")
 const REWARD_ATTENTION := preload("res://scripts/ui/reward_attention.gd")
+const BLESSING_ICONS := preload("res://scripts/ui/cathedral_blessing_icons.gd")
 var _gear_attention
 var _unseen_gear_reward := false
 var character
@@ -19,8 +20,12 @@ var _order: Array[Control] = []
 var _open_serial := 0
 var _modal_windows: Array[Window] = []
 var _inventory_auto_opened := false
-var relic_bar: HBoxContainer
+var relic_bar: VBoxContainer
+var _life_relics: HBoxContainer
+var _other_relics: HBoxContainer
 var _relic_signature := ""
+var blessing_bar: HFlowContainer
+var _displayed_blessings: Array = []
 
 func _ready() -> void:
 	theme = preload("res://assets/ui_theme.tres")
@@ -63,26 +68,49 @@ func _ready() -> void:
 	for drawer in [character, inventory]:
 		drawer.opened.connect(_opened.bind(drawer))
 		drawer.closed.connect(_closed.bind(drawer))
-	relic_bar = HBoxContainer.new()
+	relic_bar = VBoxContainer.new()
 	relic_bar.name = "OwnedRelics"
 	relic_bar.z_index = -1
-	relic_bar.add_theme_constant_override("separation", 8)
+	relic_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	relic_bar.add_theme_constant_override("separation", 4)
 	add_child(relic_bar)
-	relic_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	relic_bar.position = Vector2(16, size.y - 64)
-	resized.connect(func(): relic_bar.position = Vector2(16, size.y - 64))
+	_life_relics = HBoxContainer.new()
+	_life_relics.name = "LifeRelics"
+	_other_relics = HBoxContainer.new()
+	_other_relics.name = "OtherRelics"
+	_other_relics.custom_minimum_size.y = 48
+	for row: HBoxContainer in [_life_relics, _other_relics]:
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 8)
+		relic_bar.add_child(row)
+	relic_bar.minimum_size_changed.connect(_fit_relic_bar)
+	resized.connect(_fit_relic_bar)
 	BuildState.build_changed.connect(_refresh_relics)
 	_refresh_relics()
+	blessing_bar = HFlowContainer.new()
+	blessing_bar.name = "CathedralPlayerBlessings"
+	blessing_bar.z_index = -1
+	blessing_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blessing_bar.add_theme_constant_override("h_separation", 8)
+	blessing_bar.add_theme_constant_override("v_separation", 6)
+	add_child(blessing_bar)
+	blessing_bar.position = Vector2(16, 82)
+	blessing_bar.size.x = 204
+	blessing_bar.hide()
+	BuildState.run_state_changed.connect(refresh_blessings)
 	refresh_modal_state()
 
 func _arrow(button_name: String, left: bool) -> Button:
+	return make_side_arrow(self, button_name, left)
+
+static func make_side_arrow(parent: Control, button_name: String, left: bool) -> Button:
 	var button := Button.new()
 	button.name = button_name
 	button.custom_minimum_size = Vector2(30, 50)
 	button.text = ">" if left else "<"
 	button.tooltip_text = "" if left else "Inventory"
 	button.z_index = 310
-	add_child(button)
+	parent.add_child(button)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
 		style.content_margin_left = 4
@@ -117,6 +145,7 @@ func bind_screen(screen: Control) -> void:
 	_valid_context = screen.has_method("uses_adventure_drawers") and screen.uses_adventure_drawers()
 	relic_bar.visible = _valid_context and not BuildState.is_test_mode
 	_refresh_relics()
+	refresh_blessings()
 	_screen_edit_locked = not _valid_context
 	if screen.has_method("drawer_editing_locked"): _screen_edit_locked = screen.drawer_editing_locked()
 	set_fixed_inventory(screen.has_method("fixed_inventory_required") and screen.fixed_inventory_required())
@@ -125,6 +154,20 @@ func bind_screen(screen: Control) -> void:
 	character._fit()
 	inventory._fit()
 	refresh_modal_state()
+
+func refresh_blessings() -> void:
+	var entries: Array = []
+	if _valid_context and is_instance_valid(_screen) and not BuildState.is_test_mode:
+		entries = BuildState.cathedral_blessings
+		if _screen.has_method("cathedral_blessings_for_display"):
+			entries = _screen.cathedral_blessings_for_display()
+	if entries != _displayed_blessings:
+		_displayed_blessings = entries.duplicate(true)
+		BLESSING_ICONS.populate(blessing_bar, entries)
+
+func blessing_target(record: Dictionary) -> Vector2:
+	var chip := blessing_bar.get_node_or_null(BLESSING_ICONS.group_key(record).replace(":", "_")) as Control
+	return chip.global_position if chip != null else blessing_bar.global_position
 
 func set_editing_locked(locked: bool) -> void:
 	_screen_edit_locked = locked
@@ -199,9 +242,11 @@ func refresh_modal_state() -> void:
 	inventory_button.disabled = blocked or inventory.fixed_open
 	stats_button.text = "<" if character.is_open else ">"
 	inventory_button.text = ">" if inventory.is_open else "<"
-	var unavailable := "Practice uses its separate character and gear panels." if is_instance_valid(_screen) and _screen.get_script().resource_path.ends_with("training_room.gd") else "Choose an Adventure build to inspect character and equipment."
+	var has_own_drawers: bool = is_instance_valid(_screen) and _screen.has_method("uses_practice_drawers") and _screen.uses_practice_drawers()
+	stats_button.visible = not has_own_drawers
+	inventory_button.visible = not has_own_drawers
 	stats_button.tooltip_text = ""
-	inventory_button.tooltip_text = unavailable if not _valid_context else ("Inventory stays open at this location" if inventory.fixed_open else "Inventory")
+	inventory_button.tooltip_text = "Choose an Adventure build to inspect character and equipment." if not _valid_context else ("Inventory stays open at this location" if inventory.fixed_open else "Inventory")
 	if stats_panel._lives_badge != null: stats_panel._lives_badge.visible = not BuildState.is_test_mode
 	if gear_panel._potion_belt != null:
 		var screen_allows_belt: bool = not is_instance_valid(_screen) or not _screen.has_method("shows_adventure_potion_belt") or _screen.shows_adventure_potion_belt()
@@ -269,14 +314,20 @@ func dismiss_drawer_above(overlay: Control) -> bool:
 			return true
 	return false
 
+func _fit_relic_bar() -> void:
+	relic_bar.size = relic_bar.get_combined_minimum_size()
+	relic_bar.position = Vector2(16, size.y - relic_bar.size.y - 16)
+
+
 func _refresh_relics() -> void:
 	if relic_bar == null: return
 	var signature := str([BuildState.phase7.run_id, BuildState.relic_purchase_order, BuildState.town_services.levels])
 	if signature == _relic_signature: return
 	_relic_signature = signature
-	for child in relic_bar.get_children():
-		relic_bar.remove_child(child)
-		child.queue_free()
+	for row: HBoxContainer in [_life_relics, _other_relics]:
+		for child in row.get_children():
+			row.remove_child(child)
+			child.queue_free()
 	var catalog = BuildState.UPGRADE_CATALOG
 	for id in BuildState.relic_purchase_order:
 		var level: int = BuildState.town_services.levels[id]
@@ -300,4 +351,9 @@ func _refresh_relics() -> void:
 			count.add_theme_font_size_override("font_size", 20)
 			entry.add_child(count)
 			entry.tooltip_text += "\nPurchased %d times" % level
-		relic_bar.add_child(entry)
+			_life_relics.add_child(entry)
+			if id == "restore_life": _life_relics.move_child(entry, 0)
+		else:
+			_other_relics.add_child(entry)
+	_life_relics.visible = _life_relics.get_child_count() > 0
+	_fit_relic_bar()

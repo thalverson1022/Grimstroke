@@ -31,10 +31,13 @@ func run() -> void:
 	check(SaveSystem.commit_candidate(state, candidate, state.phase7.revision, state.next_adventure_action_id()), "publish full-storage fixture: " + SaveSystem.last_error)
 	candidate.free()
 	_tables()
+	_tithe_relics(state)
 	_transformations(state, rng)
 	_pending_rewards(state)
 	_blessing_attempts(state)
 	_blessing_combat_rules()
+	_lucky_coin_and_legendary_effects(state)
+	await _hidden_offerings(state, rng)
 	print("Cathedral: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)
 
@@ -52,6 +55,39 @@ func _tables() -> void:
 	check(Cathedral.price(Tier.CRUDE, 0) == 0, "Crude has no normal ritual")
 
 
+func _tithe_relics(state) -> void:
+	var branch = SaveSystem.detached_candidate(state)
+	var id: String = branch.UPGRADE_CATALOG.TITHE_RELIC
+	var item_id: String = branch.inventory[0].instance_id
+	check(branch.cathedral_quote(item_id, 0).fee == 35, "a Basic tribute starts at full price")
+	for rank in [1, 2]:
+		var stock: Array = []
+		for relic_id in [id, "backpack", "maximum_lives"]:
+			stock.append({"offer_id": "%s/upgrade/%d/%d" % [branch.phase7.run_id, branch.shop_round_index, stock.size()],
+				"id": relic_id, "level": branch.town_services.levels[relic_id] + 1, "sold": false})
+		branch.town_upgrade_offers = stock
+		var before: int = branch.gold
+		check(branch.town_relic_transaction(stock[0].offer_id, branch.phase7.revision) and branch.gold == before - 110 * rank,
+			"buy tithe relic rank %d for its displayed price" % rank)
+		var expected: Array = [17, 35, 70] if rank == 1 else [8, 17, 35]
+		for level in 3:
+			check(branch.cathedral_quote(item_id, level).fee == expected[level], "rank %d discounts tithe %d" % [rank, level])
+	check(SaveSystem.suspend_run(branch) and SaveSystem.resume_run_result(branch).status == "loaded"
+		and branch.relic_purchase_order.count(id) == 1 and branch.cathedral_quote(item_id, 1).fee == 17,
+		"Resume keeps the upgraded book and quarter-price tithes")
+	_commit(branch, item_id, "dud")
+	branch.free()
+	var older := SaveSystem._serialize(state)
+	older.town_services.levels.erase(id)
+	for index in 3:
+		older.town_upgrade_offers[index].id = ["backpack", "gear_offers", "maximum_lives"][index]
+	var restored = SaveSystem.detached_candidate(state)
+	check(SaveSystem._data_error(older) == "" and SaveSystem._deserialize(older, restored)
+		and restored.town_services.levels[id] == 0 and restored.town_upgrade_offers == older.town_upgrade_offers,
+		"older snapshots retain current stock and start without a tithe discount")
+	restored.free()
+
+
 func _transformations(state, rng: RandomNumberGenerator) -> void:
 	var basic: GearItem = state.inventory[0]
 	var token := basic.affixes[0].slot_token
@@ -65,7 +101,8 @@ func _transformations(state, rng: RandomNumberGenerator) -> void:
 	check(upgraded.instance_id == id and upgraded.tier == Tier.MASTER and upgraded.selected_affix_slot == token
 		and upgraded.successful_rerolls == 1 and upgraded.forge_locked and upgraded.forged_affix_slot == token,
 		"upgrade returns to exact slot and preserves Temper history and Imbue lock")
-	check(upgraded.affixes.size() == 2 and Ranges.contains(Ranges.forge_range(upgraded, upgraded.affixes[0]), upgraded.affixes[0].forge_component), "upgrade regenerates a legal forge component")
+	check(upgraded.affixes.size() == 2 and upgraded.affixes[0].forge_range_id.begins_with(Ranges.DOUBLED_FORGE)
+		and Ranges.contains(Ranges.forge_range(upgraded, upgraded.affixes[0]), upgraded.affixes[0].forge_component), "upgrade preserves the doubled Imbue bounds")
 	_commit(state, id, "maximize")
 	_claim_transformed(state, id)
 	var maximum: GearItem = state.backpack_item_at(position)
@@ -164,6 +201,9 @@ func _claim_transformed(state, id: String) -> void:
 
 
 func _blessing_attempts(state) -> void:
+	var base_discount: float = state.current_shop_discount()
+	var offer: GearItem = state.shop_offers[0]
+	var base_price: int = state.shop_purchase_price_for(offer)
 	var candidate = SaveSystem.detached_candidate(state)
 	var expiring := Cathedral.blessing_record("victory_gold", Tier.LEGENDARY)
 	expiring.attempts = 1
@@ -176,8 +216,15 @@ func _blessing_attempts(state) -> void:
 	var midas_id := Phase7AdventureState.allocate(candidate.phase7, "instance")
 	candidate.carried_potions = [{"id": "touch_of_midas", "rarity": "Master", "instance_id": midas_id}]
 	candidate.phase7.lives = 2
-	candidate.cathedral_pending_blessing = Cathedral.blessing_record("life", Tier.LEGENDARY)
+	candidate.cathedral_pending_blessing = Cathedral.blessing_record("legendary_discount", Tier.LEGENDARY)
 	check(SaveSystem.commit_candidate(state, candidate, state.phase7.revision, state.next_adventure_action_id()), "publish independent and inherited blessing fixture")
+	candidate.free()
+	check(state.resolve_cathedral_reward("blessing", true, state.phase7.revision, state.next_adventure_action_id())
+		and is_equal_approx(state.current_shop_discount(), base_discount + 0.10)
+		and state.shop_purchase_price_for(offer) < base_price, "collecting Legendary Shop Discount reduces a real shop quote")
+	candidate = SaveSystem.detached_candidate(state)
+	candidate.cathedral_pending_blessing = Cathedral.blessing_record("life", Tier.LEGENDARY)
+	check(SaveSystem.commit_candidate(state, candidate, state.phase7.revision, state.next_adventure_action_id()), "stage life restoration fixture")
 	candidate.free()
 	var alchemist_restores: int = state.town_services.levels.restore_life
 	check(state.resolve_cathedral_reward("blessing", true, state.phase7.revision, state.next_adventure_action_id())
@@ -224,6 +271,16 @@ func _blessing_attempts(state) -> void:
 	var exact_gold: int = state.current_modified_reward_gold()
 	check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded"
 		and state.current_modified_reward_gold() == exact_gold, "Resume retains the committed last-charge victory multiplier")
+	check(is_equal_approx(state.current_shop_discount(), base_discount + 0.10)
+		and state.shop_purchase_price_for(offer) < base_price
+		and state.cathedral_blessings.any(func(entry): return entry.id == "legendary_discount" and entry.attempts == 0),
+		"Legendary Shop Discount and lower price survive combat and Resume")
+	var row := HFlowContainer.new()
+	preload("res://scripts/ui/cathedral_blessing_icons.gd").populate(row, state.cathedral_blessings)
+	check(row.get_children().any(func(chip): return chip.tooltip_text.contains("+10% Shop Discount"))
+		and row.get_children().any(func(chip): return chip.tooltip_text.contains("Legendary Blessing x 4")),
+		"blessing icons retain the permanent discount and show the remaining timed charges")
+	row.free()
 
 
 func _check_loss_and_death_potion(state, target: Monster) -> void:
@@ -320,3 +377,193 @@ func _commit(state, id: String, desired: String) -> void:
 	check(state.commit_cathedral(id, 0, quote.fee, revision, action), "commit " + desired + ": " + SaveSystem.last_error)
 	check(state.gold == gold - quote.fee and state.phase7.revision == revision + 1
 		and not state.commit_cathedral(id, 0, quote.fee, revision, action), "charge one tithe and reject duplicate confirmation")
+
+
+func _lucky_coin_and_legendary_effects(state) -> void:
+	state.reset()
+	var registry := BuildContentRegistry.adventure()
+	state.set_class(registry.classes["class.rogue"])
+	state.select_tree(registry.trees["tree.bladedancer"])
+	check(state.initialize_town_shop(), "initialize coin fixture stock")
+	state.cathedral_intro_beat = 2
+	state.gold = 0
+	var ordinary: GearItem = load("res://data/gear/lucky_coin.tres")
+	var mysterious: GearItem = load(LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH)
+	check(state.grant_gear(ordinary), "obtain ordinary Lucky Coin")
+	check(state.destroy_inventory_item(state.inventory[0]) and not state._legendary_claim_eligible(mysterious),
+		"destroying the Lucky Coin never unlocks a regular Legendary drop")
+	check(LegendaryCatalog.MYSTERIOUS_LUCKY_COIN_PATH not in state._unowned_shop_legendary_paths()
+		and state._eligible_legendary_rewards([mysterious] as Array[GearItem]).is_empty(),
+		"Shop, regular reward choices, and conquest pools exclude the Mysterious Lucky Coin")
+	var legacy := SaveSystem._serialize(state)
+	legacy.mysterious_coin_unlocked = true
+	var restored = SaveSystem.detached_candidate(state)
+	check(SaveSystem._data_error(legacy) == "" and SaveSystem._deserialize(legacy, restored)
+		and not restored._legendary_claim_eligible(mysterious), "old unlock flags load without opening the drop pool")
+	restored.free()
+
+	for level in Cathedral.TITHE_MULTIPLIERS.size():
+		var equipped := level == 1
+		state.inventory.clear()
+		state.equipped_trinket = null
+		check(state.grant_gear(ordinary, equipped), "prepare Lucky Coin offering")
+		check(SaveSystem.save_run(state), "assign Lucky Coin instance identity")
+		var coin: GearItem = state.equipped_trinket if equipped else state.inventory[0]
+		var item_id: String = coin.instance_id
+		var position: int = -2 if equipped else state.backpack_position_of(coin)
+		var fee: int = state.cathedral_tithe_price(ordinary.tier, level)
+		state.gold = fee - 1
+		check(not state.cathedral_quote(item_id, level).ok, "Lucky Coin offering checks tithe affordability")
+		state.gold = fee + 10
+		check(state.cathedral_quote(item_id, level).get("fee", -1) == fee, "Lucky Coin uses the selected standard price")
+		var revision: int = state.phase7.revision
+		var action_id: String = state.next_adventure_action_id()
+		if level != 2:
+			check(state.commit_cathedral(item_id, level, fee, revision, action_id), "offer Lucky Coin: " + SaveSystem.last_error)
+		else:
+			var panel = load("res://scripts/ui/cathedral_offering_panel.gd").new()
+			panel.can_transact = func(): return true
+			panel.commit_ritual = Callable(state, "commit_cathedral")
+			root.add_child(panel)
+			panel.select_item(item_id)
+			var choices_enabled: bool = panel._tithe_buttons.all(func(button: Button) -> bool: return not button.disabled)
+			check(panel._tithes.visible and choices_enabled and panel._ritual.text == "Perform ritual",
+				"the altar presents all three standard tithes for the Lucky Coin")
+			panel._tithe_buttons[level].pressed.emit()
+			check(panel._tithe_buttons[level].button_pressed and not panel._ritual.disabled,
+				"the selected tithe is active and can be offered")
+			panel._ritual.pressed.emit()
+			check(panel._confirmation != null and panel._confirmation.title.contains("%dg" % fee),
+				"the standard confirmation displays the selected price")
+			if panel._confirmation != null: panel._confirmation.confirmed.emit()
+			panel._refresh(true)
+			check(panel._tithes.visible and panel._altar_reward().get("collect_only", false),
+				"the altar presents the guaranteed reward for collection")
+			root.remove_child(panel)
+			panel.queue_free()
+		if failed: return
+		check(not state.commit_cathedral(item_id, level, fee, revision, action_id), "duplicate offering is rejected")
+		check(state.gold == 10 and state.cathedral_pending_gear.size() == 1
+			and state.cathedral_pending_gear[0].id == mysterious.id and state.cathedral_return_position == position
+			and state.cathedral_pending_blessing.is_empty() and state.cathedral_pending_potions.is_empty(),
+			"one exact Legendary return in the original slot without a conventional outcome")
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded", "resume the pending coin return")
+		if failed: return
+		check(not state.resolve_cathedral_reward(item_id, false, state.phase7.revision, state.next_adventure_action_id()),
+			"the guaranteed altar return can be collected")
+		check(state.resolve_cathedral_reward(item_id, true, state.phase7.revision, state.next_adventure_action_id()),
+			"collect the guaranteed Legendary return")
+		var returned: GearItem = state.equipped_trinket if equipped else state.backpack_item_at(position)
+		check(returned != null and returned.id == mysterious.id and returned.tier == Tier.LEGENDARY,
+			"the exact Legendary occupies the original slot")
+		if failed: return
+
+	check(LegendaryCatalog.effect_text(load("res://data/gear/deaths_door.tres")) == "Gain x200% damage per missing life",
+		"Death's Door shows the requested wording")
+	var greeves: GearItem = load("res://data/gear/golden_greeves.tres")
+	check(LegendaryCatalog.effect_text(greeves) == "Overkill gold is increased by x1000%", "Greeves shows the requested wording")
+	check(state._overkill_component(1600.0, true) == 10 * state._overkill_component(1600.0, false)
+		and state._overkill_component(1600.0, true) == 500, "Greeves multiplies the ordinary capped bonus by ten")
+	var contract := ContractRouteGenerator.generate(44491, {"completed_contract_count": 4})
+	var fight: ContractRouteNode = contract.offer_node.next_nodes[0]
+	fight.monster = Monster.new()
+	fight.reward.gold_amount = 40
+	state.active_contract = contract
+	state.current_route_node = fight
+	state.run_phase = state.RunPhase.RESULT
+	state.reward_result_basis = {"is_win": true, "overkill_damage": 400.0}
+	var stats := PlayerStats.new()
+	stats.legendary_golden_greeves = true
+	state.freeze_fought_rewards(stats)
+	check(state.reward_result_basis.fought_rewards.overkill_gold == 240
+		and state.reward_result_basis.fought_rewards.gold == 280,
+		"generated victories cap overkill first and then multiply only the bonus by ten")
+
+func _hidden_offerings(state, rng: RandomNumberGenerator) -> void:
+	state.reset()
+	var registry := BuildContentRegistry.adventure()
+	state.set_class(registry.classes["class.rogue"])
+	state.select_tree(registry.trees["tree.bladedancer"])
+	check(state.initialize_town_shop(), "prepare hidden offerings in town")
+	state.cathedral_intro_beat = 2
+	state.gold = 3000
+	var town = load("res://scenes/town/town_screen.gd").new()
+	root.add_child(town)
+	await process_frame
+	town.show_destination("Cathedral")
+	await process_frame
+	check(town.destination == "Cathedral", "enter the Cathedral")
+	var weapon := GearItem.SlotType.WEAPON
+	var dagger := GearGenerator.generate(Tier.BASIC, weapon, rng)
+	_offer_hidden_fixture(state, dagger, 0, "")
+	check(state.cathedral_basic_dagger_streak == 1, "the first Basic dagger uses the normal table and begins the streak")
+	_offer_hidden_fixture(state, GearGenerator.generate(Tier.BASIC, weapon, rng), 1, "")
+	check(state.cathedral_basic_dagger_streak == 2, "the second Basic dagger uses the normal table")
+	town.show_destination("")
+	await process_frame
+	town.show_destination("Cathedral")
+	await process_frame
+	check(town.destination == "Cathedral" and state.cathedral_basic_dagger_streak == 0, "leaving and reentering the Cathedral clears the streak")
+	_offer_hidden_fixture(state, dagger, 2, "")
+	_offer_hidden_fixture(state, GearGenerator.generate(Tier.MASTER, weapon, rng), 0, "")
+	check(state.cathedral_basic_dagger_streak == 0, "a non-Basic dagger breaks the sequence")
+	_offer_hidden_fixture(state, dagger, 1, "")
+	check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded"
+		and state.cathedral_basic_dagger_streak == 0, "Save and Quit breaks an unfinished streak")
+	_offer_hidden_fixture(state, dagger, 2, "")
+	_offer_hidden_fixture(state, dagger, 0, "")
+	_offer_hidden_fixture(state, dagger, 1, "gear.legendary.bandit_blade")
+	check(state.cathedral_basic_dagger_streak == 0, "the third Basic dagger consumes the streak")
+	await process_frame
+	town.queue_free()
+	await process_frame
+
+	var chaos_charm: GearItem
+	var mixed_charm: GearItem
+	for attempt in 1000:
+		var charm := GearGenerator.generate(Tier.CHAOS, GearItem.SlotType.CHARM, rng)
+		if charm.affixes.all(func(affix: StatModifier) -> bool: return affix.value < 0.0):
+			chaos_charm = charm
+			break
+		mixed_charm = charm
+	check(chaos_charm != null and mixed_charm != null, "generate all-negative and ordinary Chaos charms")
+	if chaos_charm == null or mixed_charm == null: return
+	_offer_hidden_fixture(state, chaos_charm, 1, "")
+	_offer_hidden_fixture(state, mixed_charm, 2, "")
+	_offer_hidden_fixture(state, chaos_charm, 2, "gear.legendary.signet_of_the_old_kings")
+
+
+func _offer_hidden_fixture(state, gear: GearItem, level: int, expected_legendary: String) -> void:
+	if failed: return
+	var offering := gear.duplicate(true) as GearItem
+	check(state.grant_gear(offering, true) and SaveSystem.save_run(state), "stage the hidden-offering fixture")
+	if failed: return
+	var item: GearItem = state.equipped_item_for_slot(offering.slot)
+	var item_id: String = item.instance_id
+	var fee: int = state.cathedral_tithe_price(item.tier, level)
+	var gold_before: int = state.gold
+	var revision: int = state.phase7.revision
+	var action_id: String = state.next_adventure_action_id()
+	check(not state.commit_cathedral(item_id, level, fee - 1, revision, action_id), "a stale price cannot commit the ritual")
+	check(state.commit_cathedral(item_id, level, fee, revision, action_id), "commit the selected tithe: " + SaveSystem.last_error)
+	check(state.gold == gold_before - fee and state.blacksmith_owned_item(item_id) == null, "the ritual spends the chosen tithe and offering")
+	if failed: return
+	if expected_legendary.is_empty():
+		check(state.cathedral_pending_gear.all(func(reward: GearItem) -> bool: return reward.tier != Tier.LEGENDARY),
+			"the ordinary ritual does not produce a hidden Legendary")
+	else:
+		check(state.cathedral_pending_gear.size() == 1 and state.cathedral_pending_gear[0].id == expected_legendary
+			and state.cathedral_pending_potions.is_empty() and state.cathedral_pending_blessing.is_empty(),
+			"the ritual grants exactly " + expected_legendary)
+		if failed: return
+		var reward_id: String = state.cathedral_pending_gear[0].instance_id
+		check(SaveSystem.suspend_run(state) and SaveSystem.resume_run_result(state).status == "loaded"
+			and state.cathedral_pending_gear[0].id == expected_legendary, "Resume preserves the exact hidden reward")
+		check(state.resolve_cathedral_reward(reward_id, true, state.phase7.revision, state.next_adventure_action_id())
+			and state.blacksmith_owned_item(reward_id).id == expected_legendary, "collect the exact hidden reward from the altar")
+	for reward: GearItem in state.cathedral_pending_gear.duplicate():
+		check(state.resolve_cathedral_reward(reward.instance_id, false, state.phase7.revision, state.next_adventure_action_id()), "settle ordinary gear")
+	for potion in state.cathedral_pending_potions.duplicate():
+		check(state.resolve_cathedral_reward(potion.instance_id, false, state.phase7.revision, state.next_adventure_action_id()), "settle ordinary potions")
+	if not state.cathedral_pending_blessing.is_empty():
+		check(state.resolve_cathedral_reward("blessing", true, state.phase7.revision, state.next_adventure_action_id()), "settle ordinary blessing")

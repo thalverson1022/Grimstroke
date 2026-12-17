@@ -14,7 +14,8 @@ const M6_FIELDS := {"next_ascent": 1, "mountain": {}, "roster_cycle": {}, "first
 static func fresh() -> Dictionary:
 	var record := {"schema": SCHEMA, "run_id": "run-" + Crypto.new().generate_random_bytes(16).hex_encode(), "revision": 0, "next_instance": 1, "next_action": 1, "next_expedition": 1,
 		"location": "town", "status": "alive", "cause": "", "lives": 3, "max_lives": 3, "tutorial_completed": false,
-		"offer_set_id": "", "reserved_offer_id": "", "expedition": {}, "result": {}, "actions": [], "paid_respec_count": 0}
+		"offer_set_id": "", "reserved_offer_id": "", "expedition": {}, "result": {}, "actions": [],
+		"paid_respec_count": 0, "free_dojo_respec_used": false}
 	record.merge(M6_FIELDS.duplicate(true))
 	return record
 
@@ -39,6 +40,7 @@ static func error(value: Variant, allow_pre_respec: bool = false, expected_schem
 	var expected := fresh()
 	if value.schema != SCHEMA:
 		for key in M6_FIELDS: expected.erase(key)
+	if not value.has("free_dojo_respec_used"): expected.erase("free_dojo_respec_used")
 	if pre_respec: expected.erase("paid_respec_count")
 	if value.size() != expected.size(): return "Unknown Phase 7 state schema."
 	for key in expected:
@@ -48,6 +50,9 @@ static func error(value: Variant, allow_pre_respec: bool = false, expected_schem
 		if value[field] < (0 if field == "revision" else 1) or value[field] > 2147483647: return "Invalid identity counter."
 	if not pre_respec and (value.paid_respec_count < 0 or value.paid_respec_count >= value.next_action or (value.paid_respec_count > 0 and not value.tutorial_completed)):
 		return "Invalid paid respec count."
+	if value.get("free_dojo_respec_used", false) and (not value.tutorial_completed
+			or value.get("paid_respec_count", 0) + 1 >= value.next_action):
+		return "Invalid free Dojo respec use."
 	if value.max_lives < 3 or value.max_lives > 5 or value.lives < 0 or value.lives > value.max_lives: return "Invalid global lives."
 	if value.status not in ["alive", "failed", "completed"] or value.location not in ["town", "expedition", "result", "ended"]: return "Invalid Adventure state."
 	if value.lives == 0 and value.status != "failed": return "Zero lives requires a failed run."

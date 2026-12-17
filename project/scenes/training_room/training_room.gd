@@ -1,57 +1,13 @@
 extends Control
-## Practice Room: freeform practice mode (P2:R10), distinct from the locked
-## Adventure flow. Deliberately touches no BuildState/save fields -- practice
-## builds, gear, and results here must never affect or be affected by a real
-## Adventure run, per the P2:R10 scope decision. Owns its own
-## `TrainingRoomState` (never the real `BuildState` autoload) and hands it to
-## the reused dashboard panels via their `state` property.
-##
-## P2:R10:T3 scope: freeform tree/passive/rotation selection (reusing
-## talent_panel/available_skills_panel/skill_build_panel/
-## character_stats_panel, each parameterized to accept an injected state).
-## Tree selection is two dropdowns (Primary/Secondary Tree) next to the
-## Talents panel, backed by TrainingRoomState.set_primary_tree()/
-## set_secondary_tree() (post-R10 UI-feedback pass).
-##
-## P2:R10:T4 scope, reworked into a compact paper-doll gear editor after
-## Practice Room overflow feedback: the right panel shows equipment slots only,
-## and clicking a slot opens its focused Rarity/stat popup. Each slot's
-## non-Legendary Rarity dropdown follows the active generated Phase 5 tiers;
-## each affix then gets a stat-choice dropdown that auto-fills a real tier
-## value while staying editable. Every slot offers its fixed Legendary roster
-## through a slot-filtered selector. Fixed affixes remain read-only.
-##
-## P2:R10:T5 scope: fight-setup controls -- a target stats card
-## (TrainingTargetPanel, styled like Adventure's enemy_panel.gd), a direct
-## combat-duration input, a seed separate from the real Adventure seed, and a
-## practice-gold input (feeds `BuildResolver.resolve_stats()`'s
-## `current_gold` parameter so Bandit Blade's gold-scaling damage is actually
-## testable here). Reworked post-R10 (UI-feedback pass): the target card no
-## longer picks between 3 preset monsters -- Practice Room only measures
-## damage dealt in a fixed window, never whether the target dies, so it's
-## just adjustable defenses on a single practice target
-## with no HP concept anywhere in the UI.
-##
-## P2:R10:T6 scope, extended post-R10: a Fight button (centered under the
-## combat view rather than spanning the screen) that runs
-## `TrainingRoomState.run_fight()`, then plays the result through
-## TrainingRoomCombatView -- a dedicated animated combat area (HP bar/skill
-## popups/speed controls) built directly on the already-reusable
-## CombatPlayback logic class, rather than extracting combat_screen.gd's
-## entangled playback rendering. The result log (CombatResultFormatter/
-## CombatRecap, same presentation logic Adventure's recap uses) now appears
-## once that animation finishes rather than instantly.
+## Standalone Practice owns a separate TrainingRoomState and setup save.
+## Full-screen playback and the shared combat panels read that local build.
+## The side drawers expose character stats and the Practice item editor.
+## The target drawer owns encounter selection, enemy stats and fight setup.
 
 signal back_pressed
 
 const TARGET_RULES := preload("res://scripts/systems/training_target_rules.gd")
-const HEADING_FONT_SIZE := 32
 const CARD_TITLE_FONT_SIZE := 20
-const SIDE_COLUMN_WIDTH := 300
-const ACTION_BUTTON_FONT_SIZE := 16
-const FIGHT_BUTTON_SIZE := Vector2(148, 52)
-const LOG_BUTTON_SIZE := Vector2(148, 52)
-const PRACTICE_SKILL_BUILD_MIN_HEIGHT := 148
 const PAPER_DOLL_HELM_SLOT_SIZE := Vector2(66, 66)
 const PAPER_DOLL_ARMOR_SLOT_SIZE := Vector2(96, 96)
 const PAPER_DOLL_WEAPON_SLOT_SIZE := Vector2(78, 78)
@@ -60,11 +16,15 @@ const GEAR_EDITOR_POPUP_SIZE := Vector2(390, 285)
 const ROGUE_CLASS_PATH := "res://data/classes/rogue.tres"
 const BACKDROP_COLOR := UIColors.OVERLAY_BACKDROP
 const FIGHT_ICON := preload("res://assets/ui/icons/fight.png")
-const UI_BACK_ICON_PATH := "res://assets/ui/icons/abandon_ex.png"
-const TOP_ACTION_BUTTON_SIZE := Vector2(56, 56)
-const SETTINGS_BUTTON_RESERVED_WIDTH := 50.0
 
-const ACTIVE_TALENTS_PANEL_SCENE := preload("res://scenes/combat/active_talents_panel.tscn")
+const UI_MOTION := preload("res://scripts/ui/ui_motion.gd")
+const DRAWER := preload("res://scripts/ui/combat_drawer.gd")
+const DRAWER_LAYER := preload("res://scripts/ui/adventure_drawer_layer.gd")
+const ROAD_ENCOUNTERS := ["boarceratops", "gormac", "ezmerelda", "yeti_chieftain"]
+const DRAWER_TOP := 76.0
+const COUNTER_DIALOG := preload("res://scripts/ui/compact_confirmation.gd")
+const GOLD_ICON := preload("res://assets/ui/icons/gold.png")
+const LIVES_ICON := preload("res://assets/ui/icons/rogue_lives.tres")
 const TALENT_PANEL_SCENE := preload("res://scenes/combat/talent_panel.tscn")
 const AVAILABLE_SKILLS_PANEL_SCENE := preload("res://scenes/combat/available_skills_panel.tscn")
 const SKILL_BUILD_PANEL_SCENE := preload("res://scenes/combat/skill_build_panel.tscn")
@@ -126,40 +86,24 @@ var _editing_gear_item: GearItem = null
 var _editing_gear_slot_name := ""
 var _editing_gear_is_weapon := false
 var _target_panel: TrainingTargetPanel
-const ROAD_PANEL = preload("res://scripts/ui/mountain_round_panel.gd")
-const OFFER_PANEL = preload("res://scripts/ui/finale_offering_panel.gd")
-const ROAD_DESCRIPTIONS := {
-	"boarceratops": "High armor and resistance plus flat Block and Absorb. Large individual hits help break through.",
-	"gormac": "High armor, dodge, and critical-hit negation. Gormac can interrupt a skill use and stun the Rogue.",
-	"ezmerelda": "Slows natural Poison ticks and cleanses after 10 qualifying casts. High elemental resistance and Absorb.",
-	"yeti_chieftain": "Frost doubles ordinary skill execution time and slows natural Poison ticks. Cooldowns and forced ticks follow their normal rules.",
-	"mysterious_hermit": "Round 1 learns damaging sources. Round 2 reduces damage from each learned source after normal mitigation.",
-	"pumacorn": "Round 1 dodges physical and elemental damage. Round 2 trades its dodges for armor and resistance.",
-	"banshee_harpee": "Cooldown starts add 5 seconds per stack to that skill. Round 2 carries the stacks and multiplies cooldowns by 1.2.",
-	"finale": "Choose one of two offerings per round. Choices and their persistent counters carry forward from the Ice Queen into both White Dragon rounds.",
-}
 var _road_selector: OptionButton
-var _road_content: VBoxContainer
-var _road_description: Label
-var _road_outcome: Label
-var _road_panel: PanelContainer
-var _road_retry: Button
-var _road_next: Button
-var _road_reset: Button
-var _road_offer_button: Button
-var _road_offers: PanelContainer
-var _road_offer_overlay: Control
-var _road_healed := 0.0
+var _target_tab: Button
+var _target_clip: Control
+var _target_drawer: PanelContainer
+var _target_content: VBoxContainer
+var _target_tween: Tween
+var _character_drawer: PanelContainer
+var _inventory_drawer: PanelContainer
+var _skill_cluster: VBoxContainer
 
 var _duration_spin: SpinBox
 var _seed_spin: SpinBox
 var _random_seed_toggle: CheckBox
-var _missing_attempts_spin: SpinBox
-var _gold_spin: SpinBox
+var _gold_badge: Button
+var _lives_badge: Button
 var _combat_view: TrainingRoomCombatView
 var _skill_build_panel
 var _fight_button: Button
-var _view_log_button: Button
 var _log_overlay: Control
 var _log_inspector
 var _result_log: RichTextLabel
@@ -171,7 +115,6 @@ var _talent_panel
 
 var _setup_save_queued := false
 var _setup_autosave := true
-var _persistence_notice: Label
 
 func _ready() -> void:
 	_state = TrainingRoomState.new()
@@ -182,197 +125,67 @@ func _ready() -> void:
 	var restored := PracticeSaveSystem.load_setup(_state)
 	_setup_autosave = restored.status != "failed"
 
-	var canvas := ColorRect.new()
-	canvas.name = "ScreenCanvas"
-	canvas.color = UIColors.BACKGROUND
-	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(canvas)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		margin.add_theme_constant_override(side, 16)
-	add_child(margin)
-
-	var vbox := VBoxContainer.new()
-	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 10)
-	margin.add_child(vbox)
-
-	var header := HBoxContainer.new()
-	header.name = "TopActionBar"
-	header.add_theme_constant_override("separation", 20)
-	vbox.add_child(header)
-
-	var heading := Label.new()
-	heading.text = "Practice Room"
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.theme_type_variation = &"TitleHeading"
-	heading.add_theme_font_size_override("font_size", HEADING_FONT_SIZE)
-	header.add_child(heading)
-
-	var back_button := Button.new()
-	_configure_top_icon_button(back_button, "BackButton", _texture_from_path(UI_BACK_ICON_PATH), "Leave")
-	back_button.pressed.connect(func(): back_pressed.emit())
-	header.add_child(back_button)
-
-	var settings_reserved_space := Control.new()
-	settings_reserved_space.custom_minimum_size = Vector2(384, 56)
-
-	var subtitle := Label.new()
-	subtitle.text = "Where questionable builds go to become slightly less questionable."
-	vbox.add_child(subtitle)
-	_persistence_notice = Label.new()
-	_persistence_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_persistence_notice.text = restored.message
-	if not _state.rotation_changes.get("removed", []).is_empty() or not _state.rotation_changes.get("overflow", []).is_empty():
-		_persistence_notice.text += " Rotation entries removed: %s; beyond ten slots: %s." % [str(_state.rotation_changes.get("removed", [])), str(_state.rotation_changes.get("overflow", []))]
-	vbox.add_child(_persistence_notice)
-	var save_setup_button := Button.new()
-	save_setup_button.text = "Save Setup"
-	save_setup_button.pressed.connect(func():
-		_commit_setup_save(true)
-	)
-	header.add_child(save_setup_button)
-	# Reserve the far-right space for global Settings after all header actions.
-	header.add_child(settings_reserved_space)
-	_state.build_changed.connect(_queue_setup_save)
-	_state.fight_setup_changed.connect(_queue_setup_save)
-
-	# Three-column layout mirroring Adventure's real combat_screen.gd column
-	# structure (Left: character stats + talents, Center: combat view +
-	# skill strips, Right: target/fight-setup + gear), per user feedback
-	# that Practice Room should read as a variant of Adventure mode rather
-	# than a flat stack of sections.
-	var columns := HBoxContainer.new()
-	columns.name = "Columns"
-	columns.add_theme_constant_override("separation", 10)
-	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(columns)
-
-	var left_column := VBoxContainer.new()
-	left_column.name = "LeftColumn"
-	left_column.add_theme_constant_override("separation", 6)
-	left_column.custom_minimum_size = Vector2(SIDE_COLUMN_WIDTH, 0)
-	columns.add_child(left_column)
-
-	var character_stats_panel := CHARACTER_STATS_PANEL_SCENE.instantiate()
-	character_stats_panel.name = "CharacterStatsPanel"
-	character_stats_panel.state = _state
-	character_stats_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_column.add_child(character_stats_panel)
-
-	var active_talents_panel := ACTIVE_TALENTS_PANEL_SCENE.instantiate()
-	active_talents_panel.name = "ActiveTalentsPanel"
-	active_talents_panel.state = _state
-	active_talents_panel.enable_open_button_attention = false
-	active_talents_panel.size_flags_vertical = Control.SIZE_FILL
-	active_talents_panel.open_talents_pressed.connect(_show_talent_overlay)
-	left_column.add_child(active_talents_panel)
-
-	var center_column := VBoxContainer.new()
-	center_column.name = "CenterColumn"
-	center_column.add_theme_constant_override("separation", 6)
-	center_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center_column.size_flags_stretch_ratio = 2.0
-	columns.add_child(center_column)
+	if not _state.mountain_selection.is_empty() and _state.mountain_selection not in ROAD_ENCOUNTERS:
+		_state.select_mountain_encounter("")
 
 	_combat_view = TrainingRoomCombatView.new()
 	_combat_view.name = "CombatView"
+	_combat_view.fullscreen_practice = true
 	_combat_view.finished.connect(_on_combat_view_finished)
-	_combat_view.mountain_event_played.connect(_on_practice_mountain_event)
 	_combat_view.gold_stolen_callback = Callable(_state, "add_practice_combat_gold")
-	_combat_view.set_fight_window_ms(_state.encounter_duration_ms())
-	center_column.add_child(_combat_view)
-	# Reserve room for all ten rotation slots and explicit editing actions.
-	_combat_view.custom_minimum_size.y = 280
-	_combat_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_combat_view)
+	_combat_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# Fight + Combat Log live inside the combat view's lower band, matching
-	# Adventure's M5 combat-window treatment.
-	var fight_button_row := HBoxContainer.new()
-	fight_button_row.name = "FightButtonRow"
-	fight_button_row.add_theme_constant_override("separation", 8)
-	fight_button_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fight_button_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_combat_view.add_action_row(fight_button_row)
-
+	var actions := HBoxContainer.new()
+	actions.name = "FightButtonRow"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	_combat_view.add_action_row(actions)
 	_fight_button = Button.new()
 	_fight_button.name = "FightButton"
-	_fight_button.text = "Fight"
-	CardStyle.configure_icon_button(_fight_button, FIGHT_ICON, 6)
-	_fight_button.custom_minimum_size = FIGHT_BUTTON_SIZE
-	_fight_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_fight_button.add_theme_font_size_override("font_size", ACTION_BUTTON_FONT_SIZE)
+	_fight_button.text = "FIGHT!"
+	CardStyle.configure_icon_button(_fight_button, FIGHT_ICON)
+	_fight_button.custom_minimum_size = Vector2(118, 40)
 	_fight_button.pressed.connect(_on_fight_button_pressed)
-	fight_button_row.add_child(_fight_button)
+	actions.add_child(_fight_button)
+	CardStyle.use_compact_combat_padding(_fight_button)
 
-	_view_log_button = Button.new()
-	_view_log_button.name = "ViewLogButton"
-	_view_log_button.text = "Combat Log"
-	_view_log_button.custom_minimum_size = LOG_BUTTON_SIZE
-	_view_log_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_view_log_button.add_theme_font_size_override("font_size", ACTION_BUTTON_FONT_SIZE)
-	_view_log_button.disabled = true
-	_view_log_button.pressed.connect(func(): _log_overlay.show_log())
-	fight_button_row.add_child(_view_log_button)
-
+	_skill_cluster = VBoxContainer.new()
+	_skill_cluster.name = "PracticeSkillCluster"
+	_skill_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skill_cluster.add_theme_constant_override("separation", 8)
+	add_child(_skill_cluster)
 	var available_skills_panel := AVAILABLE_SKILLS_PANEL_SCENE.instantiate()
 	available_skills_panel.state = _state
-	center_column.add_child(available_skills_panel)
-
+	_skill_cluster.add_child(available_skills_panel)
 	_skill_build_panel = SKILL_BUILD_PANEL_SCENE.instantiate()
 	_skill_build_panel.state = _state
+	_skill_cluster.add_child(_skill_build_panel)
+	_skill_build_panel._title_label.add_theme_font_size_override("font_size", 24)
 	_combat_view.skill_build_panel = _skill_build_panel
-	center_column.add_child(_skill_build_panel)
-	_skill_build_panel.custom_minimum_size = Vector2(0, PRACTICE_SKILL_BUILD_MIN_HEIGHT)
+	resized.connect(_layout_combat_controls)
+	_skill_cluster.minimum_size_changed.connect(_layout_combat_controls)
+	_layout_combat_controls.call_deferred()
 
-	var right_scroll := ScrollContainer.new()
-	right_scroll.name = "RightColumnScroll"
-	right_scroll.custom_minimum_size = Vector2(SIDE_COLUMN_WIDTH, 0)
-	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	columns.add_child(right_scroll)
-
-	var right_column := VBoxContainer.new()
-	right_column.name = "RightColumn"
-	right_column.add_theme_constant_override("separation", 6)
-	right_column.custom_minimum_size = Vector2(SIDE_COLUMN_WIDTH, 0)
-	right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_scroll.add_child(right_column)
-
-	_build_mountain_practice_controls(right_column)
-	_build_gear_paper_doll(right_column)
-
-	_target_panel = TrainingTargetPanel.new()
-	_target_panel.name = "TargetPanel"
-	_target_panel.defense_changed.connect(_on_target_defense_changed)
-	_target_panel.preset_selected.connect(_on_target_preset_selected)
-	_target_panel.generated_roll_requested.connect(_on_generated_roll_requested)
-	right_column.add_child(_target_panel)
-
-	_build_fight_setup_panel(right_column)
-
-	_build_talent_overlay()
+	_build_side_drawers()
+	_build_target_drawer(restored.message)
 	_build_gear_editor_overlay()
+	_build_talent_overlay()
 	_build_log_overlay()
-	preload("res://scripts/ui/play_area_focus.gd").fit_below(_talent_overlay, header, true)
-	_talent_overlay.resized.connect(_resize_talent_overlay_to_viewport)
-	preload("res://scripts/ui/play_area_focus.gd").fit_below(_log_overlay, columns)
+	_state.build_changed.connect(_queue_setup_save)
+	_state.fight_setup_changed.connect(_queue_setup_save)
 
 	_state.build_changed.connect(_refresh_talent_panel)
 	_state.build_changed.connect(_refresh_gear_editor)
 	_state.build_changed.connect(_refresh_fight_button)
 	_state.build_changed.connect(_refresh_fight_setup_controls)
 	_state.build_changed.connect(_invalidate_result_review)
-	_state.stats_preview_changed.connect(_refresh_fight_setup_controls)
+	_state.stats_preview_changed.connect(_refresh_counters)
+	_state.build_changed.connect(_refresh_counters)
+	_state.lock_changed.connect(_refresh_counters)
 	_state.lock_changed.connect(_refresh_fight_button)
-	_state.lock_changed.connect(_refresh_mountain_practice)
+	_state.lock_changed.connect(_refresh_target_panel)
+	_state.lock_changed.connect(_refresh_fight_setup_controls)
 	_state.fight_setup_changed.connect(_refresh_target_panel)
-	_state.fight_setup_changed.connect(_refresh_mountain_practice)
 	_state.fight_setup_changed.connect(_refresh_fight_setup_controls)
 	_state.fight_setup_changed.connect(_refresh_combat_view_fight_window)
 	_state.fight_setup_changed.connect(_refresh_combat_view_target)
@@ -380,10 +193,10 @@ func _ready() -> void:
 	_state.fight_finished.connect(_on_state_fight_finished)
 	_refresh_talent_panel()
 	_refresh_gear_editor()
+	_refresh_counters()
 	_refresh_fight_button()
 	_refresh_target_panel()
 	_refresh_combat_view_target()
-	_refresh_mountain_practice()
 	_refresh_combat_view_fight_window()
 
 
@@ -403,7 +216,7 @@ func _on_secondary_tree_selected(tree: SubclassTree) -> void:
 
 
 func _show_talent_overlay() -> void:
-	_talent_overlay.visible = true
+	UI_MOTION.show(_talent_overlay)
 
 
 func _build_talent_overlay() -> void:
@@ -412,8 +225,10 @@ func _build_talent_overlay() -> void:
 	_talent_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_talent_overlay.visible = false
 	add_child(_talent_overlay)
-
 	var panel := CardStyle.build_modal_panel(_talent_overlay, true, true)
+	_talent_overlay.z_index = 420
+	_talent_overlay.offset_top = DRAWER_TOP
+	_talent_overlay.resized.connect(_resize_talent_overlay_to_viewport)
 	var style := CardStyle.make_stylebox(18)
 	style.set_border_width_all(3)
 	panel.add_theme_stylebox_override("panel", style)
@@ -433,10 +248,6 @@ func _build_talent_overlay() -> void:
 	title.add_theme_color_override("font_color", CardStyle.ACCENT_COLOR)
 	header.add_child(title)
 
-	var close_button := Button.new()
-	close_button.text = "Close"
-	close_button.pressed.connect(func(): _talent_overlay.visible = false)
-	header.add_child(close_button)
 	content.add_child(header)
 
 	var scroll := ScrollContainer.new()
@@ -480,7 +291,7 @@ func _resize_talent_overlay_to_viewport() -> void:
 func _build_gear_paper_doll(parent: Container) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "PracticeGearPanel"
-	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox(12))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
 
@@ -488,11 +299,19 @@ func _build_gear_paper_doll(parent: Container) -> void:
 	content.add_theme_constant_override("separation", 8)
 	panel.add_child(content)
 
+	var header := HBoxContainer.new()
+	content.add_child(header)
 	var title := Label.new()
-	title.text = "Gear"
+	title.text = "Inventory"
 	title.theme_type_variation = &"PanelHeader"
 	title.add_theme_font_size_override("font_size", CARD_TITLE_FONT_SIZE)
-	content.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	header.add_child(title)
+	_gold_badge = _counter_badge("PracticeGoldBadge", GOLD_ICON, "Edit Practice gold")
+	_gold_badge.add_theme_color_override("font_color", UIColors.TEXT_GOLD)
+	_gold_badge.pressed.connect(_edit_practice_gold)
+	header.add_child(_gold_badge)
 
 	var doll := HBoxContainer.new()
 	doll.name = "PracticeGearDoll"
@@ -596,45 +415,6 @@ func _refresh_carried_editor() -> void:
 	_carried_rows.add_child(add)
 
 
-func _texture_from_path(path: String) -> Texture2D:
-	return load(path) as Texture2D
-
-
-func _configure_top_icon_button(button: Button, button_name: String, texture: Texture2D, tooltip: String) -> void:
-	button.name = button_name
-	button.text = ""
-	button.tooltip_text = tooltip
-	button.custom_minimum_size = TOP_ACTION_BUTTON_SIZE
-	button.icon = texture
-	button.expand_icon = true
-	button.focus_mode = Control.FOCUS_ALL
-	button.add_theme_constant_override("h_separation", 0)
-	button.add_theme_stylebox_override("normal", _top_icon_button_style(UIColors.BUTTON_FILL, UIColors.PANEL_BORDER))
-	button.add_theme_stylebox_override("hover", _top_icon_button_style(UIColors.BUTTON_TOP_LIGHT, UIColors.PANEL_BORDER))
-	button.add_theme_stylebox_override("pressed", _top_icon_button_style(UIColors.BUTTON_FILL_PRESSED, UIColors.PANEL_BORDER))
-	button.add_theme_stylebox_override("focus", _top_icon_button_style(UIColors.BUTTON_FILL, UIColors.TEXT_GOLD))
-
-
-func _top_icon_button_style(fill: Color, border: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.border_width_left = 2
-	style.border_width_top = 2
-	style.border_width_right = 4
-	style.border_width_bottom = 5
-	style.border_blend = true
-	style.set_corner_radius_all(6)
-	style.content_margin_left = 5
-	style.content_margin_right = 5
-	style.content_margin_top = 5
-	style.content_margin_bottom = 6
-	style.shadow_color = UIColors.PANEL_DROP_SHADOW
-	style.shadow_size = 7
-	style.shadow_offset = Vector2(2, 4)
-	return style
-
-
 func _make_gear_slot_button(slot_size: Vector2, gear_slot: int) -> Button:
 	var slot := GearCompareButton.new()
 	slot.text = ""
@@ -681,6 +461,7 @@ func _build_gear_editor_overlay() -> void:
 	add_child(_gear_editor_overlay)
 
 	var panel := CardStyle.build_modal_panel(_gear_editor_overlay, true)
+	_gear_editor_overlay.z_index = 440
 	panel.add_theme_stylebox_override("panel", CardStyle.make_stylebox())
 
 	var content := VBoxContainer.new()
@@ -749,7 +530,8 @@ func _show_gear_slot_editor(slot_name: String, item: GearItem, is_weapon: bool) 
 	_refresh_gear_editor()
 	if _carried_overlay != null: _carried_overlay.hide()
 	move_child(_gear_editor_overlay, get_child_count() - 1)
-	_gear_editor_overlay.visible = true
+	# Backdrop dismissal fades the editor to zero opacity.
+	UI_MOTION.settle_visibility(_gear_editor_overlay, true)
 
 
 func _configure_editor_rarity() -> void:
@@ -1062,83 +844,223 @@ func _stat_option_index(option: OptionButton, stat_id: String) -> int:
 	return 0
 
 
-func _build_mountain_practice_controls(parent: VBoxContainer) -> void:
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", CardStyle.make_stylebox(10))
-	parent.add_child(card)
-	var contents := VBoxContainer.new()
-	card.add_child(contents)
-	var title := Label.new()
-	title.text = "Encounter"
-	title.theme_type_variation = &"PanelHeader"
-	contents.add_child(title)
-	_road_selector = OptionButton.new()
-	_road_selector.name = "PracticeEncounter"
-	_road_selector.fit_to_longest_item = false
-	contents.add_child(_road_selector)
-	_add_practice_encounter("", "Configurable Target")
-	for id: String in TrainingRoomState.MOUNTAIN.ROUNDS:
-		var label := "Ice Queen → White Dragon" if id == "finale" else TrainingRoomState.ROAD.monster(id).display_name
-		_add_practice_encounter(id, label)
-	_add_practice_encounter("dragon_round_2", "White Dragon · Round 2")
-	_add_practice_encounter("dragon_round_3", "White Dragon · Round 3")
-	_road_selector.item_selected.connect(_on_practice_encounter_selected)
+func _layout_combat_controls() -> void:
+	var logical_width := maxf(900.0, _skill_cluster.get_combined_minimum_size().x)
+	var cluster_width := minf(size.x - 100.0, maxf(620.0, size.x * 0.62))
+	var zoom := minf(0.9, cluster_width / logical_width)
+	_skill_cluster.scale = Vector2.ONE * zoom
+	_skill_cluster.size = Vector2(logical_width, _skill_cluster.get_combined_minimum_size().y)
+	var height := _skill_cluster.size.y * zoom
+	_skill_cluster.position = Vector2((size.x - logical_width * zoom) * 0.5, size.y - height - 14.0)
+	_combat_view.set_dojo_action_bottom(-height - 28.0)
 
-	_road_content = VBoxContainer.new()
-	_road_content.add_theme_constant_override("separation", 5)
-	contents.add_child(_road_content)
-	_road_description = Label.new()
-	_road_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_road_description.add_theme_font_size_override("font_size", 18)
-	_road_content.add_child(_road_description)
-	_road_outcome = Label.new()
-	_road_outcome.add_theme_color_override("font_color", UIColors.ACCENT)
-	_road_outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_road_content.add_child(_road_outcome)
-	_road_panel = ROAD_PANEL.new()
-	_road_content.add_child(_road_panel)
-	_road_panel.custom_minimum_size.x = 0
-	_road_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_road_offer_button = _practice_road_button("Offerings", _show_practice_offers)
-	_road_next = _practice_road_button("Prepare next round", func():
-		if _state.advance_mountain_practice() and _state.mountain_choice_pending():
-			_show_practice_offers())
-	_road_retry = _practice_road_button("Retry round", func(): _state.retry_mountain_practice())
-	_road_reset = _practice_road_button("Restart encounter", func():
-		if _state.replay_mountain_encounter() and _state.mountain_choice_pending():
-			_show_practice_offers())
 
-	_road_offer_overlay = ColorRect.new()
-	_road_offer_overlay.name = "PracticeOfferOverlay"
-	_road_offer_overlay.color = UIColors.RESULT_DIM
-	_road_offer_overlay.z_index = 100
-	add_child(_road_offer_overlay)
-	_road_offer_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var centered := CenterContainer.new()
-	_road_offer_overlay.add_child(centered)
-	centered.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func uses_practice_drawers() -> bool:
+	return true
+
+
+func _build_side_drawers() -> void:
+	var stats := CHARACTER_STATS_PANEL_SCENE.instantiate()
+	stats.state = _state
+	stats.flat_content = true
+	stats.body_font_size = 20
+	stats.section_font_size = 24
+	stats.title_font_size = 24
+	_character_drawer = _side_drawer("Character", stats, false)
+	_lives_badge = _counter_badge("PracticeLivesBadge", LIVES_ICON, "Edit current and total Practice lives")
+	_lives_badge.pressed.connect(_edit_practice_lives)
+	stats.find_child("CharacterCounters", true, false).add_child(_lives_badge)
+	var inventory := VBoxContainer.new()
+	_build_gear_paper_doll(inventory)
+	_inventory_drawer = _side_drawer("Inventory", inventory, true)
+
+
+func _side_drawer(label: String, content: Control, right: bool) -> PanelContainer:
+	var opener := DRAWER_LAYER.make_side_arrow(self, "Practice" + label + "Button", not right)
+	opener.tooltip_text = label
+	var drawer := DRAWER.new()
+	drawer.name = "Practice" + label + "Drawer"
+	drawer.persistent_layout = true
+	drawer.fit_content_height = right
+	drawer.center_vertically = right
+	add_child(drawer)
+	drawer.configure(label, content, right, opener)
+	opener.pressed.connect(drawer.toggle)
+	drawer.opened.connect(func(): opener.text = ">" if right else "<")
+	drawer.closed.connect(func(): opener.text = "<" if right else ">")
+	return drawer
+
+
+func _counter_badge(node_name: String, texture: Texture2D, tooltip: String) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.tooltip_text = tooltip
+	button.custom_minimum_size.y = 38
+	button.icon = texture
+	button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	button.add_theme_constant_override("icon_max_width", 24)
+	button.add_theme_constant_override("h_separation", 6)
+	button.add_theme_font_size_override("font_size", 20)
+	for state_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var style := CardStyle.make_action_button_stylebox(UIColors.PANEL_DEEP, UIColors.PANEL_BORDER, state_name)
+		style.content_margin_left = 8
+		style.content_margin_right = 10
+		style.content_margin_top = 3
+		style.content_margin_bottom = 4
+		button.add_theme_stylebox_override(state_name, style)
+	return button
+
+
+func _refresh_counters() -> void:
+	_gold_badge.text = "%dg" % _state.gold
+	_lives_badge.text = "%d/%d" % [_state.current_practice_lives(), _state.practice_max_lives]
+	_gold_badge.disabled = _state.allocation_locked
+	_lives_badge.disabled = _state.allocation_locked
+
+
+func _counter_editor(title: String) -> ConfirmationDialog:
+	var dialog := COUNTER_DIALOG.new()
+	dialog.name = "PracticeCounterEditor"
+	dialog.title = title
+	dialog.ok_button_text = "Apply"
+	dialog.exclusive = true
+	dialog.transient = true
+	add_child(dialog)
+	dialog.get_label().hide()
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	return dialog
+
+
+func _counter_field(parent: VBoxContainer, caption: String, node_name: String, low: int, high: int, current: int) -> SpinBox:
+	var row := _build_labeled_row(parent, caption)
+	var spin := SpinBox.new()
+	spin.name = node_name
+	spin.min_value = low
+	spin.max_value = high
+	spin.step = 1
+	spin.value = current
+	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spin)
+	return spin
+
+
+func _edit_practice_gold() -> void:
+	if _state.allocation_locked: return
+	var dialog := _counter_editor("Practice Gold")
+	var fields := VBoxContainer.new()
+	dialog.add_child(fields)
+	var amount := _counter_field(fields, "Gold stash", "PracticeGoldSpin", 0, maxi(_state.gold, 2147483647), _state.gold)
+	dialog.confirmed.connect(func():
+		amount.apply()
+		if not _state.allocation_locked: _state.set_practice_gold(int(amount.value)))
+	dialog.popup_centered(Vector2i(400, 0))
+
+
+func _edit_practice_lives() -> void:
+	if _state.allocation_locked: return
+	var dialog := _counter_editor("Practice Lives")
+	var fields := VBoxContainer.new()
+	dialog.add_child(fields)
+	var total := _counter_field(fields, "Total lives", "PracticeTotalLivesSpin", 1,
+		TrainingRoomState.MAX_PRACTICE_LIVES, _state.practice_max_lives)
+	var current := _counter_field(fields, "Current lives", "PracticeCurrentLivesSpin", 0,
+		_state.practice_max_lives, _state.current_practice_lives())
+	total.value_changed.connect(func(value): current.max_value = value)
+	dialog.confirmed.connect(func():
+		total.apply()
+		current.apply()
+		_state.set_practice_lives(int(current.value), int(total.value)))
+	dialog.popup_centered(Vector2i(400, 0))
+
+
+func _build_target_drawer(restore_message: String) -> void:
+	_target_tab = Button.new()
+	_target_tab.name = "PracticeTargetDrawerButton"
+	_target_tab.text = "Target ▾"
+	_target_tab.tooltip_text = restore_message
+	_target_tab.toggle_mode = true
+	_target_tab.z_index = 351
+	add_child(_target_tab)
+	CardStyle.use_compact_combat_padding(_target_tab, 10.0)
+	_target_tab.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_target_tab.toggled.connect(_set_target_drawer_open)
+
+	_target_clip = Control.new()
+	_target_clip.name = "PracticeTargetDrawer"
+	_target_clip.z_index = 350
+	_target_clip.clip_contents = true
+	_target_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_target_clip)
+	_target_clip.hide()
+	_target_drawer = PanelContainer.new()
+	_target_drawer.add_theme_stylebox_override("panel", CardStyle.make_stylebox(12))
+	_target_clip.add_child(_target_drawer)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(820, 560)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	centered.add_child(scroll)
-	_road_offers = OFFER_PANEL.new()
-	_road_offers.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_road_offers)
-	_road_offers.close_requested.connect(_road_offer_overlay.hide)
-	_road_offers.choice_requested.connect(func(id: String, item: String):
-		if _state.choose_practice_offering(id, item):
-			_road_offer_overlay.hide()
-		else:
-			_refresh_practice_offers())
-	_road_offer_overlay.hide()
+	_target_drawer.add_child(scroll)
+	_target_content = VBoxContainer.new()
+	_target_content.add_theme_constant_override("separation", 10)
+	_target_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_target_content)
+
+	var encounter := _build_labeled_row(_target_content, "Encounter")
+	_road_selector = OptionButton.new()
+	_road_selector.name = "PracticeEncounter"
+	_road_selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	encounter.add_child(_road_selector)
+	_add_practice_encounter("", "Training Dummy")
+	for id: String in ROAD_ENCOUNTERS:
+		_add_practice_encounter(id, TrainingRoomState.ROAD.monster(id).display_name)
+	_road_selector.item_selected.connect(func(index: int):
+		_state.select_mountain_encounter(_road_selector.get_item_metadata(index)))
+
+	_target_panel = TrainingTargetPanel.new()
+	_target_panel.name = "TargetPanel"
+	_target_panel.compact_defenses = true
+	_target_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_target_panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_target_panel.defense_changed.connect(_on_target_defense_changed)
+	_target_panel.preset_selected.connect(_on_target_preset_selected)
+	_target_panel.generated_roll_requested.connect(_on_generated_roll_requested)
+	_target_content.add_child(_target_panel)
+	_build_fight_setup_panel(_target_content)
+	resized.connect(_fit_target_drawer)
+	_target_content.minimum_size_changed.connect(_fit_target_drawer)
+	_fit_target_drawer.call_deferred()
+	if not _setup_autosave: _target_tab.set_pressed.call_deferred(true)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if is_instance_valid(_road_offer_overlay) and _road_offer_overlay.visible and event.is_action_pressed("ui_cancel"):
-		_road_offer_overlay.hide()
-		_road_offer_button.grab_focus()
-		get_viewport().set_input_as_handled()
+func _fit_target_drawer() -> void:
+	var tab_size := _target_tab.get_combined_minimum_size()
+	_target_tab.offset_left = -tab_size.x * 0.5
+	_target_tab.offset_right = tab_size.x * 0.5
+	_target_tab.offset_top = 16.0
+	_target_tab.offset_bottom = 16.0 + tab_size.y
+	var viewport_width := size.x
+	var width := minf(540.0, viewport_width - 32.0)
+	var height := minf(size.y - DRAWER_TOP - 16.0, _target_content.get_combined_minimum_size().y + 32.0)
+	_target_clip.position = Vector2((viewport_width - width) * 0.5, DRAWER_TOP)
+	_target_clip.size = Vector2(width, height)
+	_target_drawer.size = _target_clip.size
+
+
+func _set_target_drawer_open(open: bool) -> void:
+	if _target_tween != null: _target_tween.kill()
+	_target_tab.text = "Target ▴" if open else "Target ▾"
+	_fit_target_drawer()
+	if open and not _target_clip.visible:
+		_target_drawer.position.y = -_target_clip.size.y
+		_target_clip.show()
+	var destination := 0.0 if open else -_target_clip.size.y
+	if CombatEffectIcons.reduced_motion:
+		_target_drawer.position.y = destination
+		_target_clip.visible = open
+		return
+	_target_tween = UI_MOTION.tween(self)
+	_target_tween.tween_property(_target_drawer, "position:y", destination, UI_MOTION.DRAWER)
+	if not open: _target_tween.tween_callback(_target_clip.hide)
 
 
 func _add_practice_encounter(id: String, label: String) -> void:
@@ -1148,95 +1070,21 @@ func _add_practice_encounter(id: String, label: String) -> void:
 	if _state.mountain_selection == id: _road_selector.select(index)
 
 
-func _practice_road_button(label: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = label
-	button.pressed.connect(action)
-	_road_content.add_child(button)
-	return button
-
-
-func _on_practice_encounter_selected(index: int) -> void:
-	var id: String = _road_selector.get_item_metadata(index)
-	if _state.select_mountain_encounter(id) and _state.mountain_choice_pending():
-		_show_practice_offers()
-
-
-func _refresh_practice_offers() -> void:
-	if _state.mountain_encounter_id() != "finale": return
-	_road_offers.present(_state.mountain_entry, _state.mountain_mirror_items(),
-		_state.current_player_stats().attack_speed, not _state.allocation_locked,
-		_state.preview_practice_mirror, _state.mountain_start_round())
-
-
-func _show_practice_offers() -> void:
-	if _state.allocation_locked or _state.mountain_encounter_id() != "finale": return
-	_refresh_practice_offers()
-	_road_offer_overlay.show()
-	_road_offers.close_button.grab_focus()
-
-
-func _refresh_mountain_practice() -> void:
-	var id := _state.mountain_encounter_id()
-	var active := not id.is_empty()
-	var busy := _state.allocation_locked
-	_road_selector.disabled = busy
-	_road_content.visible = active
-	_duration_spin.editable = not active
-	_duration_spin.set_value_no_signal(_state.encounter_duration_ms() / 1000.0)
-	if not active: return
-	var entry := _state.mountain_entry
-	var target := _state.encounter_target()
-	var result := _state.last_result
-	var description: String = ROAD_DESCRIPTIONS[id]
-	if _state.mountain_start_round() > 1:
-		description = "Direct drill. Choose an offering and start this form with no carried effects."
-	_road_description.text = description
-	_road_next.visible = _state.can_advance_mountain_practice()
-	_road_retry.visible = not busy and result != null and result.is_valid and not result.is_win
-	_road_reset.disabled = busy
-	_road_offer_button.visible = id == "finale"
-	_road_offer_button.disabled = busy
-	_road_outcome.visible = not busy and result != null and result.is_valid
-	if _road_outcome.visible:
-		_road_outcome.text = ("Round won" if _road_next.visible else "Encounter won") if result.is_win else "Round lost"
-	var phase := ROAD_PANEL.Phase.PREPARING
-	var signature: Dictionary = entry.entry_signature
-	if busy:
-		phase = ROAD_PANEL.Phase.PLAYING
-		_road_healed = 0.0
-		_road_panel.set_meta("practice_curse", entry.entry_signature.get("harpee_curses", {}).duplicate())
-	elif result != null and result.is_valid:
-		phase = ROAD_PANEL.Phase.WON if result.is_win else ROAD_PANEL.Phase.LOST
-		signature = result.mountain_signature
-	if id == "finale":
-		var locks: Array = []
-		if not busy and result != null:
-			for cast in result.cast_events:
-				if cast.song_locked and not cast.cooldown_blocked and cast.skill.id not in locks:
-					locks.append(cast.skill.id)
-		var healed := result.enemy_healing if result != null and not busy else -1.0
-		_road_panel.present_finale(target, entry, signature, phase, _state.rotation,
-			_state._mountain_mirror_name, healed, locks, _state.mountain_start_round())
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed("ui_cancel"): return
+	if _gear_editor_overlay.visible:
+		_gear_editor_overlay.hide()
+	elif UI_MOTION.target_open(_talent_overlay):
+		UI_MOTION.hide(_talent_overlay)
+	elif _target_tab.button_pressed:
+		_target_tab.button_pressed = false
+	elif _inventory_drawer.is_open:
+		_inventory_drawer.close_drawer()
+	elif _character_drawer.is_open:
+		_character_drawer.close_drawer()
 	else:
-		_road_panel.present(target, entry.round, signature, phase, _state.rotation, _state.current_player_stats().cooldown_factor)
-
-
-func _on_practice_mountain_event(event: CombatPlayback.PlaybackEvent) -> void:
-	if not event.healing.is_empty():
-		_road_healed += float(event.healing.amount)
-		_road_panel.update_finale_healing(_road_healed, true)
-	elif event.is_tick:
-		_road_panel.update_finale_signature(event.tick.finale_signature)
-	elif event.cast != null:
-		var cast := event.cast
-		_road_panel.update_finale_signature(cast.finale_signature)
-		if cast.song_locked and not cast.cooldown_blocked: _road_panel.lock_finale_skill(cast.skill)
-		if cast.mountain_curse_stacks > 0:
-			var curse: Dictionary = _road_panel.get_meta("practice_curse", {}).duplicate()
-			curse[cast.skill.id] = cast.mountain_curse_stacks
-			_road_panel.set_meta("practice_curse", curse)
-			_road_panel.update_harpee_curses(curse)
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _build_fight_setup_panel(parent: Container) -> void:
@@ -1264,10 +1112,7 @@ func _build_fight_setup_panel(parent: Container) -> void:
 	_build_fight_setup_controls(controls)
 
 
-## Duration/practice-gold (P2:R10:T5; target now lives in its own
-## TrainingTargetPanel card, see _refresh_target_panel()) -- built once,
-## unlike the build/gear sections above, since nothing external changes
-## these values; only this row's own controls do.
+## Encounter timing and seed controls live below the target profile.
 func _build_fight_setup_controls(parent: VBoxContainer) -> void:
 	var timing_row := HBoxContainer.new()
 	timing_row.add_theme_constant_override("separation", 6)
@@ -1311,34 +1156,8 @@ func _build_fight_setup_controls(parent: VBoxContainer) -> void:
 	_random_seed_toggle.toggled.connect(_on_random_fight_seed_toggled)
 	timing_row.add_child(_random_seed_toggle)
 
-	var gold_row := _build_labeled_row(parent, "Practice Gold")
-	_gold_spin = SpinBox.new()
-	_gold_spin.name = "PracticeGoldSpin"
-	_gold_spin.min_value = 0
-	_gold_spin.max_value = 99999
-	_gold_spin.step = 1
-	_gold_spin.rounded = true
-	_gold_spin.value = _state.gold
-	_gold_spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_gold_spin.value_changed.connect(_on_practice_gold_changed)
-	gold_row.add_child(_gold_spin)
-	var attempts_row := _build_labeled_row(parent, "Missing lives (simulation)")
-	_missing_attempts_spin = SpinBox.new()
-	_missing_attempts_spin.name = "MissingAttemptsSpin"
-	_missing_attempts_spin.min_value = 0
-	_missing_attempts_spin.max_value = 99
-	_missing_attempts_spin.step = 1
-	_missing_attempts_spin.value = _state.legendary_missing_attempts
-	_missing_attempts_spin.tooltip_text = "Death’s Door test input: 0 gives x1, 1 gives x2, 2 gives x4. Adventure lives are unchanged."
-	_missing_attempts_spin.value_changed.connect(func(value):
-		if not _state.set_legendary_missing_attempts(int(value)):
-			_refresh_fight_setup_controls())
-	attempts_row.add_child(_missing_attempts_spin)
 
 
-## One label + control row, stacked in the narrow right column rather than
-## all three pairs crammed into a single horizontal row (which fit fine when
-## this sat in its own full-width section, but not in a column this narrow).
 func _build_labeled_row(parent: VBoxContainer, label_text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -1375,33 +1194,31 @@ func _on_generated_roll_requested(contract_level: int, difficulty_id: int, monst
 ## once up front and again on every fight_setup_changed (target or duration
 ## edits).
 func _refresh_target_panel() -> void:
-	_target_panel.visible = _state.mountain_selection.is_empty()
-	_target_panel.refresh_defenses(_state.target_defense_snapshot())
-	_target_panel.refresh_generated_info(_state.generated_monster_draft)
+	var configurable := _state.mountain_selection.is_empty()
+	_road_selector.disabled = _state.allocation_locked
+	_target_panel.set_target_editable(configurable and not _state.allocation_locked)
+	_target_panel.show_authored_target(null if configurable else _state.encounter_target())
+	if configurable:
+		_target_panel.refresh_defenses(_state.target_defense_snapshot())
+		_target_panel.refresh_generated_info(_state.generated_monster_draft)
 
 
 func _refresh_fight_setup_controls() -> void:
-	if _missing_attempts_spin != null:
-		_missing_attempts_spin.set_block_signals(true)
-		_missing_attempts_spin.value = _state.legendary_missing_attempts
-		_missing_attempts_spin.set_block_signals(false)
 	if _duration_spin != null:
+		_duration_spin.editable = not _state.allocation_locked and _state.mountain_selection.is_empty()
 		_duration_spin.set_block_signals(true)
 		_duration_spin.value = _state.encounter_duration_ms() / 1000.0
 		_duration_spin.set_block_signals(false)
 	if _seed_spin != null:
 		_seed_spin.set_block_signals(true)
 		_seed_spin.value = _state.fight_seed
-		_seed_spin.editable = not _state.random_fight_seed_enabled
+		_seed_spin.editable = not _state.allocation_locked and not _state.random_fight_seed_enabled
 		_seed_spin.set_block_signals(false)
 	if _random_seed_toggle != null:
+		_random_seed_toggle.disabled = _state.allocation_locked
 		_random_seed_toggle.set_block_signals(true)
 		_random_seed_toggle.button_pressed = _state.random_fight_seed_enabled
 		_random_seed_toggle.set_block_signals(false)
-	if _gold_spin != null:
-		_gold_spin.set_block_signals(true)
-		_gold_spin.value = _state.gold
-		_gold_spin.set_block_signals(false)
 
 
 func _refresh_combat_view_fight_window() -> void:
@@ -1426,17 +1243,10 @@ func _on_random_fight_seed_toggled(enabled: bool) -> void:
 	_state.set_random_fight_seed_enabled(enabled)
 
 
-func _on_practice_gold_changed(value: float) -> void:
-	_state.set_practice_gold(int(value))
-
-
 ## An empty macro is a guaranteed zero-damage loss -- same guard
 ## `skill_build_panel.gd`'s Lock button already uses for the same reason.
 func _refresh_fight_button() -> void:
-	if _missing_attempts_spin != null:
-		_missing_attempts_spin.editable = not _state.allocation_locked
-		_missing_attempts_spin.set_value_no_signal(_state.legendary_missing_attempts)
-	_fight_button.disabled = not _state.can_run_fight()
+	_fight_button.disabled = not (_state.can_run_fight() or _can_repeat_encounter())
 	if _state.mountain_choice_pending():
 		_fight_button.tooltip_text = "Choose an offering before fighting"
 	elif _state.rotation.is_empty():
@@ -1447,7 +1257,13 @@ func _refresh_fight_button() -> void:
 		_fight_button.tooltip_text = ""
 
 
+func _can_repeat_encounter() -> bool:
+	return not _state.mountain_selection.is_empty() and _state.last_result != null \
+		and not _state.allocation_locked and _state.build_locked and not _state.rotation.is_empty()
+
+
 func _on_fight_button_pressed() -> void:
+	if _can_repeat_encounter(): _state.replay_mountain_encounter()
 	if not _state.can_run_fight():
 		_refresh_fight_button()
 		CardStyle.pulse_blocked_control(_fight_button)
@@ -1486,10 +1302,6 @@ func _base_poison_damage_for_stats(stats: PlayerStats) -> float:
 	return base_damage
 
 
-## Fills the (button-gated, see _build_log_overlay()) Combat Log and enables
-## the button that reveals it -- mirrors combat_screen.gd's
-## _view_log_button/_log_overlay pattern (disabled until the first fight
-## resolves, dismissible via Close or clicking the backdrop).
 func _on_combat_view_finished() -> void:
 	_state.allocation_locked = false
 	_state.lock_changed.emit()
@@ -1498,20 +1310,16 @@ func _on_combat_view_finished() -> void:
 	var summary := CombatResultFormatter.format(_state.last_result, target) if authored else CombatResultFormatter.format_practice(_state.last_result, target)
 	_log_overlay.practice_mode = not authored
 	_log_overlay.set_result(_state.last_result, target, summary)
-	_view_log_button.disabled = false
 
 
 func _invalidate_result_review() -> void:
-	if _view_log_button != null:
-		_view_log_button.disabled = true
 	if _log_overlay != null:
-		_log_overlay.visible = false
-	if _log_overlay != null:
+		UI_MOTION.settle_visibility(_log_overlay, false)
 		_log_overlay.set_result_text("")
 
 
 ## Dimmed backdrop (click to dismiss) + a centered card holding the actual
-## log -- same shape as combat_screen.gd's _build_log_overlay(). Hidden until
+## log. Hidden until
 ## the first fight resolves.
 func _build_log_overlay() -> void:
 	_log_overlay = LOG_OVERLAY_SCENE.instantiate()
@@ -1527,17 +1335,14 @@ func _queue_setup_save() -> void:
 	_setup_save_queued = true
 	call_deferred("_commit_setup_save")
 
-func _commit_setup_save(replace_existing: bool = false) -> void:
+func _commit_setup_save() -> void:
 	_setup_save_queued = false
-	if not PracticeSaveSystem.save_setup(_state, replace_existing):
+	if not PracticeSaveSystem.save_setup(_state):
 		_setup_autosave = false
-		_persistence_notice.text = PracticeSaveSystem.last_error
+		_target_tab.tooltip_text = PracticeSaveSystem.last_error
 	else:
 		_setup_autosave = true
-		_persistence_notice.text = ""
-	var changes: Dictionary = _state.rotation_changes
-	if not changes.get("removed", []).is_empty() or not changes.get("overflow", []).is_empty():
-		_persistence_notice.text += " Rotation entries removed: %s; beyond ten slots: %s." % [str(changes.get("removed", [])), str(changes.get("overflow", []))]
+		_target_tab.tooltip_text = ""
 
 
 func _refresh_legendary_details(item: GearItem, showing: bool) -> void:
@@ -1557,9 +1362,27 @@ func _refresh_legendary_details(item: GearItem, showing: bool) -> void:
 
 
 func navigation_capabilities() -> Dictionary:
-	return {"save": true}
+	return {"talents": not _state.allocation_locked, "abandon": true,
+		"log": _log_overlay != null and _log_overlay.has_fight_details()}
+
+
+func navigation_pressed(action: String) -> bool:
+	if action == "talents": return UI_MOTION.target_open(_talent_overlay)
+	return action == "log" and _log_overlay != null and UI_MOTION.target_open(_log_overlay)
+
+
+func toggle_combat_log() -> void:
+	if navigation_pressed("log"): _log_overlay.close()
+	else:
+		UI_MOTION.hide(_talent_overlay)
+		_log_overlay.show_log()
 
 func activate_navigation(action: String, _opener: Control) -> void:
-	if action != "save": return
-	_commit_setup_save()
-	if _setup_autosave: back_pressed.emit()
+	match action:
+		"abandon": back_pressed.emit()
+		"talents":
+			if navigation_pressed("talents"): UI_MOTION.hide(_talent_overlay)
+			else:
+				_log_overlay.close()
+				_target_tab.button_pressed = false
+				_show_talent_overlay()

@@ -77,7 +77,7 @@ static func basic_effect(skill: Skill, stats: PlayerStats) -> String:
 		"skill.pick_pocket": return theft_text(10,stats,"Steals")
 		"skill.steal": return theft_text(3,stats,"Critical hits steal")
 		"skill.touch_of_darkness": return "Consume all stacks of Poison. Each stack consumed grants x%d%% Attack Speed and +%d Base Physical Damage" % [10*Formatter.buff_strength(stats), 2*Formatter.buff_strength(stats)]
-		"skill.beguiling_presence": return "Consume all stacks of Decay. Each stack consumed grants +%d Base Elemental Damage%s" % [Formatter.buff_strength(stats), " and +%d%% Attack Speed" % (3*Formatter.buff_strength(stats)) if stats.legendary_signet else ""]
+		"skill.beguiling_presence": return "Consume all stacks of Decay. Each consumed stack grants +%d base elemental damage%s. You become immune to Cleanse for the full duration, even at zero stacks." % [Formatter.elemental_consume_bonus(skill, stats), " and +%d%% Attack Speed" % (3*Formatter.buff_strength(stats)) if stats.legendary_signet else ""]
 		"skill.parry_strike": return "Requires and consumes Readiness. Readiness is granted by any skill retrigger"
 		"skill.dance_of_death": return "The first hit of all attacks have 100% Retrigger Chance"
 	var parts: PackedStringArray = []

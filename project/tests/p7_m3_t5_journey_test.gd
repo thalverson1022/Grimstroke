@@ -69,7 +69,7 @@ func run() -> void:
 			await accept_draft(overlay)
 			check(state.ranked_build.points_spent() == 0 and state.ranked_build.unspent_points() == 1, "Yes returns the point")
 			check(state.rotation.map(func(skill): return skill.id) == sequence, "refund keeps still-unlocked skills in order")
-			check(state.gold == refund_gold and state.phase7.paid_respec_count == 0 and state.dojo_respec_fee() == 50 and no_generations(), "tutorial refund is free and memory-only")
+			check(state.gold == refund_gold and state.phase7.paid_respec_count == 0 and state.dojo_respec_fee() == 0 and no_generations(), "tutorial refund is free and memory-only")
 			overlay = await open_talents(game)
 			check(overlay.edit_draft("buy", KEEN_EYE), "reuse the refunded point")
 			await accept_draft(overlay)
@@ -98,18 +98,18 @@ func run() -> void:
 	await enter_dojo(town)
 	var choices: Array = state.secondary_subclass_offer_ids.duplicate()
 	var before_respec: int = state.gold
-	check(before_respec >= 150 and town._dojo_respec_button.find_child("PriceLabel", true, false).text == "50g", "earned gold covers the 50 and 100 gold respecs")
+	check(before_respec >= 60 and town._dojo_respec_button.find_child("PriceLabel", true, false).text == "Free", "earned gold covers the first paid correction")
 	await click(town._dojo_respec_button)
 	town._dojo_confirmation.canceled.emit()
 	await settle()
-	check(state.gold == before_respec and state.ranked_build.points_spent() == 1 and state.dojo_respec_fee() == 50, "cancel preserves wallet, ranks and quote")
+	check(state.gold == before_respec and state.ranked_build.points_spent() == 1 and state.dojo_respec_fee() == 0, "cancel preserves wallet, ranks and quote")
 	await click(town._dojo_respec_button)
 	var first_confirmation = town._dojo_confirmation
 	first_confirmation.confirmed.emit()
 	first_confirmation.confirmed.emit()
 	await settle()
-	check(state.gold == before_respec - 50 and state.ranked_build.points_spent() == 0 and state.phase7.paid_respec_count == 1 and state.dojo_respec_fee() == 100, "first paid respec commits once")
-	check(state.secondary_subclass_offer_ids == choices and state.needs_secondary_subclass_choice(), "paid respec preserves pending secondary pair")
+	check(state.gold == before_respec and state.ranked_build.points_spent() == 0 and state.phase7.free_dojo_respec_used and state.phase7.paid_respec_count == 0 and state.dojo_respec_fee() == 60, "first free respec commits once")
+	check(state.secondary_subclass_offer_ids == choices and state.needs_secondary_subclass_choice(), "free respec preserves pending secondary pair")
 
 	var secondary: SubclassTree = state.secondary_subclass_choices()[0]
 	var secondary_root: Talent
@@ -125,7 +125,7 @@ func run() -> void:
 	await click(town._dojo_respec_button)
 	town._dojo_confirmation.confirmed.emit()
 	await settle()
-	check(state.gold == before_respec - 150 and state.ranked_build.points_spent() == 0 and state.ranked_build.unspent_points() == 9 and state.phase7.paid_respec_count == 2 and state.dojo_respec_fee() == 200, "second paid respec refunds both trees and quotes 200 gold")
+	check(state.gold == before_respec - 60 and state.ranked_build.points_spent() == 0 and state.ranked_build.unspent_points() == 9 and state.phase7.paid_respec_count == 1 and state.dojo_respec_fee() == 120, "first paid respec refunds both trees and quotes 120 gold")
 	check(state.ranked_build.primary_tree().id == "tree.thief" and state.ranked_build.secondary_tree().id == secondary.id and no_generations(), "respec preserves both identities without saving")
 
 	await click(town._back)
@@ -141,16 +141,15 @@ func run() -> void:
 	training._seconds.value = 70
 	training._target_panel._defense_spins.hp.value = 500
 	var earned_gold: int = state.gold
-	var protected := game_state_except_payment(state)
+	var protected := game_state_except_action(state)
 	for attempt in 2:
 		var expected := seed_for_theft(training, state)
 		check(expected != null, "find deterministic resolver theft for attempt %d" % (attempt + 1))
 		await click(training._fight_button)
 		check(training._result != null and training._result.gold_stolen == expected.gold_stolen, "actual training resolver uses current build")
-		earned_gold += expected.gold_stolen
 		if training._playback_active: training._combat_view._on_playback_skip_pressed()
 		await settle()
-		check(state.gold == earned_gold and snapshot_equal(protected, game_state_except_payment(state)), "attempt pays theft once without other Adventure changes")
+		check(state.gold == earned_gold and snapshot_equal(protected, game_state_except_action(state)), "attempt simulates theft and preserves the Adventure build and wallet")
 	check(no_generations(), "entire journey remains memory-only before Save & Quit")
 
 	var save_button: Control = game._settings_menu_layer._navigation_buttons["save"]
@@ -181,12 +180,12 @@ func run() -> void:
 	SaveSystem.write_fault = Callable()
 	await click(game._current_screen.find_child("ResumeAdventureButton", true, false))
 	await screen_settled(game)
-	check(state.phase7.run_id == run_id and state.gold == earned_gold and state.phase7.paid_respec_count == 2 and no_generations(), "Resume consumes snapshot and restores the same Adventure wallet and paid count")
+	check(state.phase7.run_id == run_id and state.gold == earned_gold and state.phase7.paid_respec_count == 1 and state.phase7.free_dojo_respec_used and no_generations(), "Resume consumes snapshot and restores the same Adventure wallet and paid count")
 	check(state.ranked_build.rank_of(KEEN_EYE) == 1 and state.ranked_build.secondary_tree().id == secondary.id and state.rotation.map(func(skill): return skill.id) == ["skill.steal"], "Resume restores trained ranks, secondary and sequence")
 	check(state.equipped_item_for_slot(coin.slot).instance_id == coin.instance_id, "Resume restores equipment changed in Training")
 	town = game._current_screen
 	await enter_dojo(town)
-	check(town._dojo_respec_button.find_child("PriceLabel", true, false).text == "200g", "resumed Dojo displays the next fee")
+	check(town._dojo_respec_button.find_child("PriceLabel", true, false).text == "120g", "resumed Dojo displays the next fee")
 	check(FileAccess.get_sha256(PracticeSaveSystem.save_path) == practice_hash and FileAccess.get_sha256(PracticeSaveSystem.core_save_path) == core_hash, "both independent Practice files are unchanged")
 	print("M3 T5 journey: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)

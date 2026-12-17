@@ -1,7 +1,7 @@
 class_name SkillAugment
 extends Resource
 
-@export var target_skill_ids: PackedStringArray = []
+@export var target_skill_ids: Array[String] = []
 @export var extra_effects: Array[SkillEffect] = []
 ## Export-stable primitive fallback for augments that add poison stacks.
 ## Nested custom Resource arrays can be brittle in release exports; this
