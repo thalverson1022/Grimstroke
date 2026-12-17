@@ -1,4 +1,4 @@
-# Grimstroke
+# The Road to Peak Deeps
 
 Grimstroke is a fantasy RPG about building a Rogue and putting your skill rotation to the test. Choose a specialization, upgrade your gear in Ponesville, and pick your way through branching contracts before tackling the White Dragon at Peak Deeps.
 
