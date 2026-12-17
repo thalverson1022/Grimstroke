@@ -1,10 +1,10 @@
 # The Road to Peak Deeps
 
-Grimstroke is a fantasy RPG about building a Rogue and putting your skill rotation to the test. Choose a specialization, upgrade your gear in Ponesville, and pick your way through branching contracts before tackling the White Dragon at Peak Deeps.
+The Road to Peak Deeps is a fantasy RPG about building a Rogue and putting your skill rotation to the test. Choose a specialization, upgrade your gear in Ponesville, and pick your way through branching contracts before tackling the White Dragon at Peak Deeps.
 
 **[Download the Windows Playtest](https://github.com/thalverson1022/Grimstroke/releases/download/phase-7-windows-playtest/Grimstroke-Phase-7-Windows-Playtest.zip)** · 64-bit Windows · 288 MB
 
-![Ponesville at night, with the Noob Inn and the road to Peak Deeps marked on the town map](docs/images/grimstroke-ponesville.webp)
+![The Road to Peak Deeps main menu, with New Adventure and Practice Room set against a stormy mountain pass](docs/images/peak-deeps-main-menu.webp)
 
 ## How to play on Windows
 
