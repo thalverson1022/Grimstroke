@@ -1,17 +1,26 @@
-# Project Grimstroke
+# Grimstroke
 
-A fantasy DPS and build-crafting RPG prototype, continuing the accepted FacelessVoid baseline.
+Grimstroke is a fantasy RPG about building a Rogue and putting your skill rotation to the test. Choose a specialization, upgrade your gear in Ponesville, and pick your way through branching contracts before tackling the White Dragon at Peak Deeps.
 
-Start a job with [Onboarding](docs/Onboarding.md) for the reading order and task-specific entry points. [Game Scope](docs/Game_Scope.md) is the concise implemented-game overview.
+**[Download the Windows Playtest](https://github.com/thalverson1022/Grimstroke/releases/download/phase-7-windows-playtest/Grimstroke-Phase-7-Windows-Playtest.zip)** · 64-bit Windows · 288 MB
 
-Phase 7 is complete and accepted for wider Windows playtesting. It adds Ponesville and its services, branching contracts, the Mountain Road and White Dragon finale, and continued contracts through C30. [Phase 7 plan](docs/Phase_7_Project_Plan.md) · [Windows playtest downloads](https://github.com/thalverson1022/Grimstroke/releases)
+![Ponesville at night, with the Noob Inn and the road to Peak Deeps marked on the town map](docs/images/grimstroke-ponesville.webp)
 
-Extract the Windows playtest ZIP and keep `Grimstroke.exe` and `Grimstroke.pck` together. Launch `Grimstroke.exe`. Use **Save & Quit** to suspend an Adventure for a later session.
+## How to play on Windows
 
-Track progress in the [Phase 7 milestone tracker](docs/Phase_7_Milestone_Tracker.md).
+1. Download `Grimstroke-Phase-7-Windows-Playtest.zip` with the link above. If you’re on the [release page](https://github.com/thalverson1022/Grimstroke/releases/tag/phase-7-windows-playtest), choose that ZIP under **Assets**.
+2. Right-click the downloaded ZIP, select **Extract All…**, and choose a folder.
+3. Open the extracted folder and double-click **`Grimstroke.exe`**. Keep `Grimstroke.pck` beside the executable.
+4. Select **New Adventure**, choose your Rogue specialization, and head to **The Noob Inn** in Ponesville for your first fight. You can also use **Practice Room** from the title screen to try out builds.
 
-Open `project/project.godot` in **Godot 4.7** and run the main scene. Windows saves and settings use `%APPDATA%/Grimstroke/`, separate from earlier projects.
+Everything you need to play is in the ZIP. Use **Save & Quit** to suspend your run and **Resume Adventure** to pick it up later. The current playtest build is for Windows.
 
-Repository: [thalverson1022/Grimstroke](https://github.com/thalverson1022/Grimstroke), branch `main`.
+## Playtest feedback
 
-Browser authoring tools live under `tools/`, with their own usage instructions. Required legacy JSON inputs live in `tools/p6/fixtures/`. Retired phase-document generators stop with instructions to use the historical checkout. Detailed phase records remain in Git at initial commit `34cfed5`.
+If you hit a bug, include your run seed, specialization, and the screen or encounter where it happened. A screenshot helps with UI issues. [Report a playtest issue](https://github.com/thalverson1022/Grimstroke/issues/new)
+
+## Working on the source
+
+Open `project/project.godot` in **Godot 4.7** and run the main scene. The Windows game stores saves and settings under `%APPDATA%/Grimstroke/`. [Onboarding](docs/Onboarding.md) · [Game Scope](docs/Game_Scope.md) · [Phase 7 milestones](docs/Phase_7_Milestone_Tracker.md)
+
+Browser authoring tools and their instructions are in `tools/`. Legacy inputs are in `tools/p6/fixtures/`, and historical phase records start at commit `34cfed5`.
