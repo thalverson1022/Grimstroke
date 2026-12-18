@@ -71,6 +71,9 @@ func _complete_contract(game) -> void:
 	var combat = game._current_screen
 	check(state.phase7.expedition.offer_id == offer_id and state.current_route_node.id == first_id,
 		"Tavern confirmation enters the exact first encounter")
+	var combat_background: Texture2D = combat._tavern_background.texture
+	check(combat_background != null and combat_background.resource_path == combat.BIOME_BACKGROUND_TEXTURE_PATHS.get(first.biome, ""),
+		"first contract encounter displays the imported backdrop for its biome")
 	var map_button: Button = game._settings_menu_layer._navigation_buttons["map"]
 	await _click_now(map_button)
 	await settle()
@@ -119,7 +122,9 @@ func _complete_contract(game) -> void:
 			await settle()
 			combat._finish_reward_choice_reveal()
 			await settle()
-			if saw_boss and claimed_boss_gear.is_empty():
+			if fights == 1 and group == 0:
+				await _claim_after_making_room(state, combat)
+			elif saw_boss and claimed_boss_gear.is_empty():
 				claimed_boss_gear = state.visible_pending_reward_choices()[0].instance_id
 				await click(combat._reward_choice_reveal_buttons[0])
 			else:
@@ -151,6 +156,35 @@ func _complete_contract(game) -> void:
 	check(cards(town).size() == 3 and offer_ids(state) != board and state.shop_round_index == stock_round + 1,
 		"return shows a refreshed board and advances stock once")
 	await shot("connected_refreshed_board_1280")
+
+
+func _claim_after_making_room(state, combat) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 570
+	var legs := GearGenerator.generate(GearItem.Tier.BASIC, GearItem.SlotType.LEGS, rng)
+	check(state.equipped_item_for_slot(GearItem.SlotType.LEGS) == null and state.add_inventory_item(legs), "put gear for an empty equipment slot in the backpack")
+	for i in state.inventory_space_available():
+		check(state.add_inventory_item(GearGenerator.generate(GearItem.Tier.BASIC, GearItem.SlotType.CHARM, rng)), "fill the remaining backpack space")
+	if failed: return
+	var card: Button = combat._reward_choice_reveal_buttons[0]
+	var original: GearItem = state.visible_pending_reward_choices()[0]
+	var id := original.instance_id
+	await click(card)
+	while combat._reward_continue_busy: await process_frame
+	check(combat._reward_choice_overlay._status_label.text.contains("Inventory full"), "a blocked claim explains the full backpack")
+	var candidate = SaveSystem.detached_candidate(state)
+	var committed: bool = state._commit_town_candidate(candidate)
+	check(committed and state.visible_pending_reward_choices()[0] != original, "a separate Adventure commit refreshes the exact pending reward resources")
+	var carried_legs: GearItem = state.inventory[0]
+	check(carried_legs.slot == GearItem.SlotType.LEGS and state.equip_from_inventory(carried_legs), "equip the carried gear to make room")
+	check(state.inventory_space_available() == 1 and combat._reward_choice_overlay._status_label.text.is_empty()
+		and not card.tooltip_text.contains("Inventory full"), "freeing one slot clears the stale warning on the same card")
+	await click(card)
+	while combat._reward_continue_busy: await process_frame
+	check(not state.has_pending_reward_choice() and state.inventory.any(func(gear: GearItem) -> bool:
+		return gear.instance_id == id), "the same card grants the exact chosen reward after space is freed")
+	for carried: GearItem in state.inventory.duplicate():
+		state.destroy_inventory_item(carried)
 
 
 func _final_offer_and_life(game) -> void:

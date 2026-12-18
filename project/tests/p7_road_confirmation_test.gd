@@ -63,8 +63,8 @@ func run() -> void:
 			await pointer(intro._story._proceed_button)
 			check(intro._beat == 1, "the Proceed button advances the encounter story")
 		for path: String in [combat.HERMIT_STUDY_ICON_PATH, combat.HERMIT_ADAPTATION_ICON_PATH]:
-			var icon: Texture2D = combat._road_texture(path)
+			var icon: Texture2D = combat._cached_scenic_texture(path)
 			check(icon != null and icon.get_size() == Vector2(Image.load_from_file(path).get_size())
-				and combat._road_texture(path) == icon, "%s loads and caches at its authored size" % path.get_file())
+				and combat._cached_scenic_texture(path) == icon, "%s loads and caches at its authored size" % path.get_file())
 	print("Road pointer confirmation: ", "FAIL" if failed else "PASS", " (", checks, " checks)")
 	quit(1 if failed else 0)

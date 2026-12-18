@@ -282,7 +282,7 @@ var _combat_world: Control
 var _tavern_fireplace_overlay
 var _contract_moon_bat_overlay
 var _tavern_background_tint: ColorRect
-var _biome_background_texture_cache := {}
+var _scenic_texture_cache := {}
 var _combat_play_area: Control
 var _combat_stage
 var _popup_layer: CombatPopupLayer
@@ -299,6 +299,7 @@ var _last_inventory_blocked_source: Control = null
 var _reward_choice_reveal_active := false
 var _reward_choice_reveal_generation := 0
 var _reward_choice_reveal_buttons: Array[Button] = []
+var _reward_choice_capacity_warning := false
 var _reward_upgrade_effects: Array[Control] = []
 
 
@@ -1239,7 +1240,7 @@ func _enemy_effect_indicators(monster: Monster, reductions: Vector2 = Vector2.ZE
 		if not entry.is_empty():
 			var adapted: bool = entry.round == 2
 			var icon_path := HERMIT_ADAPTATION_ICON_PATH if adapted else HERMIT_STUDY_ICON_PATH
-			_add_enemy_effect_indicator(indicators, "hermit_defense", true, _road_texture(icon_path), "", UIColors.TEXT_MAGIC,
+			_add_enemy_effect_indicator(indicators, "hermit_defense", true, _cached_scenic_texture(icon_path), "", UIColors.TEXT_MAGIC,
 				MOUNTAIN_ROUND_PANEL.hermit_tooltip(adapted, entry.entry_signature.get("hermit_learning", {})))
 	elif monster.id == HARPEE and BuildState.is_mountain_ascent():
 		var entry: Dictionary = BuildState.phase7.mountain.checkpoints.get(HARPEE, {})
@@ -1273,7 +1274,7 @@ func _finale_offering_tooltip(id: String, entry: Dictionary, signature: Dictiona
 
 func _harpee_icon(corrupted: bool) -> Texture2D:
 	if _harpee_icons.has(corrupted): return _harpee_icons[corrupted]
-	var source := _road_texture(HARPEE_CORRUPTED_ICON_PATH if corrupted else HARPEE_CURSE_ICON_PATH)
+	var source := _cached_scenic_texture(HARPEE_CORRUPTED_ICON_PATH if corrupted else HARPEE_CURSE_ICON_PATH)
 	if source == null: return null
 	# The source sprites leave transparent space outside their hourglasses.
 	var icon := AtlasTexture.new()
@@ -2898,7 +2899,8 @@ func _show_peak_reward() -> void:
 	for gear: GearItem in BuildState.peak_reward_choices():
 		options.add_child(_make_reward_choice_button(gear))
 	_reward_choice_overlay.set_skip_available(false)
-	_reward_choice_overlay.set_status_text("" if BuildState.can_add_inventory_item() else "Backpack full. Make room for your Legendary.")
+	var backpack_full := not BuildState.can_add_inventory_item()
+	_set_reward_choice_status("Backpack full. Make room for your Legendary." if backpack_full else "", backpack_full)
 	UI_MOTION.show(_reward_choice_overlay)
 
 
@@ -3072,7 +3074,7 @@ func _show_reward_choice_overlay() -> void:
 	for child in options_container.get_children():
 		options_container.remove_child(child)
 		child.queue_free()
-	_reward_choice_overlay.set_status_text("")
+	_set_reward_choice_status("")
 	_reward_choice_reveal_generation += 1
 	_reward_choice_reveal_active = false
 	_reward_choice_reveal_buttons.clear()
@@ -3113,6 +3115,7 @@ func _populate_reward_choice_button(item_box: Button, gear: GearItem) -> void:
 		child.queue_free()
 	item_box.tooltip_text = _reward_choice_text(gear)
 	item_box.tooltip_builder = func(): return CardStyle.build_gear_tooltip(self, gear, _reward_choice_text(gear))
+	item_box.set_meta("reward_choice_gear", gear)
 	if not bool(item_box.get_meta("reward_choice_configured", false)):
 		item_box.pressed.connect(_on_reward_choice_pressed.bind(gear, item_box))
 		item_box.set_meta("reward_choice_configured", true)
@@ -3128,7 +3131,7 @@ func _populate_reward_choice_button(item_box: Button, gear: GearItem) -> void:
 
 func _play_reward_choice_reveal(generation: int) -> void:
 	_reward_choice_reveal_active = true
-	_reward_choice_overlay.set_status_text("")
+	_set_reward_choice_status("")
 	await get_tree().create_timer(REWARD_CHOICE_INITIAL_REVEAL_DELAY_SEC).timeout
 	if generation != _reward_choice_reveal_generation or not _reward_choice_reveal_active:
 		return
@@ -3167,7 +3170,8 @@ func _finish_reward_choice_reveal() -> void:
 func _complete_reward_choice_reveal() -> void:
 	_reward_choice_reveal_active = false
 	var pending_tutorial := not BuildState.is_test_mode and not BuildState.is_contract_fight_active() and BuildState.has_pending_reward_choice()
-	_reward_choice_overlay.set_status_text("Backpack full. Make room and choose the item,\nor use Skip Reward to decline it." if pending_tutorial and not BuildState.can_choose_pending_reward_gear(BuildState.pending_reward_choices[0]) else "")
+	var backpack_full := pending_tutorial and not BuildState.can_add_inventory_item()
+	_set_reward_choice_status("Backpack full. Make room and choose the item,\nor use Skip Reward to decline it." if backpack_full else "", backpack_full)
 	for button in _reward_choice_reveal_buttons:
 		if button != null:
 			button.disabled = false
@@ -3232,13 +3236,28 @@ func _cancel_reward_upgrade_effects() -> void:
 func _reward_choice_text(gear: GearItem) -> String:
 	var lines := CardStyle.gear_tooltip_lines(gear)
 	var reason: String = preload("res://scripts/ui/gear_action_feedback.gd").legendary_reason(BuildState, gear)
+	var current := _current_reward_choice(gear)
 	if reason != "":
 		lines.append(reason)
-	elif BuildState.pending_reward_choices.has(gear) and not BuildState.can_choose_pending_reward_gear(gear):
+	elif current != null and not BuildState.can_add_inventory_item() and not BuildState.can_choose_pending_reward_gear(current):
 		lines.append("Inventory full -- make space before choosing.")
 	else:
 		lines.append("Click to choose.")
 	return "\n".join(lines)
+
+
+func _current_reward_choice(gear: GearItem) -> GearItem:
+	if gear == null: return null
+	# Adventure transactions can replace the resources while the cards stay open.
+	for current in BuildState.visible_pending_reward_choices():
+		if current == gear or (not gear.instance_id.is_empty() and current.instance_id == gear.instance_id):
+			return current
+	return null
+
+
+func _set_reward_choice_status(message: String, capacity_warning: bool = false) -> void:
+	_reward_choice_capacity_warning = capacity_warning
+	_reward_choice_overlay.set_status_text(message)
 
 
 func _claim_reward_tooltip() -> String:
@@ -3253,6 +3272,12 @@ func _on_build_state_changed() -> void:
 	if not BuildState.is_test_mode and BuildState.can_visit_town(): return
 	if _shop_overlay != null and _shop_overlay.visible:
 		_shop_overlay.refresh()
+	if is_instance_valid(_reward_choice_overlay) and _reward_choice_overlay.visible:
+		if _reward_choice_capacity_warning and BuildState.can_add_inventory_item():
+			_set_reward_choice_status("")
+		for button in _reward_choice_overlay.options_container().get_children():
+			if button.has_meta("reward_choice_gear"):
+				button.tooltip_text = _reward_choice_text(button.get_meta("reward_choice_gear"))
 	_update_header_status()
 	if _playback_active:
 		return
@@ -3950,10 +3975,11 @@ func _on_reward_choice_pressed(gear: GearItem, source: Control = null) -> void:
 				_reward_continue_busy = false
 				_show_mountain_conquest())
 		else:
-			_reward_choice_overlay.set_status_text("Backpack full. Make room for your Legendary." if not BuildState.can_add_inventory_item() else SaveSystem.last_error)
+			var backpack_full := not BuildState.can_add_inventory_item()
+			_set_reward_choice_status("Backpack full. Make room for your Legendary." if backpack_full else SaveSystem.last_error, backpack_full)
 		return
 	var source_rect := source.get_global_rect() if is_instance_valid(source) else Rect2()
-	_reward_choice_overlay.set_status_text("")
+	_set_reward_choice_status("")
 	_reward_continue_busy = true
 	for button in _reward_choice_reveal_buttons: button.disabled = true
 	if source != null: source.modulate = Color(1.3,1.3,1.3)
@@ -3966,12 +3992,14 @@ func _on_reward_choice_pressed(gear: GearItem, source: Control = null) -> void:
 		return
 	var commit_started := Time.get_ticks_usec()
 	var should_return_to_tavern_audio := _is_terminal_contract_reward_pending()
-	if BuildState.choose_pending_reward_gear(gear):
+	var current := _current_reward_choice(gear)
+	var eligible := BuildState.can_choose_pending_reward_gear(current)
+	if eligible and BuildState.choose_pending_reward_gear(current):
 		set_meta("reward_choice_commit_us",Time.get_ticks_usec()-commit_started)
 		_notify_gear_reward_received()
 		_reward_continue_busy = true
 		if _gear_panel != null:
-			await _gear_panel.animate_gain_from_rect(gear, source_rect)
+			await _gear_panel.animate_gain_from_rect(current, source_rect)
 		if game != null and game.has_method("request_talent_exit") and game.get("_current_screen") != self:
 			_reward_continue_busy = false
 			return
@@ -3994,7 +4022,13 @@ func _on_reward_choice_pressed(gear: GearItem, source: Control = null) -> void:
 		if source != null: source.modulate = Color.WHITE
 		_pulse_inventory_blocked_control(source)
 		var reason: String = preload("res://scripts/ui/gear_action_feedback.gd").legendary_reason(BuildState, gear)
-		_reward_choice_overlay.set_status_text(SaveSystem.last_error if SaveSystem.last_error != "" else (reason if reason != "" else "Inventory full -- make space before choosing."))
+		var backpack_full := current != null and not eligible and reason.is_empty() and not BuildState.can_add_inventory_item()
+		if backpack_full:
+			_set_reward_choice_status("Inventory full -- make space before choosing.", true)
+		elif eligible and not SaveSystem.last_error.is_empty():
+			_set_reward_choice_status(SaveSystem.last_error)
+		else:
+			_set_reward_choice_status(reason if not reason.is_empty() else "Could not claim this reward. Try again.")
 
 
 func _notify_gear_reward_received() -> void:
@@ -4012,7 +4046,7 @@ func _on_reward_choice_skip_pressed() -> void:
 		return
 	var should_return_to_tavern_audio := _is_terminal_contract_reward_pending()
 	if not BuildState.skip_pending_reward_gear():
-		_reward_choice_overlay.set_status_text(SaveSystem.last_error)
+		_set_reward_choice_status(SaveSystem.last_error)
 		return
 	if BuildState.has_pending_reward_choice():
 		_show_reward_choice_overlay()
@@ -4213,13 +4247,13 @@ const ROAD_BACKGROUNDS = preload("res://scripts/systems/mountain_encounter_catal
 
 
 func _road_background_texture(encounter: String) -> Texture2D:
-	return _road_texture("res://assets/backgrounds/road/" + String(ROAD_BACKGROUNDS.get(encounter, "mountain_road.jpg")))
+	return _cached_scenic_texture("res://assets/backgrounds/road/" + String(ROAD_BACKGROUNDS.get(encounter, "mountain_road.jpg")))
 
 
-func _road_texture(path: String) -> Texture2D:
-	if _biome_background_texture_cache.has(path): return _biome_background_texture_cache[path]
+func _cached_scenic_texture(path: String) -> Texture2D:
+	if _scenic_texture_cache.has(path): return _scenic_texture_cache[path]
 	var texture := GameIcons.load_texture(path)
-	if texture != null: _biome_background_texture_cache[path] = texture
+	if texture != null: _scenic_texture_cache[path] = texture
 	return texture
 
 
@@ -4236,14 +4270,7 @@ func _biome_background_texture(biome: String) -> Texture2D:
 	var resource_path := String(BIOME_BACKGROUND_TEXTURE_PATHS.get(biome, ""))
 	if resource_path == "":
 		return null
-	if _biome_background_texture_cache.has(resource_path):
-		return _biome_background_texture_cache[resource_path] as Texture2D
-	var image := Image.load_from_file(ProjectSettings.globalize_path(resource_path))
-	if image == null or image.is_empty():
-		return null
-	var texture := ImageTexture.create_from_image(image)
-	_biome_background_texture_cache[resource_path] = texture
-	return texture
+	return _cached_scenic_texture(resource_path)
 
 
 ## Pure BuildState -> label lookup for the current run phase, matching the
