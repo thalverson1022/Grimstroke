@@ -14,6 +14,7 @@ func run() -> void:
 	canvas.add_child(grid)
 	for id in POTION_CARD.ENTRIES:
 		var texture = POTION_CARD.icon_texture(id)
+		check(texture != null and texture.resource_path == POTION_CARD.icon_path(id), "uses the exportable potion texture: " + id)
 		check(texture != null and texture.get_image().get_pixel(0, 0).a == 0, "transparent supplied icon: " + id)
 		for rarity in POTION_CARD.ENTRIES[id].rarities:
 			var cell := VBoxContainer.new()

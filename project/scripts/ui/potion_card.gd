@@ -16,11 +16,9 @@ static func icon_path(id: String) -> String:
 static func icon_texture(id: String) -> Texture2D:
 	if not ENTRIES.has(id): return null
 	if _textures.has(id): return _textures[id]
-	# Raw-image loading also works before the editor imports newly supplied art.
-	var image := Image.load_from_file(ProjectSettings.globalize_path(icon_path(id)))
-	if image == null or image.is_empty(): return null
-	var texture := ImageTexture.create_from_image(image)
-	_textures[id] = texture
+	var texture := GameIcons.load_texture(icon_path(id))
+	if texture != null:
+		_textures[id] = texture
 	return texture
 
 static func make_card(id: String, rarity: String) -> Button:
